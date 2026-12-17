@@ -1,0 +1,82 @@
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use laravel::workflow::RunId;
+use serde::{Deserialize, Serialize};
+
+use crate::models::{Event, Ticket, TicketTier};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum OrderStatus {
+    Pending,
+    Paid,
+    Expired,
+    Cancelled,
+}
+
+#[model(route_key = "reference")]
+pub struct Order {
+    pub id: i64,
+    pub reference: String,
+    pub event_id: i64,
+    pub ticket_tier_id: i64,
+    pub buyer_name: String,
+    pub buyer_email: String,
+    pub quantity: i32,
+    pub unit_price_sen: i64,
+    pub total_sen: i64,
+    #[default]
+    pub status: OrderStatus,
+    pub hold_expires_at: Timestamp,
+    pub paid_at: Option<Timestamp>,
+    pub payment_provider: Option<String>,
+    pub payment_ref: Option<String>,
+    pub workflow_run_id: Option<RunId>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub event: BelongsTo<Event>,
+    #[belongs_to]
+    pub ticket_tier: BelongsTo<TicketTier>,
+    #[has_many]
+    pub tickets: HasMany<Ticket>,
+}
+
+impl Order {
+    pub fn is_pending(&self) -> bool {
+        self.status == OrderStatus::Pending
+    }
+
+    pub fn is_paid(&self) -> bool {
+        self.status == OrderStatus::Paid
+    }
+}
+
+#[factory(Order)]
+pub struct OrderFactory;
+
+impl OrderFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Order> {
+        let code = laravel::str::ulid().to_string().to_uppercase();
+        let reference = format!("TK-{}", &code[code.len() - 8..]);
+
+        create!(Order {
+            reference,
+            event: Event::factory(),
+            ticket_tier: TicketTier::factory(),
+            buyer_name: fake.name(),
+            buyer_email: fake.email(),
+            quantity: 1_i32,
+            unit_price_sen: 3500_i64,
+            total_sen: 3500_i64,
+            status: OrderStatus::Pending,
+            hold_expires_at: laravel::now().plus(10.minutes()).timestamp(),
+            paid_at: None::<Timestamp>,
+            payment_provider: None::<String>,
+            payment_ref: None::<String>,
+            workflow_run_id: None::<RunId>,
+        })
+    }
+}

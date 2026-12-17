@@ -1,0 +1,42 @@
+services:
+    web:
+        build: .
+        ports:
+            - '8000:8000'
+        environment:
+            APP_NAME: TiketRS
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: ${APP_KEY:-base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-in-production}
+            TICKET_HOLD_SECONDS: ${TICKET_HOLD_SECONDS:-600}
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/tiketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
+            QUEUE_CONNECTION: database
+            SESSION_DRIVER: database
+            CACHE_STORE: database
+        volumes:
+            - tiketrs_data:/app/storage/app
+        restart: unless-stopped
+
+    worker:
+        build: .
+        command: ['./tiketrs', 'queue:work']
+        environment:
+            APP_NAME: TiketRS
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: ${APP_KEY:-base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-in-production}
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/tiketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
+            QUEUE_CONNECTION: database
+        volumes:
+            - tiketrs_data:/app/storage/app
+        depends_on:
+            - web
+        restart: unless-stopped
+
+volumes:
+    tiketrs_data:

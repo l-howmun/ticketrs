@@ -1,0 +1,244 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::url;
+use serde::Serialize;
+use serde_json::json;
+
+use crate::actions::orders;
+use crate::http::handlers::check_ins;
+use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
+
+#[derive(Serialize)]
+struct OrganizerEventRow {
+    id: i64,
+    title: String,
+    slug: String,
+    city: String,
+    venue: String,
+    starts_at: String,
+    currency: String,
+    is_free: bool,
+    payment_provider: String,
+    published: bool,
+    total_capacity: i64,
+    total_remaining: i64,
+    tickets_issued: u64,
+    tickets_checked_in: u64,
+    pending_orders: u64,
+    revenue_sen: i64,
+}
+
+#[derive(Serialize)]
+struct OrderRow {
+    id: i64,
+    reference: String,
+    buyer_name: String,
+    buyer_email: String,
+    tier_name: String,
+    quantity: i32,
+    total_sen: i64,
+    status: OrderStatus,
+    payment_provider: Option<String>,
+    created_at: String,
+}
+
+#[derive(Serialize)]
+struct AttendeeRow {
+    id: i64,
+    code: String,
+    attendee_name: String,
+    attendee_email: String,
+    tier_name: String,
+    checked_in_at: Option<String>,
+}
+
+#[laravel::auth::page(home)]
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let _ = orders::release_all_expired().await;
+
+    let events = if user.is_admin {
+        Event::query()
+            .with(Event::ticket_tiers)
+            .order_by(Event::created_at.desc())
+            .get()
+            .await?
+    } else {
+        Event::query()
+            .filter(Event::user_id.eq(Some(user.id)))
+            .with(Event::ticket_tiers)
+            .order_by(Event::created_at.desc())
+            .get()
+            .await?
+    };
+
+    let mut rows = Vec::with_capacity(events.len());
+    let mut grand_revenue_sen = 0_i64;
+    let mut grand_tickets = 0_u64;
+    let mut grand_checked_in = 0_u64;
+
+    for event in events {
+        let total_capacity: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.capacity)).sum();
+        let total_remaining: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.remaining)).sum();
+
+        let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
+
+        let tickets_checked_in = Ticket::query()
+            .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
+            .count()
+            .await?;
+
+        let pending_orders = Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
+            .count()
+            .await?;
+
+        let revenue_sen: i64 = Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid))
+            .sum(Order::total_sen)
+            .await?
+            .unwrap_or(0);
+
+        grand_revenue_sen += revenue_sen;
+        grand_tickets += tickets_issued;
+        grand_checked_in += tickets_checked_in;
+
+        rows.push(OrganizerEventRow {
+            id: event.id,
+            title: event.title,
+            slug: event.slug,
+            city: event.city,
+            venue: event.venue,
+            starts_at: event.starts_at.to_string(),
+            currency: event.currency,
+            is_free: event.is_free,
+            payment_provider: event.payment_provider,
+            published: event.published,
+            total_capacity,
+            total_remaining,
+            tickets_issued,
+            tickets_checked_in,
+            pending_orders,
+            revenue_sen,
+        });
+    }
+
+    let webhook_base = url::to("/api/webhooks");
+
+    Ok(inertia::render(
+        "Dashboard/Index",
+        props! {
+            events => rows,
+            summary => json!({
+                "revenueSen": grand_revenue_sen,
+                "ticketsIssued": grand_tickets,
+                "ticketsCheckedIn": grand_checked_in,
+            }),
+            paymentSettings => json!({
+                "defaultProvider": user.default_payment_provider,
+                "paymentInstructions": user.payment_instructions,
+                "hasGatewaySecret": user.payment_gateway_secret.is_some(),
+                "webhookBaseUrl": webhook_base,
+            }),
+        },
+    ))
+}
+
+pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Page> {
+    user.authorize(EventPolicy::manage, &event).await?;
+    let _ = orders::release_all_expired().await;
+
+    let tiers = TicketTier::query()
+        .filter(TicketTier::event_id.eq(event.id))
+        .order_by(TicketTier::sort_order.asc())
+        .get()
+        .await?;
+
+    let tier_names: std::collections::HashMap<i64, String> = tiers.iter().map(|t| (t.id, t.name.clone())).collect();
+
+    let order_records = Order::query()
+        .filter(Order::event_id.eq(event.id))
+        .order_by(Order::created_at.desc())
+        .limit(100)
+        .get()
+        .await?;
+
+    let orders_list: Vec<OrderRow> = order_records
+        .into_iter()
+        .map(|o| OrderRow {
+            id: o.id,
+            reference: o.reference,
+            buyer_name: o.buyer_name,
+            buyer_email: o.buyer_email,
+            tier_name: tier_names
+                .get(&o.ticket_tier_id)
+                .cloned()
+                .unwrap_or_else(|| "General".to_owned()),
+            quantity: o.quantity,
+            total_sen: o.total_sen,
+            status: o.status,
+            payment_provider: o.payment_provider,
+            created_at: o.created_at.to_string(),
+        })
+        .collect();
+
+    let ticket_records = Ticket::query()
+        .filter(Ticket::event_id.eq(event.id))
+        .order_by(Ticket::id.desc())
+        .limit(200)
+        .get()
+        .await?;
+
+    let attendees: Vec<AttendeeRow> = ticket_records
+        .into_iter()
+        .map(|t| AttendeeRow {
+            id: t.id,
+            code: t.code,
+            attendee_name: t.attendee_name,
+            attendee_email: t.attendee_email,
+            tier_name: tier_names
+                .get(&t.ticket_tier_id)
+                .cloned()
+                .unwrap_or_else(|| "General".to_owned()),
+            checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
+        })
+        .collect();
+
+    let revenue_sen: i64 = Order::query()
+        .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid))
+        .sum(Order::total_sen)
+        .await?
+        .unwrap_or(0);
+
+    let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
+
+    let tickets_checked_in = Ticket::query()
+        .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
+        .count()
+        .await?;
+
+    let signed_scanner_url = url::temporary_signed_route(check_ins::index, 24.hours(), &event)?;
+    let public_event_url = url::to(&format!("/events/{}", event.slug));
+    let webhook_url = url::to(&format!("/api/webhooks/{}", event.payment_provider));
+
+    Ok(inertia::render(
+        "Dashboard/EventShow",
+        props! {
+            event,
+            tiers,
+            orders => orders_list,
+            attendees,
+            stats => json!({
+                "revenueSen": revenue_sen,
+                "ticketsIssued": tickets_issued,
+                "ticketsCheckedIn": tickets_checked_in,
+            }),
+            links => json!({
+                "signedScannerUrl": signed_scanner_url,
+                "publicEventUrl": public_event_url,
+                "webhookUrl": webhook_url,
+                "csvExportUrl": format!("/dashboard/events/{}/attendees.csv", event.slug),
+            }),
+        },
+    ))
+}
