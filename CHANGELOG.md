@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-18
+
+### Added
+- **Event Scheduling, Editing & Dynamic Ticket Tiers ([#8](https://github.com/l-howmun/ticketrs/issues/8)):**
+  - Real `starts_at`, optional `ends_at`, and IANA `timezone` scheduling on create, edit, and 1-click duplication (+7 days).
+  - Full event edit (`GET/PUT /dashboard/events/{event}`), Draft vs. Published visibility toggle, and guarded deletion (blocks deletion when orders exist).
+  - Dynamic 1–10 ticket tiers with configurable `max_per_order` and atomic capacity guards preventing reductions below sold/held counts.
+- **Event Cover Images, OpenGraph Previews & Manual Bank QR Uploads ([#9](https://github.com/l-howmun/ticketrs/issues/9)):**
+  - Safe PNG/JPEG/WebP image uploads validated by magic bytes (blocks SVG/HTML polyglots) and served via `GET /media/{folder}/{filename}` with `X-Content-Type-Options: nosniff`.
+  - Server-rendered HTML-escaped OpenGraph & Twitter Card meta tags (`og:title`, `og:description`, `og:image`, `twitter:card`) for WhatsApp, Telegram, Discord, and X link previews.
+  - Organizer default and per-event Manual Bank QR code uploads (DuitNow QR, PayNow, PromptPay, Pix, UPI) rendered in a white quiet zone with a **Save QR Image** download button on pending `manual_qr` orders.
+- **Confirmation Emails, `.ics` Calendar Invites & Ticket Recovery ([#10](https://github.com/l-howmun/ticketrs/issues/10)):**
+  - `OrderPaid` domain event dispatching strictly-once confirmation emails with signed QR pass links and RFC 5545 `.ics` calendar attachments on Free RSVP, manual approval, and payment webhook settlement.
+  - Signed/authorized `GET /orders/{order}/calendar.ics` download endpoint and **Add to Calendar (.ics)** button on paid orders.
+  - Public, rate-limited, anti-enumeration **Find / Resend My Ticket** page (`/tickets/recover`).
+- **Real Stripe Checkout & `Stripe-Signature` Webhooks ([#11](https://github.com/l-howmun/ticketrs/issues/11)):**
+  - Encrypted per-organizer Stripe keys (`Encrypted<String>`) with optional global `.env` fallbacks (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`).
+  - Signed `POST /orders/{order}/stripe-checkout` hosted Stripe Checkout Session creation with external redirect (`inertia::location`).
+  - Dedicated `POST /api/webhooks/stripe/checkout` endpoint with constant-time raw-body HMAC-SHA256 `Stripe-Signature` verification, `±300s` replay window, exact amount & currency validation, and idempotent settlement/expiration.
+- **Design System & Public Roadmap:**
+  - Token-driven Tailwind v4 micro design system (`DESIGN.md`) and shared UI primitives under `resources/js/components/ui/`.
+  - Public milestone roadmap in `ROADMAP.md`.
+
+### Security
+- Hardened reservation anti-scalping caps (per-email and per-IP holds and free-claim limits), trusted proxy client-IP resolution, 32-char minimum organizer webhook secrets, raw-body signed webhooks, production signing-secret guards, and `laravel users:make-admin` bootstrap command ([#7](https://github.com/l-howmun/ticketrs/pull/7)).
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
