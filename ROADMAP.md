@@ -38,12 +38,21 @@ Making TicketRS effortless to evaluate, deploy, and share:
 
 ---
 
-## Exploring (Post-`v1.0`)
+## Next — `v1.1` (Organizer Operations & Conversion)
+
+Day-to-day organizer workflows that turn first-time testers into recurring event hosts:
+
+- [ ] **Order Voiding, Comp Tickets, Manual QR Receipts & Password Reset** ([#27](https://github.com/l-howmun/ticketrs/issues/27)): Void paid orders (atomic seat release + QR invalidation), issue speaker/VIP comp passes from `/dashboard`, attach transfer references/receipts on `manual_qr` orders, and add rate-limited organizer password reset emails.
+- [ ] **Promo & Early-Bird Discount Codes** ([#28](https://github.com/l-howmun/ticketrs/issues/28)): Percentage, fixed-amount, and 100% comp codes with optional tier scoping, atomic redemption limits, and expiry timestamps.
+- [ ] **Custom Attendee Registration Questions** ([#29](https://github.com/l-howmun/ticketrs/issues/29)): Configurable per-event fields (`text`, `select`, `checkbox`) validated at checkout, displayed in `/dashboard`, and included in formula-safe `attendees.csv` exports.
+- [ ] **Sold-Out Waitlist & Queued Attendee Broadcasts** ([#30](https://github.com/l-howmun/ticketrs/issues/30)): Waitlist signup & notifications when seats reopen, plus a queued *"Message Paid Attendees"* broadcast composer dispatched via the embedded worker.
+
+---
+
+## Exploring (Post-`v1.1`)
 
 Ideas under consideration based on community feedback:
 
-- **Promo / Early-Bird Codes & Waitlist:** Percentage or fixed discounts, redemption limits, and automatic waitlist notifications when seats reopen.
-- **Custom Attendee Registration Fields:** Optional per-event questions (dietary notes, T-shirt size, skill level, handle) included in CSV exports.
 - **Offline-Resilient Door Scanner (PWA):** Local signed-hash caching and background check-in sync for venues with poor mobile reception.
 - **Organizer Profile Pages (`/o/{handle}`) & Hub Moderation:** Public organizer brand pages and optional admin approval gate for multi-organizer community hubs (keeping BYO direct payments).
 - **Additional Local Payment Rails:** Native Checkout redirects for ToyyibPay, Billplz, and other regional gateways.
