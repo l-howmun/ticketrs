@@ -137,6 +137,12 @@ DATABASE_URL=postgres://user:password@127.0.0.1/ticketrs
 
 ---
 
+## Roadmap
+
+See [ROADMAP.md](./ROADMAP.md) for upcoming milestones (`v0.5 Weekend-Ready` → `v1.0 Public Launch`) and project non-goals.
+
+---
+
 ## License
 
 MIT
