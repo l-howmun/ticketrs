@@ -9,12 +9,12 @@ fn database(env: &Env) -> Database {
         .add_connection(
             "sqlite",
             ConnectionConfig::new(
-                "sqlite://storage/app/tiketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000",
+                "sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000",
             ),
         )
         .add_connection(
             "postgres",
-            ConnectionConfig::new("postgres://postgres@127.0.0.1/tiketrs"),
+            ConnectionConfig::new("postgres://postgres@127.0.0.1/ticketrs"),
         )
         .apply_env(env);
 

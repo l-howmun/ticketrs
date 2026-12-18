@@ -1,4 +1,4 @@
-# Multi-stage Dockerfile for TiketRS (works on bare Docker, Coolify, and Fly.io Firecracker MicroVMs)
+# Multi-stage Dockerfile for TicketRS (works on bare Docker, Coolify, and Fly.io Firecracker MicroVMs)
 
 # Stage 1: Build Inertia + React + Tailwind v4 frontend assets
 FROM node:24-slim AS frontend
@@ -22,19 +22,19 @@ FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
-COPY --from=builder /app/target/release/tiketrs ./tiketrs
+COPY --from=builder /app/target/release/ticketrs ./ticketrs
 COPY --from=frontend /app/public ./public
 COPY resources/views ./resources/views
 RUN mkdir -p storage/app storage/logs
 
-ENV APP_NAME=TiketRS
+ENV APP_NAME=TicketRS
 ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV SERVER_HOST=0.0.0.0
 ENV SERVER_PORT=8000
 ENV DB_CONNECTION=sqlite
-ENV DATABASE_URL=sqlite://storage/app/tiketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
+ENV DATABASE_URL=sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "./tiketrs migrate --force && ./tiketrs"]
+CMD ["sh", "-c", "./ticketrs migrate --force && ./ticketrs"]

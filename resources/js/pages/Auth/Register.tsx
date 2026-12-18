@@ -24,7 +24,7 @@ export default function Register() {
 
     return (
         <AppLayout>
-            <Head title={`Create Organizer Account — ${site?.name ?? 'TiketRS'}`} />
+            <Head title={`Create Organizer Account — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-md py-6">
                 <div className="rounded-3xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">

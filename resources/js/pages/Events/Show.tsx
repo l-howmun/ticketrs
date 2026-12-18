@@ -53,7 +53,7 @@ export default function Show({ event, tiers, canManage, attendance }: Props) {
 
     return (
         <AppLayout>
-            <Head title={`${event.title} — ${props.site?.name ?? 'TiketRS'}`} />
+            <Head title={`${event.title} — ${props.site?.name ?? 'TicketRS'}`} />
 
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                 <Link

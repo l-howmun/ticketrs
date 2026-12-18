@@ -1,5 +1,6 @@
 use laravel::inertia;
 use laravel::prelude::*;
+use laravel::url;
 use laravel::workflow;
 
 use crate::actions::orders;
@@ -15,5 +16,5 @@ pub async fn store(order: Order) -> laravel::Result<Redirect> {
         inertia::flash("toast", "Reservation cancelled and tickets returned to the pool.")?;
     }
 
-    Ok(redirect!(order_handlers::show, &order))
+    Ok(Redirect::to(url::signed_route(order_handlers::show, &order)?))
 }

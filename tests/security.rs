@@ -1,0 +1,548 @@
+use app::config::ticketing::{DEV_SIGNING_SECRET, Ticketing};
+use app::http::handlers::{order_cancellations, order_payments, orders};
+use app::models::{Event, Order, OrderStatus, Ticket, TicketTier, User};
+use laravel::auth::social::{self, Provider};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::{url, workflow};
+
+fn app_with_global_webhook_secret() -> Application {
+    app::testing::configure()
+        .with_env("TICKET_WEBHOOK_SECRET", "global-webhook-secret-value-123456")
+        .create()
+}
+
+fn app_with_scanner_key() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("TICKET_WEBHOOK_SECRET", "webhook-only-secret-value-123456"),
+            ("TICKET_SCANNER_API_KEY", "scanner-only-api-key-value-123456"),
+        ])
+        .create()
+}
+
+fn production_app_with_sandbox_flag_on() -> Application {
+    app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("APP_ENV", "production"),
+            ("TICKET_ENABLE_SANDBOX_PAYMENTS", "true"),
+            (
+                "TICKET_SIGNING_SECRET",
+                "prod-signing-secret-that-is-at-least-32-bytes-long",
+            ),
+        ])
+        .create()
+}
+
+#[laravel::test]
+async fn webhook_fails_closed_when_secret_is_unset_or_invalid(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let event = create!(Event::factory().owned_by(&owner) {
+        payment_provider: "toyyibpay".to_owned(),
+    })
+    .await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Buyer One",
+            "buyer_email": "buyer1@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let order = Order::first_where(Order::event_id.eq(event.id))
+        .await?
+        .expect("order exists");
+
+    let payload = json!({
+        "idempotency_key": "unauth-attempt-1",
+        "order_reference": order.reference,
+        "status": "paid",
+    });
+
+    // Missing secret header fails closed with 401.
+    app.post("/api/webhooks/toyyibpay")
+        .json(payload.clone())
+        .await
+        .assert_unauthorized();
+
+    // Arbitrary secret header still fails closed when no secret is configured anywhere.
+    app.post("/api/webhooks/toyyibpay")
+        .header("x-webhook-secret", "guessed-secret")
+        .json(payload)
+        .await
+        .assert_unauthorized();
+
+    let reloaded = Order::find_or_fail(order.id).await?;
+    assert_eq!(reloaded.status, OrderStatus::Pending);
+    assert_eq!(Ticket::query().filter(Ticket::order_id.eq(order.id)).count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_global_webhook_secret)]
+async fn webhook_rejects_manual_qr_events_and_provider_mismatches(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+
+    let manual_event = create!(Event::factory().owned_by(&owner) {
+        payment_provider: "manual_qr".to_owned(),
+    })
+    .await?;
+    let manual_tier = TicketTier::factory()
+        .for_(TicketTier::event, &manual_event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", manual_event.slug))
+        .json(json!({
+            "ticket_tier_id": manual_tier.id,
+            "buyer_name": "Manual Buyer",
+            "buyer_email": "manual@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let manual_order = Order::first_where(Order::event_id.eq(manual_event.id))
+        .await?
+        .expect("manual order exists");
+
+    app.post("/api/webhooks/manual_qr")
+        .header("x-webhook-secret", "global-webhook-secret-value-123456")
+        .json(json!({
+            "idempotency_key": "manual-forge-1",
+            "order_reference": manual_order.reference,
+            "status": "paid",
+        }))
+        .await
+        .assert_forbidden();
+
+    let toyyib_event = create!(Event::factory().owned_by(&owner) {
+        payment_provider: "toyyibpay".to_owned(),
+    })
+    .await?;
+    let toyyib_tier = TicketTier::factory()
+        .for_(TicketTier::event, &toyyib_event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", toyyib_event.slug))
+        .json(json!({
+            "ticket_tier_id": toyyib_tier.id,
+            "buyer_name": "Gateway Buyer",
+            "buyer_email": "gateway@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let toyyib_order = Order::first_where(Order::event_id.eq(toyyib_event.id))
+        .await?
+        .expect("toyyib order exists");
+
+    // Wrong provider in path is rejected even with valid secret.
+    app.post("/api/webhooks/stripe")
+        .header("x-webhook-secret", "global-webhook-secret-value-123456")
+        .json(json!({
+            "idempotency_key": "wrong-provider-1",
+            "order_reference": toyyib_order.reference,
+            "status": "paid",
+        }))
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
+
+    assert_eq!(Order::find_or_fail(manual_order.id).await?.status, OrderStatus::Pending);
+    assert_eq!(Order::find_or_fail(toyyib_order.id).await?.status, OrderStatus::Pending);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sandbox_payments_are_disabled_by_default(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let event = Event::factory().create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Sandbox Tester",
+            "buyer_email": "sandbox@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let order = Order::first_where(Order::event_id.eq(event.id))
+        .await?
+        .expect("order exists");
+    let signed_pay = url::signed_route(order_payments::store, &order)?;
+
+    app.post(&signed_pay)
+        .form([("method", "duitnow_qr")])
+        .await
+        .assert_forbidden();
+
+    assert_eq!(Order::find_or_fail(order.id).await?.status, OrderStatus::Pending);
+
+    Ok(())
+}
+
+#[laravel::test(app = production_app_with_sandbox_flag_on)]
+async fn sandbox_payments_cannot_run_in_production_even_when_env_flag_is_true(app: Application) {
+    assert!(app.config().app.env.is_production());
+    assert!(app.config().section::<Ticketing>().enable_sandbox_payments);
+    assert!(!app.config().section::<Ticketing>().sandbox_enabled());
+}
+
+#[laravel::test]
+async fn unsigned_order_access_cancellation_and_payment_are_blocked(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let intruder = User::factory().create().await?;
+    let event = Event::factory().owned_by(&owner).create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(5)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Private Buyer",
+            "buyer_email": "private@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let order = Order::first_where(Order::event_id.eq(event.id))
+        .await?
+        .expect("order exists");
+
+    // Unsigned order view, cancellation, and payment attempts are blocked.
+    app.get(format!("/orders/{}", order.reference)).await.assert_forbidden();
+    app.get(format!("/orders/{}", order.reference))
+        .acting_as(&intruder)
+        .await
+        .assert_forbidden();
+    app.post(format!("/orders/{}/cancellations", order.reference))
+        .await
+        .assert_forbidden();
+    app.post(format!("/orders/{}/payments", order.reference))
+        .form([("method", "duitnow_qr")])
+        .await
+        .assert_forbidden();
+
+    assert_eq!(Order::find_or_fail(order.id).await?.status, OrderStatus::Pending);
+
+    // Event organizer can view their event's order without a signature.
+    app.get(format!("/orders/{}", order.reference))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    // Buyer with the signed URL can view and cancel their own order.
+    let signed_show = url::signed_route(orders::show, &order)?;
+    app.get(&signed_show).await.assert_ok();
+
+    let signed_cancel = url::signed_route(order_cancellations::store, &order)?;
+    app.post(&signed_cancel).await.assert_redirect();
+
+    assert_eq!(Order::find_or_fail(order.id).await?.status, OrderStatus::Cancelled);
+    assert_eq!(TicketTier::find_or_fail(tier.id).await?.remaining, 5);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn weak_passwords_are_rejected_and_registration_is_rate_limited(app: Application) -> laravel::Result<()> {
+    // Common/weak password must be rejected by PasswordRule.
+    app.post("/register")
+        .form([
+            ("name", "Weak User"),
+            ("email", "weak@example.my"),
+            ("password", "password123"),
+            ("password_confirmation", "password123"),
+        ])
+        .await
+        .assert_redirect();
+
+    assert!(User::first_where(User::email.eq("weak@example.my")).await?.is_none());
+
+    // Strong password succeeds, but leaves email_verified_at unset.
+    app.post("/register")
+        .form([
+            ("name", "Strong Organizer"),
+            ("email", "strong@example.my"),
+            ("password", "Str0ng!Pass#2026"),
+            ("password_confirmation", "Str0ng!Pass#2026"),
+        ])
+        .await
+        .assert_redirect_to("/dashboard");
+
+    let created = User::first_where(User::email.eq("strong@example.my"))
+        .await?
+        .expect("user created");
+    assert!(created.email_verified_at.is_none());
+
+    // Repeated sign-up attempts hit the 5/minute throttle bucket.
+    for i in 0..4 {
+        let _ = app
+            .post("/register")
+            .form([
+                ("name", "Spam Bot"),
+                ("email", &format!("spam{i}@example.my")),
+                ("password", "Str0ng!Pass#2026"),
+                ("password_confirmation", "Str0ng!Pass#2026"),
+            ])
+            .await;
+    }
+
+    app.post("/register")
+        .form([
+            ("name", "Spam Bot Blocked"),
+            ("email", "spam-blocked@example.my"),
+            ("password", "Str0ng!Pass#2026"),
+            ("password_confirmation", "Str0ng!Pass#2026"),
+        ])
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unverified_password_registration_cannot_pre_hijack_oauth_account(app: Application) -> laravel::Result<()> {
+    // Attacker pre-registers the victim's email before the victim signs up.
+    app.post("/register")
+        .form([
+            ("name", "Attacker Prehijack"),
+            ("email", "victim@example.my"),
+            ("password", "Attacker!Pass#2026"),
+            ("password_confirmation", "Attacker!Pass#2026"),
+        ])
+        .await
+        .assert_redirect_to("/dashboard");
+
+    let prehijacked = User::first_where(User::email.eq("victim@example.my"))
+        .await?
+        .expect("prehijacked user exists");
+    assert!(prehijacked.email_verified_at.is_none());
+    assert!(prehijacked.password.is_some());
+
+    // Victim later signs in with Google OAuth using their verified email.
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("google-victim-999")
+            .name("Real Victim")
+            .verified_email("victim@example.my"),
+    );
+
+    app.get("/auth/google/callback").await.assert_redirect_to("/dashboard");
+
+    // Pre-hijack mitigation must have wiped the attacker's unverified password.
+    let recovered = User::first_where(User::email.eq("victim@example.my"))
+        .await?
+        .expect("user exists");
+    assert!(recovered.email_verified_at.is_some());
+    assert!(recovered.password.is_none());
+
+    // Attacker can no longer log in using the pre-registered password.
+    app.post("/login")
+        .form([("email", "victim@example.my"), ("password", "Attacker!Pass#2026")])
+        .await
+        .assert_redirect();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reservation_caps_concurrent_pending_holds_per_email(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let event = Event::factory().create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(50)
+        .create()
+        .await?;
+
+    for _ in 0..2 {
+        app.post(format!("/api/events/{}/reserve", event.slug))
+            .json(json!({
+                "ticket_tier_id": tier.id,
+                "buyer_name": "Hoarder",
+                "buyer_email": "hoarder@example.my",
+                "quantity": 1,
+            }))
+            .await
+            .assert_created();
+    }
+
+    // Third concurrent pending hold by the same buyer email is rejected.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Hoarder",
+            "buyer_email": "hoarder@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS)
+        .assert_json(json!({ "error": "too_many_pending_holds" }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn unpublished_events_are_hidden_from_public_views_api_and_reservations(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let draft = create!(Event::factory().owned_by(&owner) {
+        published: false,
+    })
+    .await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &draft)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.get(format!("/events/{}", draft.slug)).await.assert_not_found();
+    app.get(format!("/api/events/{}", draft.slug)).await.assert_not_found();
+    app.post(format!("/api/events/{}/reserve", draft.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Sneaky Buyer",
+            "buyer_email": "sneaky@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_not_found();
+
+    // The organizer who owns the draft can still preview it.
+    app.get(format!("/events/{}", draft.slug))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn public_api_uses_dto_and_csv_export_neutralizes_formulas(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let event = create!(Event::factory().owned_by(&owner) {
+        payment_reference: Some("INTERNAL-BANK-REF-999".to_owned()),
+    })
+    .await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .free()
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    // Public API DTO should not leak internal fields like user_id or payment_reference.
+    let api_json = app.get(format!("/api/events/{}", event.slug)).await.assert_ok().text();
+    assert!(!api_json.contains("user_id"));
+    assert!(!api_json.contains("INTERNAL-BANK-REF-999"));
+
+    // Reserve a free ticket with a spreadsheet formula payload as the attendee name.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "=HYPERLINK(\"http://evil.test\",\"Click\")",
+            "buyer_email": "formula@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let csv = app
+        .get(format!("/dashboard/events/{}/attendees.csv", event.slug))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .text();
+
+    assert!(csv.contains("'=HYPERLINK("));
+    assert!(!csv.contains(",=HYPERLINK("));
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_scanner_key)]
+async fn check_in_rejects_webhook_secret_and_accepts_dedicated_scanner_key(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let event = Event::factory().create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .free()
+        .with_capacity(5)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Door Guest",
+            "buyer_email": "door@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let ticket = Ticket::first_where(Ticket::event_id.eq(event.id))
+        .await?
+        .expect("ticket issued");
+
+    // Webhook secret must not authorize door check-in.
+    app.post(format!("/api/events/{}/check-in", event.slug))
+        .header("x-webhook-secret", "webhook-only-secret-value-123456")
+        .json(json!({ "payload": ticket.qr_payload }))
+        .await
+        .assert_forbidden();
+
+    // Dedicated scanner API key authorizes check-in.
+    app.post(format!("/api/events/{}/check-in", event.slug))
+        .header("x-scanner-key", "scanner-only-api-key-value-123456")
+        .json(json!({ "payload": ticket.qr_payload }))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "outcome": "admitted" }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn production_signing_secret_guard_rejects_dev_placeholder(app: Application) {
+    let mut cfg = app.config().section::<Ticketing>().clone();
+
+    cfg.signing_secret = DEV_SIGNING_SECRET.to_owned();
+    assert!(!cfg.has_production_safe_signing_secret());
+
+    cfg.signing_secret = "too-short".to_owned();
+    assert!(!cfg.has_production_safe_signing_secret());
+
+    cfg.signing_secret = "a-strong-random-signing-secret-with-more-than-32-chars".to_owned();
+    assert!(cfg.has_production_safe_signing_secret());
+}

@@ -9,12 +9,18 @@ use crate::models::{Event, Order, OrderStatus, Ticket, TicketTier};
 use crate::services::ticket_signer;
 use crate::workflows::{HoldReservation, PaymentSignal, payment_token};
 
+const MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT: u64 = 2;
+
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError {
+    #[error("This event is not currently open for ticket reservations.")]
+    EventNotPublished,
     #[error("The selected ticket tier does not belong to this event.")]
     TierNotFound,
     #[error("Quantity exceeds the per-order limit of {0} tickets.")]
     ExceedsOrderLimit(i32),
+    #[error("You already have active pending holds for this event. Complete or cancel them first.")]
+    TooManyPendingHolds,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
     #[error("{0}")]
@@ -43,8 +49,13 @@ pub struct ReserveRequest {
 }
 
 pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
+    let event = Event::find(req.event_id)
+        .await?
+        .filter(|e| e.published)
+        .ok_or(ReserveError::EventNotPublished)?;
+
     let tier = TicketTier::query()
-        .filter(TicketTier::id.eq(req.ticket_tier_id) & TicketTier::event_id.eq(req.event_id))
+        .filter(TicketTier::id.eq(req.ticket_tier_id) & TicketTier::event_id.eq(event.id))
         .first()
         .await?
         .ok_or(ReserveError::TierNotFound)?;
@@ -59,6 +70,22 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     let hold_expires_at = now.plus(hold_seconds.seconds()).timestamp();
     let reference = generate_order_reference();
     let total_sen = tier.price_sen * i64::from(req.quantity);
+
+    if total_sen > 0 {
+        let active_holds = Order::query()
+            .filter(
+                Order::event_id.eq(event.id)
+                    & Order::buyer_email.eq(&req.buyer_email)
+                    & Order::status.eq(OrderStatus::Pending)
+                    & Order::hold_expires_at.gt(now_ts),
+            )
+            .count()
+            .await?;
+
+        if active_holds >= MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT {
+            return Err(ReserveError::TooManyPendingHolds);
+        }
+    }
 
     let reserved: Option<Order> = db::transaction_with_attempts(5, async |tx| {
         let updated = db::query!(
@@ -101,7 +128,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         hold_seconds,
     }
     .start()
-    .unique(format!("tiketrs.hold.{}", order.id))
+    .unique(format!("ticketrs.hold.{}", order.id))
     .claim(payment_token(order.id))
     .attribute("order_ref", &order.reference)
     .await?;

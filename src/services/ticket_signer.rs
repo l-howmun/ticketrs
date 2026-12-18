@@ -52,12 +52,7 @@ pub fn verify_with_secret(raw: &str, secret: &str) -> Option<VerifiedTicketPaylo
     }
 
     // Constant-time comparison against the 128-bit truncated MAC keeps QR codes compact and dense-safe.
-    let diff = expected[..16]
-        .iter()
-        .zip(provided_mac.iter())
-        .fold(0u8, |acc, (a, b)| acc | (a ^ b));
-
-    if diff != 0 {
+    if !constant_time_eq(&expected[..16], &provided_mac) {
         return None;
     }
 
@@ -66,6 +61,15 @@ pub fn verify_with_secret(raw: &str, secret: &str) -> Option<VerifiedTicketPaylo
         event_id,
         tier_id,
     })
+}
+
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+
+    let diff = a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y));
+    diff == 0
 }
 
 fn compute_hex_mac(message: &str, secret: &str) -> String {
@@ -77,5 +81,13 @@ fn compute_hex_mac(message: &str, secret: &str) -> String {
 }
 
 fn signing_secret() -> String {
-    laravel::config().section::<Ticketing>().signing_secret.clone()
+    let config = laravel::config();
+    let ticketing = config.section::<Ticketing>();
+
+    assert!(
+        !config.app.env.is_production() || ticketing.has_production_safe_signing_secret(),
+        "TICKET_SIGNING_SECRET must be set to a unique secret of at least 32 characters in production"
+    );
+
+    ticketing.signing_secret.clone()
 }

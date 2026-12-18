@@ -1,6 +1,7 @@
 use laravel::auth::Auth;
 use laravel::auth::social::{self, Provider};
 use laravel::config::Section;
+use laravel::db;
 use laravel::inertia;
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -76,17 +77,20 @@ async fn find_or_create_user(profile: &social::User, allow_registration: bool) -
         return Ok(None);
     }
 
-    let is_first_user = !User::query().exists().await?;
+    let user = db::transaction(async |_tx| {
+        let is_first_user = !User::query().exists().await?;
 
-    let user = create!(User {
-        name: profile.name.as_deref().unwrap_or(email).to_owned(),
-        email: email.to_owned(),
-        email_verified_at: laravel::now(),
-        password: None::<laravel::hash::PasswordHash>,
-        provider: Some(profile.provider.clone()),
-        provider_id: Some(profile.id.clone()),
-        avatar: profile.avatar.clone(),
-        is_admin: is_first_user,
+        create!(User {
+            name: profile.name.as_deref().unwrap_or(email).to_owned(),
+            email: email.to_owned(),
+            email_verified_at: laravel::now(),
+            password: None::<laravel::hash::PasswordHash>,
+            provider: Some(profile.provider.clone()),
+            provider_id: Some(profile.id.clone()),
+            avatar: profile.avatar.clone(),
+            is_admin: is_first_user,
+        })
+        .await
     })
     .await?;
 

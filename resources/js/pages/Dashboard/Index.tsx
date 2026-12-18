@@ -66,7 +66,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
 
     return (
         <AppLayout>
-            <Head title={`Organizer Dashboard — ${site?.name ?? 'TiketRS'}`} />
+            <Head title={`Organizer Dashboard — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>

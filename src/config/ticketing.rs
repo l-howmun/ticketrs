@@ -1,5 +1,7 @@
 use laravel::config::Section;
 
+pub const DEV_SIGNING_SECRET: &str = "ticketrs-dev-signing-secret-change-in-production";
+
 #[derive(Clone, Section)]
 pub struct Ticketing {
     #[env("TICKET_TAGLINE", default = "Fast, self-hosted event ticketing with zero oversells.")]
@@ -17,10 +19,10 @@ pub struct Ticketing {
     #[env("TICKET_ALLOW_REGISTRATION", default = true)]
     pub allow_registration: bool,
 
-    #[env("TICKET_ENABLE_SANDBOX_PAYMENTS", default = true)]
+    #[env("TICKET_ENABLE_SANDBOX_PAYMENTS", default = false)]
     pub enable_sandbox_payments: bool,
 
-    #[env("TICKET_SIGNING_SECRET", default = "tiketrs-dev-signing-secret-change-in-production")]
+    #[env("TICKET_SIGNING_SECRET", default = "ticketrs-dev-signing-secret-change-in-production")]
     pub signing_secret: String,
 
     #[env("TICKET_HOLD_SECONDS", default = 600)]
@@ -28,6 +30,21 @@ pub struct Ticketing {
 
     #[env("TICKET_WEBHOOK_SECRET")]
     pub webhook_secret: Option<String>,
+
+    #[env("TICKET_SCANNER_API_KEY")]
+    pub scanner_api_key: Option<String>,
+}
+
+impl Ticketing {
+    /// Sandbox payments are only permitted outside production when explicitly enabled.
+    pub fn sandbox_enabled(&self) -> bool {
+        self.enable_sandbox_payments && !laravel::config().app.env.is_production()
+    }
+
+    pub fn has_production_safe_signing_secret(&self) -> bool {
+        let secret = self.signing_secret.trim();
+        !secret.is_empty() && secret != DEV_SIGNING_SECRET && secret.len() >= 32
+    }
 }
 
 #[derive(Clone, Section)]

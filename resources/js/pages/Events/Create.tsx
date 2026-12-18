@@ -79,7 +79,7 @@ export default function Create({ defaults }: Props) {
 
     return (
         <AppLayout>
-            <Head title={`Host an Event — ${props.site?.name ?? 'TiketRS'}`} />
+            <Head title={`Host an Event — ${props.site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-2xl">
                 <Link

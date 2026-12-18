@@ -1,5 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
+use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
     attendee_exports, auth, check_ins, dashboard, event_duplications, events, order_approvals, order_cancellations,
@@ -10,10 +12,18 @@ pub fn routes(route: &mut Router) {
     // Public event browsing & frictionless guest ticket checkout
     route.get("/", events::index);
     route.get("/events/{event}", events::show);
-    route.post("/events/{event}/orders", orders::store);
+    route
+        .post("/events/{event}/orders", orders::store)
+        .middleware(Throttle::per_minute(15).bucket("reserve"));
     route.get("/orders/{order}", orders::show);
-    route.post("/orders/{order}/payments", order_payments::store);
-    route.post("/orders/{order}/cancellations", order_cancellations::store);
+    route
+        .post("/orders/{order}/payments", order_payments::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(10).bucket("order_payments"));
+    route
+        .post("/orders/{order}/cancellations", order_cancellations::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(15).bucket("order_cancellations"));
 
     // Door QR scanner page (accessible by organizer via EventPolicy OR volunteer via signed URL)
     route.get("/events/{event}/scanner", check_ins::index);
@@ -23,7 +33,9 @@ pub fn routes(route: &mut Router) {
         route.get("/login", auth::show_login);
         route.post("/login", auth::login);
         route.get("/register", auth::show_register);
-        route.post("/register", auth::register);
+        route
+            .post("/register", auth::register)
+            .middleware(Throttle::per_minute(5).and(Limit::per_hour(20)).bucket("register"));
         route.get("/auth/{provider}/redirect", social::redirect);
         route.get("/auth/{provider}/callback", social::callback);
     });

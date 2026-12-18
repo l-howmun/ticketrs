@@ -13,7 +13,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const toast = page.flash?.toast;
     const status = page.props.status;
     const user = page.props.auth?.user ?? null;
-    const siteName = page.props.site?.name ?? page.props.name ?? 'TiketRS';
+    const siteName = page.props.site?.name ?? page.props.name ?? 'TicketRS';
 
     return (
         <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">

@@ -1,4 +1,4 @@
-# TiketRS
+# TicketRS
 
 A blazing-fast, single-binary, self-hostable open-source event ticketing & mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React 19 + TypeScript + Tailwind v4)**, and **SQLite WAL** (PostgreSQL-ready).
 
@@ -42,7 +42,7 @@ cargo run -- queue:work
 ```
 
 Open **`http://127.0.0.1:8000`**.
-Seeded demo organizer credentials: **`organizer@tiketrs.my`** / **`password`**.
+Seeded demo organizer credentials: **`organizer@ticketrs.my`** / **`password`**.
 
 ---
 
@@ -50,7 +50,7 @@ Seeded demo organizer credentials: **`organizer@tiketrs.my`** / **`password`**.
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `APP_NAME` | `TiketRS` | Brand name shown across header, titles, and footers |
+| `APP_NAME` | `TicketRS` | Brand name shown across header, titles, and footers |
 | `TICKET_TAGLINE` | `"Fast, self-hosted..."` | Homepage hero subtitle |
 | `TICKET_DEFAULT_CURRENCY` | `MYR` | Default currency for new paid events (`USD`, `SGD`, `EUR`, etc.) |
 | `TICKET_DEFAULT_LOCALE` | `en-MY` | Intl formatting locale for dates & currency |
@@ -90,8 +90,8 @@ k6 run benchmarks/flash_sale.js
 ```bash
 cargo build --release
 npm run build
-./target/release/tiketrs migrate --force
-SERVER_HOST=0.0.0.0 SERVER_PORT=8000 ./target/release/tiketrs
+./target/release/ticketrs migrate --force
+SERVER_HOST=0.0.0.0 SERVER_PORT=8000 ./target/release/ticketrs
 ```
 Serve behind **Caddy** for automatic HTTPS (required by mobile browsers for rear-camera QR scanning).
 
@@ -104,7 +104,7 @@ docker compose up -d --build
 Both `database-sqlite` and `database-postgres` are compiled in. Set in `.env`:
 ```ini
 DB_CONNECTION=postgres
-DATABASE_URL=postgres://user:password@127.0.0.1/tiketrs
+DATABASE_URL=postgres://user:password@127.0.0.1/ticketrs
 ```
 
 ---

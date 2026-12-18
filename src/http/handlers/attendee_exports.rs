@@ -38,7 +38,13 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         ));
     }
 
-    let disposition = format!("attachment; filename=\"{}-attendees.csv\"", event.slug);
+    let safe_slug: String = event
+        .slug
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let filename = if safe_slug.is_empty() { "event" } else { &safe_slug };
+    let disposition = format!("attachment; filename=\"{filename}-attendees.csv\"");
 
     Ok((
         [
@@ -50,9 +56,19 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
 }
 
 fn escape_csv(value: &str) -> String {
-    if value.contains(',') || value.contains('"') || value.contains('\n') {
-        format!("\"{}\"", value.replace('"', "\"\""))
+    // Neutralize spreadsheet formula injection when opened in Excel or Google Sheets.
+    let neutralized = match value.chars().next() {
+        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
+        _ => value.to_owned(),
+    };
+
+    if neutralized.contains(',')
+        || neutralized.contains('"')
+        || neutralized.contains('\n')
+        || neutralized.contains('\r')
+    {
+        format!("\"{}\"", neutralized.replace('"', "\"\""))
     } else {
-        value.to_owned()
+        neutralized
     }
 }

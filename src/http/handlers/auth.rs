@@ -1,10 +1,12 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
+use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
+use laravel::time::Timestamp;
 use laravel::validation::ValidRequest;
 
 use crate::config::ticketing::Ticketing;
@@ -41,21 +43,33 @@ pub async fn show_login() -> Page {
 }
 
 pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(10);
-    let key = format!("login:{}|{}", input.email.to_lowercase(), input.request().ip());
+    let email = input.email.to_lowercase();
+    let ip = input.request().ip();
 
-    rate_limit::check(&key, limit).await??;
+    let pair_limit = Limit::per_minute(10);
+    let ip_limit = Limit::per_minute(25);
+    let email_limit = Limit::per_minute(15);
+
+    let pair_key = format!("login:{email}|{ip}");
+    let ip_key = format!("login_ip:{ip}");
+    let email_key = format!("login_email:{email}");
+
+    rate_limit::check(&pair_key, pair_limit).await??;
+    rate_limit::check(&ip_key, ip_limit).await??;
+    rate_limit::check(&email_key, email_limit).await??;
 
     if let Err(error) = auth
         .attempt(&input.email, &input.password)
         .remember(input.remember)
         .await
     {
-        rate_limit::hit(&key, limit).await?;
+        rate_limit::hit(&pair_key, pair_limit).await?;
+        rate_limit::hit(&ip_key, ip_limit).await?;
+        rate_limit::hit(&email_key, email_limit).await?;
         return Err(error);
     }
 
-    rate_limit::clear(&key).await?;
+    rate_limit::clear(&pair_key).await?;
 
     inertia::flash("toast", "Welcome back! Manage your events and payouts below.")?;
 
@@ -75,14 +89,18 @@ pub async fn register(
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(ticketing.allow_registration, 403)?;
 
-    let is_first_user = !User::query().exists().await?;
+    // Leave email_verified_at unset until verified so unverified accounts cannot pre-hijack OAuth logins.
+    let user = db::transaction(async |_tx| {
+        let is_first_user = !User::query().exists().await?;
 
-    let user = create!(User {
-        name: &form.name,
-        email: &form.email,
-        password: &form.password,
-        email_verified_at: laravel::now(),
-        is_admin: is_first_user,
+        create!(User {
+            name: &form.name,
+            email: &form.email,
+            password: &form.password,
+            email_verified_at: None::<Timestamp>,
+            is_admin: is_first_user,
+        })
+        .await
     })
     .await?;
 

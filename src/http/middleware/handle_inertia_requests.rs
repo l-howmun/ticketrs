@@ -34,7 +34,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "defaultLocale": ticketing.default_locale,
                 "defaultTimezone": ticketing.default_timezone,
                 "allowRegistration": ticketing.allow_registration,
-                "sandboxEnabled": ticketing.enable_sandbox_payments,
+                "sandboxEnabled": ticketing.sandbox_enabled(),
                 "socialProviders": social.enabled(),
             }),
         })

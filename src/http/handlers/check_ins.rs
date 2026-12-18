@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::actions::check_ins::{self, CheckInResult};
 use crate::models::{Event, EventPolicy, Ticket, TicketTier, User};
+use crate::services::ticket_signer::constant_time_eq;
 
 #[derive(Serialize)]
 struct ScannerAttendee {
@@ -95,12 +96,18 @@ pub async fn store(
 ) -> laravel::Result<(StatusCode, Json<CheckInResult>)> {
     let (form, request) = input.into_parts();
 
-    let authorized_secret = ticketing
-        .webhook_secret
+    let authorized_scanner_key = ticketing
+        .scanner_api_key
         .as_deref()
-        .is_some_and(|secret| request.header("x-webhook-secret") == Some(secret));
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_some_and(|secret| {
+            request
+                .header("x-scanner-key")
+                .is_some_and(|provided| constant_time_eq(provided.as_bytes(), secret.as_bytes()))
+        });
 
-    if !request.has_valid_signature() && !authorized_secret {
+    if !request.has_valid_signature() && !authorized_scanner_key {
         return Err(laravel::abort(403));
     }
 

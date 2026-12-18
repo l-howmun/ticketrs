@@ -1,7 +1,9 @@
 use laravel::prelude::*;
+use laravel::url;
 use serde_json::json;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
+use crate::http::handlers::orders as order_handlers;
 use crate::models::Event;
 
 #[laravel::input]
@@ -32,14 +34,26 @@ pub async fn store(
     .await;
 
     match result {
-        Ok(order) => Ok((
-            StatusCode::CREATED,
+        Ok(order) => {
+            let order_url = url::signed_route(order_handlers::show, &order)?;
+
+            Ok((
+                StatusCode::CREATED,
+                Json(json!({
+                    "reference": order.reference,
+                    "order_url": order_url,
+                    "status": order.status,
+                    "quantity": order.quantity,
+                    "total_sen": order.total_sen,
+                    "hold_expires_at": order.hold_expires_at.to_string(),
+                })),
+            ))
+        }
+        Err(ReserveError::EventNotPublished) => Ok((
+            StatusCode::NOT_FOUND,
             Json(json!({
-                "reference": order.reference,
-                "status": order.status,
-                "quantity": order.quantity,
-                "total_sen": order.total_sen,
-                "hold_expires_at": order.hold_expires_at.to_string(),
+                "error": "event_not_found",
+                "message": "Event is not published.",
             })),
         )),
         Err(ReserveError::SoldOut) => Ok((
@@ -54,6 +68,13 @@ pub async fn store(
             Json(json!({
                 "error": "exceeds_order_limit",
                 "message": format!("Maximum {max} tickets per order."),
+            })),
+        )),
+        Err(ReserveError::TooManyPendingHolds) => Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "error": "too_many_pending_holds",
+                "message": "Too many active pending holds for this email on this event.",
             })),
         )),
         Err(ReserveError::TierNotFound) => Ok((

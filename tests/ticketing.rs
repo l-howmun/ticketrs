@@ -139,7 +139,14 @@ async fn free_tickets_confirm_and_issue_signed_qr_immediately(app: Application) 
 #[laravel::test]
 async fn idempotent_payment_webhook_mints_tickets_strictly_once(app: Application) -> laravel::Result<()> {
     let _workflows = workflow::fake();
-    let event = Event::factory().create().await?;
+    let organizer = laravel::model::create!(User::factory() {
+        payment_gateway_secret: Some("toyyib-organizer-secret-key".to_owned()),
+    })
+    .await?;
+    let event = laravel::model::create!(Event::factory().owned_by(&organizer) {
+        payment_provider: "toyyibpay".to_owned(),
+    })
+    .await?;
     let tier = TicketTier::factory()
         .for_(TicketTier::event, &event)
         .with_capacity(20)
@@ -168,12 +175,14 @@ async fn idempotent_payment_webhook_mints_tickets_strictly_once(app: Application
     });
 
     app.post("/api/webhooks/toyyibpay")
+        .header("x-webhook-secret", "toyyib-organizer-secret-key")
         .json(webhook_body.clone())
         .await
         .assert_ok()
         .assert_json(json!({ "outcome": "processed" }));
 
     app.post("/api/webhooks/toyyibpay")
+        .header("x-webhook-secret", "toyyib-organizer-secret-key")
         .json(webhook_body)
         .await
         .assert_ok()

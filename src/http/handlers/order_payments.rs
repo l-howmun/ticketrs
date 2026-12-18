@@ -1,6 +1,7 @@
 use laravel::config::Section;
 use laravel::inertia;
 use laravel::prelude::*;
+use laravel::url;
 
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
@@ -19,7 +20,7 @@ pub async fn store(
     ticketing: Section<Ticketing>,
     Valid(form): Valid<SimulatePayment>,
 ) -> laravel::Result<Redirect> {
-    laravel::abort_unless(ticketing.enable_sandbox_payments, 403)?;
+    laravel::abort_unless(ticketing.sandbox_enabled(), 403)?;
 
     let provider_ref = format!("SBX-{}", laravel::str::ulid().to_string().to_uppercase());
     let idempotency_key = format!("sandbox:{}:{}", order.reference, form.method);
@@ -46,5 +47,5 @@ pub async fn store(
         "Payment verified via idempotent webhook — HMAC-signed QR tickets issued!",
     )?;
 
-    Ok(redirect!(order_handlers::show, &order))
+    Ok(Redirect::to(url::signed_route(order_handlers::show, &order)?))
 }

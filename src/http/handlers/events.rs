@@ -228,6 +228,15 @@ pub async fn store(
 }
 
 pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
+    let can_manage = match auth.user().await? {
+        Some(user) => user.can(EventPolicy::manage, &event).await?,
+        None => false,
+    };
+
+    if !event.published && !can_manage {
+        return Err(laravel::abort(404));
+    }
+
     let _ = orders::release_all_expired().await;
 
     let tiers = TicketTier::query()
@@ -242,11 +251,6 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
         .count()
         .await?;
-
-    let can_manage = match auth.user().await? {
-        Some(user) => user.can(EventPolicy::manage, &event).await?,
-        None => false,
-    };
 
     Ok(inertia::render(
         "Events/Show",

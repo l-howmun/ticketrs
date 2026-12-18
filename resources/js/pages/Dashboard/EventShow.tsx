@@ -75,7 +75,7 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
 
     return (
         <AppLayout>
-            <Head title={`Manage ${event.title} — TiketRS`} />
+            <Head title={`Manage ${event.title} — ${props.site?.name ?? 'TicketRS'}`} />
 
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                 <Link

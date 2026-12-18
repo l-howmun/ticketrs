@@ -3,7 +3,7 @@ import { check } from 'k6';
 import { Counter } from 'k6/metrics';
 
 /**
- * TiketRS Flash-Sale Concurrency Stress Test
+ * TicketRS Flash-Sale Concurrency Stress Test
  *
  * Hammers POST /api/events/:slug/reserve with concurrent virtual users fighting
  * for limited seats to prove ZERO oversells and ZERO 5xx errors under contention.
@@ -56,7 +56,7 @@ export default function (data) {
     const payload = JSON.stringify({
         ticket_tier_id: data.tierId,
         buyer_name: `Load Test User ${__VU}-${__ITER}`,
-        buyer_email: `vu${__VU}.iter${__ITER}@loadtest.tiketrs.my`,
+        buyer_email: `vu${__VU}.iter${__ITER}@loadtest.ticketrs.my`,
         quantity: 1,
     });
 

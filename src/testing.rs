@@ -23,6 +23,9 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("TICKET_ENABLE_SANDBOX_PAYMENTS", "false"),
+            ("TICKET_WEBHOOK_SECRET", ""),
+            ("TICKET_SCANNER_API_KEY", ""),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

@@ -6,7 +6,11 @@ use crate::models::{Event, TicketTier, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
-    let organizer = match User::first_where(User::email.eq("organizer@tiketrs.my")).await? {
+    if laravel::config().app.env.is_production() {
+        return Err(std::io::Error::other("Refusing to seed default demo admin credentials in production.").into());
+    }
+
+    let organizer = match User::first_where(User::email.eq("organizer@ticketrs.my")).await? {
         Some(mut user) => {
             if !user.is_admin {
                 update!(user { is_admin: true }).await?;
@@ -15,8 +19,8 @@ pub async fn database() -> laravel::Result<()> {
         }
         None => {
             create!(User::factory().admin() {
-                name: "TiketRS Organizer",
-                email: "organizer@tiketrs.my",
+                name: "TicketRS Organizer",
+                email: "organizer@ticketrs.my",
                 default_payment_provider: "manual_qr",
                 payment_instructions: Some(
                     "Scan DuitNow QR or transfer to Maybank 5140-0000-1234 (KL Smash Collective) with your TK-XXXXXX order reference.".to_owned(),

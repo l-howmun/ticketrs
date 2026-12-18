@@ -1,0 +1,100 @@
+name: Security
+
+on:
+    push:
+        branches: [main, master, 0.x]
+        tags: ['v*']
+    pull_request:
+    schedule:
+        # Weekly advisory check to catch newly disclosed Rust/JS CVEs.
+        - cron: '0 3 * * 1'
+
+permissions:
+    contents: read
+    security-events: write
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+    rust-advisories:
+        name: Rust Security Audit & Deny
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Cargo Audit (RustSec)
+              uses: rustsec/audit-check@v2
+              with:
+                  token: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Cargo Deny (Advisories, Bans, Sources)
+              uses: EmbarkStudios/cargo-deny-action@v2
+              with:
+                  command: check advisories bans sources
+
+    security-tests:
+        name: Security Regression Suite
+        runs-on: ubuntu-latest
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_PASSWORD: password
+                    POSTGRES_DB: laravel
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            APP_KEY: base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=
+            DB_CONNECTION: postgres
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - name: Run security regression tests
+              run: cargo test --test security
+
+    npm-audit:
+        name: Frontend Dependency Audit
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Audit high/critical npm vulnerabilities
+              run: npm audit --audit-level=high
+
+    secret-scan:
+        name: Secret Scanning (Gitleaks)
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+
+            - name: Gitleaks
+              uses: gitleaks/gitleaks-action@v2
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

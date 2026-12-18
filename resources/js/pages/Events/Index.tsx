@@ -20,7 +20,7 @@ export default function Index({ events, stats }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
     const locale = site?.defaultLocale ?? 'en-MY';
-    const siteName = site?.name ?? 'TiketRS';
+    const siteName = site?.name ?? 'TicketRS';
 
     return (
         <AppLayout>

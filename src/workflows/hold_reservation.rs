@@ -30,7 +30,7 @@ pub struct HoldReservation {
     pub hold_seconds: i64,
 }
 
-#[workflow(name = "tiketrs.hold_reservation")]
+#[workflow(name = "ticketrs.hold_reservation")]
 impl HoldReservation {
     async fn handle(self, run: &Run) -> laravel::Result<HoldOutcome> {
         let signal = run

@@ -31,9 +31,11 @@ interface Props {
     tier: TicketTier;
     tickets: TicketRecord[];
     remainingHoldSeconds: number;
+    paymentUrl: string;
+    cancelUrl: string;
 }
 
-export default function Show({ order, event, tier, tickets, remainingHoldSeconds }: Props) {
+export default function Show({ order, event, tier, tickets, remainingHoldSeconds, paymentUrl, cancelUrl }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
     const locale = site?.defaultLocale ?? 'en-MY';
@@ -69,7 +71,7 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
     function simulatePay(method: string) {
         setPaying(true);
         router.post(
-            `/orders/${order.reference}/payments`,
+            paymentUrl,
             { method },
             {
                 onFinish: () => setPaying(false),
@@ -78,7 +80,7 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
     }
 
     function cancelHold() {
-        router.post(`/orders/${order.reference}/cancellations`);
+        router.post(cancelUrl);
     }
 
     async function copyPayload(ticket: TicketRecord) {
@@ -96,7 +98,7 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
 
     return (
         <AppLayout>
-            <Head title={`Order ${order.reference} — ${site?.name ?? 'TiketRS'}`} />
+            <Head title={`Order ${order.reference} — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-4xl">
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3">

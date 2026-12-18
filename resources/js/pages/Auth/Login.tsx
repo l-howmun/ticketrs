@@ -23,7 +23,7 @@ export default function Login() {
 
     return (
         <AppLayout>
-            <Head title={`Organizer Sign In — ${site?.name ?? 'TiketRS'}`} />
+            <Head title={`Organizer Sign In — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-md py-6">
                 <div className="rounded-3xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">
@@ -65,7 +65,7 @@ export default function Login() {
                                 autoComplete="email"
                                 value={data.email}
                                 onChange={(e) => setData('email', e.target.value)}
-                                placeholder="organizer@tiketrs.my"
+                                placeholder="organizer@ticketrs.my"
                                 className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
                             />
                             {errors.email && <span className="mt-1 block text-xs text-rose-400">{errors.email}</span>}
@@ -109,7 +109,7 @@ export default function Login() {
                     {site?.sandboxEnabled && (
                         <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 text-xs text-zinc-400">
                             <strong className="text-zinc-300">Demo Seeded Organizer:</strong>{' '}
-                            <code className="text-emerald-400">organizer@tiketrs.my</code> /{' '}
+                            <code className="text-emerald-400">organizer@ticketrs.my</code> /{' '}
                             <code className="text-emerald-400">password</code>
                         </div>
                     )}

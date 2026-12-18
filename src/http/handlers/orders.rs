@@ -1,9 +1,12 @@
+use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::url;
 use laravel::validation::invalid;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
-use crate::models::{Event, Order, Ticket, TicketTier};
+use crate::http::handlers::{order_cancellations, order_payments};
+use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -31,11 +34,15 @@ pub async fn store(event: Event, Valid(form): Valid<StoreOrder>) -> laravel::Res
 
     let order = match result {
         Ok(order) => order,
+        Err(ReserveError::EventNotPublished) => return Err(laravel::abort(404)),
         Err(ReserveError::SoldOut) => {
             invalid!(quantity => "Sold out — not enough tickets left in this tier.");
         }
         Err(ReserveError::ExceedsOrderLimit(max)) => {
             invalid!(quantity => format!("Maximum {max} tickets per order for this tier."));
+        }
+        Err(ReserveError::TooManyPendingHolds) => {
+            invalid!(buyer_email => "You already have active pending holds for this event. Complete or cancel one before reserving more.");
         }
         Err(ReserveError::TierNotFound) => {
             invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");
@@ -48,18 +55,26 @@ pub async fn store(event: Event, Valid(form): Valid<StoreOrder>) -> laravel::Res
     } else {
         inertia::flash(
             "toast",
-            "Tickets atomically reserved! Complete sandbox payment before the 10-minute hold expires.",
+            "Tickets atomically reserved! Complete payment before the 10-minute hold expires.",
         )?;
     }
 
-    Ok(redirect!(show, &order))
+    Ok(Redirect::to(url::signed_route(show, &order)?))
 }
 
-pub async fn show(order: Order) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, order: Order, request: Request) -> laravel::Result<Page> {
+    let event = Event::find_or_fail(order.event_id).await?;
+
+    if !request.has_valid_signature() {
+        match auth.user().await? {
+            Some(user) => user.authorize(EventPolicy::manage, &event).await?,
+            None => return Err(laravel::abort(403)),
+        }
+    }
+
     let _ = orders::release_all_expired().await;
 
     let order = Order::find_or_fail(order.id).await?;
-    let event = Event::find_or_fail(order.event_id).await?;
     let tier = TicketTier::find_or_fail(order.ticket_tier_id).await?;
     let tickets = Ticket::query()
         .filter(Ticket::order_id.eq(order.id))
@@ -74,6 +89,9 @@ pub async fn show(order: Order) -> laravel::Result<Page> {
         0
     };
 
+    let payment_url = url::signed_route(order_payments::store, &order)?;
+    let cancel_url = url::signed_route(order_cancellations::store, &order)?;
+
     Ok(inertia::render(
         "Orders/Show",
         props! {
@@ -82,6 +100,8 @@ pub async fn show(order: Order) -> laravel::Result<Page> {
             tier,
             tickets,
             remainingHoldSeconds => remaining_hold_seconds,
+            paymentUrl => payment_url,
+            cancelUrl => cancel_url,
         },
     ))
 }
