@@ -55,12 +55,39 @@ Seeded demo organizer credentials: **`organizer@ticketrs.my`** / **`password`**.
 | `TICKET_DEFAULT_CURRENCY` | `MYR` | Default currency for new paid events (`USD`, `SGD`, `EUR`, etc.) |
 | `TICKET_DEFAULT_LOCALE` | `en-MY` | Intl formatting locale for dates & currency |
 | `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-club self-hosting |
-| `TICKET_ENABLE_SANDBOX_PAYMENTS` | `true` | Set `false` in production to disable 1-click demo sandbox payments |
+| `TICKET_FIRST_USER_IS_ADMIN` | `false` | Make the first account an admin. Leave `false` on public instances and use `laravel users:make-admin <email>` |
+| `TICKET_ENABLE_SANDBOX_PAYMENTS` | `false` | Enable 1-click demo sandbox payments for `sandbox` events (never active when `APP_ENV=production`) |
 | `TICKET_HOLD_SECONDS` | `600` | Durable Workflow seat hold duration (seconds) |
 | `TICKET_SIGNING_SECRET` | *(dev fallback)* | HMAC-SHA256 secret for `TK1.*` QR pass tokens |
+| `TICKET_WEBHOOK_SECRET` | *(unset)* | Global payment webhook secret (min 32 chars). Organizers can also set their own on the dashboard |
+| `TICKET_WEBHOOK_REQUIRE_SIGNATURE` | `false` | Accept only `X-Webhook-Signature` HMAC-signed webhooks, never the plain `X-Webhook-Secret` header |
+| `TICKET_MAX_ACTIVE_HOLDS_PER_IP` | `4` | Unpaid holds one IP may keep open per event (`0` disables) |
+| `TICKET_MAX_FREE_ORDERS_PER_EMAIL` | `1` | Free orders one email may claim per event (`0` disables) |
+| `TICKET_MAX_FREE_ORDERS_PER_IP` | `5` | Free orders one IP may claim per event (`0` disables) |
+| `TRUSTED_PROXIES` | *(unset)* | Comma-separated proxy IPs/CIDRs (or `*`) whose `X-Forwarded-For` is trusted. Set this behind Caddy, nginx, or a load balancer so rate limits see real client IPs |
 | `GOOGLE_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with Google** (`/auth/google/callback`) |
 | `GITHUB_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with GitHub** (`/auth/github/callback`) |
-| `MICROSOFT_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with Microsoft** (`/auth/microsoft/callback`) |
+| `MICROSOFT_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with Microsoft** (`/auth/microsoft/callback`). Set `MICROSOFT_TENANT` to restrict sign-in to one organization |
+
+### Creating the admin account
+
+Admins can manage every organizer's events, orders, and attendee exports. Register normally, then promote the account from the server:
+
+```bash
+laravel users:make-admin you@example.com          # grant
+laravel users:make-admin you@example.com --revoke # remove
+```
+
+### Payment webhooks
+
+`POST /api/webhooks/{provider}` accepts JSON with `idempotency_key`, `order_reference`, `status` (`paid`, `succeeded`, `1`, `failed`, `cancelled`, `3`), optional `provider_ref`, and — for successful payments — the charged `amount_sen` (must equal the order total) plus an optional `currency`.
+
+Authenticate each call with either:
+
+- `X-Webhook-Signature: sha256=<hex HMAC-SHA256 of the raw request body>` (preferred), or
+- `X-Webhook-Secret: <secret>` (disabled when `TICKET_WEBHOOK_REQUIRE_SIGNATURE=true`).
+
+A payment that arrives after its hold expired re-claims the seats if they are still available. If the tier has sold out meanwhile, the webhook answers `409 {"outcome": "needs_refund"}` and logs an error so you can refund the buyer.
 
 ---
 

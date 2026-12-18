@@ -251,6 +251,8 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                         <span>BYO Gateway API / Webhook Secret</span>
                                     </span>
                                 }
+                                hint="At least 32 random characters, e.g. from `openssl rand -hex 32`."
+                                error={errors.payment_gateway_secret}
                                 labelMeta={
                                     paymentSettings.hasGatewaySecret ? (
                                         <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
@@ -262,6 +264,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                 <Input
                                     controlSize="sm"
                                     type="password"
+                                    invalid={Boolean(errors.payment_gateway_secret)}
                                     value={data.payment_gateway_secret}
                                     onChange={(e) => setData('payment_gateway_secret', e.target.value)}
                                     placeholder={

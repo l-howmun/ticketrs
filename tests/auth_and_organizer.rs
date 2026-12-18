@@ -145,7 +145,7 @@ async fn organizer_can_approve_manual_qr_orders_duplicate_events_and_export_csv(
         .form([
             ("default_payment_provider", "toyyibpay"),
             ("payment_instructions", "Pay via ToyyibPay FPX"),
-            ("payment_gateway_secret", "super-secret-toyyib-key"),
+            ("payment_gateway_secret", "super-secret-toyyib-key-0123456789abcdef"),
         ])
         .await
         .assert_redirect();
@@ -154,7 +154,7 @@ async fn organizer_can_approve_manual_qr_orders_duplicate_events_and_export_csv(
     assert_eq!(reloaded.default_payment_provider, "toyyibpay");
     assert_eq!(
         reloaded.payment_gateway_secret.as_deref().map(String::as_str),
-        Some("super-secret-toyyib-key")
+        Some("super-secret-toyyib-key-0123456789abcdef")
     );
 
     // Organizer duplicates event for next week.

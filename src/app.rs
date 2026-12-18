@@ -2,6 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
+use crate::config::ticketing::Ticketing;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
@@ -25,7 +26,19 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies: Vec<&str> = config
+                .section::<Ticketing>()
+                .trusted_proxies
+                .iter()
+                .map(|proxy| proxy.trim())
+                .filter(|proxy| !proxy.is_empty())
+                .collect();
+
+            if !proxies.is_empty() {
+                middleware.trust_proxies(proxies);
+            }
+
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);

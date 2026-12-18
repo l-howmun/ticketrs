@@ -27,7 +27,7 @@ pub async fn callback(
         Err(error) => return Err(error.into()),
     };
 
-    let Some(user) = find_or_create_user(&profile, ticketing.allow_registration).await? else {
+    let Some(user) = find_or_create_user(&profile, &ticketing).await? else {
         return Ok(redirect!(auth_handlers::show_login).with(
             "status",
             "Could not sign in — either registration is disabled or the provider did not confirm your email.",
@@ -40,7 +40,7 @@ pub async fn callback(
     Ok(Redirect::intended(dashboard::index, ()))
 }
 
-async fn find_or_create_user(profile: &social::User, allow_registration: bool) -> laravel::Result<Option<User>> {
+async fn find_or_create_user(profile: &social::User, ticketing: &Ticketing) -> laravel::Result<Option<User>> {
     if let Some(linked) =
         User::first_where(User::provider.eq(&profile.provider) & User::provider_id.eq(&profile.id)).await?
     {
@@ -73,12 +73,12 @@ async fn find_or_create_user(profile: &social::User, allow_registration: bool) -
         return Ok(Some(user));
     }
 
-    if !allow_registration {
+    if !ticketing.allow_registration {
         return Ok(None);
     }
 
     let user = db::transaction(async |_tx| {
-        let is_first_user = !User::query().exists().await?;
+        let is_admin = ticketing.first_user_is_admin && !User::query().exists().await?;
 
         create!(User {
             name: profile.name.as_deref().unwrap_or(email).to_owned(),
@@ -88,7 +88,7 @@ async fn find_or_create_user(profile: &social::User, allow_registration: bool) -
             provider: Some(profile.provider.clone()),
             provider_id: Some(profile.id.clone()),
             avatar: profile.avatar.clone(),
-            is_admin: is_first_user,
+            is_admin,
         })
         .await
     })
