@@ -6,7 +6,7 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::actions::check_ins::{self, CheckInResult};
-use crate::models::{Event, EventPolicy, Ticket, TicketTier, User};
+use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
 use crate::services::ticket_signer::constant_time_eq;
 
 #[derive(Serialize)]
@@ -16,6 +16,7 @@ struct ScannerAttendee {
     attendee_email: String,
     tier_name: String,
     checked_in_at: Option<String>,
+    is_voided: bool,
 }
 
 #[laravel::input]
@@ -57,6 +58,14 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         .get()
         .await?;
 
+    let order_statuses: std::collections::HashMap<i64, OrderStatus> = Order::query()
+        .filter(Order::event_id.eq(event.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|order| (order.id, order.status))
+        .collect();
+
     let attendees: Vec<ScannerAttendee> = all_tickets
         .into_iter()
         .map(|ticket| ScannerAttendee {
@@ -68,6 +77,7 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
                 .cloned()
                 .unwrap_or_else(|| "General".to_owned()),
             checked_in_at: ticket.checked_in_at.map(|ts| ts.to_string()),
+            is_voided: order_statuses.get(&ticket.order_id).copied() != Some(OrderStatus::Paid),
         })
         .collect();
 
@@ -116,7 +126,9 @@ pub async fn store(
     let status = match result {
         CheckInResult::Admitted { .. } => StatusCode::OK,
         CheckInResult::AlreadyCheckedIn { .. } => StatusCode::CONFLICT,
-        CheckInResult::InvalidSignature { .. } | CheckInResult::WrongEvent { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+        CheckInResult::InvalidSignature { .. }
+        | CheckInResult::WrongEvent { .. }
+        | CheckInResult::OrderVoided { .. } => StatusCode::UNPROCESSABLE_ENTITY,
         CheckInResult::NotFound { .. } => StatusCode::NOT_FOUND,
     };
 

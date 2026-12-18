@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Ban,
     Check,
     CheckCircle2,
     Copy,
@@ -8,12 +9,15 @@ import {
     ExternalLink,
     Pencil,
     QrCode,
+    ReceiptText,
     Share2,
     Webhook,
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, SectionLabel } from '../../components/ui';
+import CompTicketForm from '../../components/CompTicketForm';
+import OrderStatusBadge from '../../components/OrderStatusBadge';
+import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, Input, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
@@ -33,6 +37,11 @@ interface OrderRow {
     quantity: number;
     total_sen: number;
     status: OrderStatus;
+    is_comp: boolean;
+    voided_at: string | null;
+    void_reason: string | null;
+    receipt_note: string | null;
+    receipt_image_url: string | null;
     payment_provider: string | null;
     created_at: string;
 }
@@ -44,6 +53,7 @@ interface AttendeeRow {
     attendee_email: string;
     tier_name: string;
     checked_in_at: string | null;
+    is_voided: boolean;
 }
 
 interface Props {
@@ -68,6 +78,9 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
+    const [voidingRef, setVoidingRef] = useState<string | null>(null);
+    const [voidReason, setVoidReason] = useState('');
+    const [voidSubmitting, setVoidSubmitting] = useState(false);
 
     async function copyText(key: string, value: string) {
         try {
@@ -81,6 +94,22 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
 
     function approveOrder(reference: string) {
         router.post(`/dashboard/orders/${reference}/approve`, {}, { preserveScroll: true });
+    }
+
+    function submitVoidOrder(reference: string) {
+        setVoidSubmitting(true);
+        router.post(
+            `/dashboard/orders/${reference}/void`,
+            { void_reason: voidReason.trim() || null },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setVoidingRef(null);
+                    setVoidReason('');
+                },
+                onFinish: () => setVoidSubmitting(false),
+            },
+        );
     }
 
     const pendingOrders = orders.filter((o) => o.status === 'pending');
@@ -218,6 +247,27 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                                             {formatMoney(order.total_sen, event.currency, locale)}
                                         </strong>
                                     </div>
+                                    {(order.receipt_note || order.receipt_image_url) && (
+                                        <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs">
+                                            {order.receipt_note && (
+                                                <span className="inline-flex items-center gap-1 rounded-lg border border-warning/20 bg-surface-inset px-2 py-1 font-mono text-[11px] text-ink">
+                                                    <ReceiptText className="h-3.5 w-3.5 text-warning" />
+                                                    {order.receipt_note}
+                                                </span>
+                                            )}
+                                            {order.receipt_image_url && (
+                                                <a
+                                                    href={order.receipt_image_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-brand-text hover:text-brand-soft"
+                                                >
+                                                    <ExternalLink className="h-3 w-3" />
+                                                    <span>View Receipt</span>
+                                                </a>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <Button variant="primary" size="sm" onClick={() => approveOrder(order.reference)}>
@@ -231,60 +281,170 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
             )}
 
             <div className="mt-8 grid gap-6 lg:grid-cols-3">
-                <Card padding="md" className="p-5">
-                    <SectionLabel>Ticket Tiers</SectionLabel>
-                    <div className="mt-3 space-y-2.5">
-                        {tiers.map((tier) => (
-                            <Card
-                                key={tier.id}
-                                variant="inset"
-                                padding="none"
-                                className="flex items-center justify-between p-3"
-                            >
-                                <div>
-                                    <div className="text-sm font-medium text-ink">{tier.name}</div>
-                                    <div className="font-mono text-xs text-ink-subtle tabular-nums">
-                                        {tier.capacity - tier.remaining} / {tier.capacity} claimed
-                                    </div>
-                                </div>
-                                <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
-                                    {formatMoney(tier.price_sen, event.currency, locale)}
-                                </div>
-                            </Card>
-                        ))}
-                    </div>
-                </Card>
-
-                <Card padding="md" className="p-5 lg:col-span-2">
-                    <SectionLabel>Issued Attendees ({attendees.length})</SectionLabel>
-
-                    {attendees.length === 0 ? (
-                        <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
-                    ) : (
-                        <div className="mt-3 divide-y divide-line/80">
-                            {attendees.map((attendee) => (
-                                <div
-                                    key={attendee.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                <div className="space-y-6">
+                    <Card padding="md" className="p-5">
+                        <SectionLabel>Ticket Tiers</SectionLabel>
+                        <div className="mt-3 space-y-2.5">
+                            {tiers.map((tier) => (
+                                <Card
+                                    key={tier.id}
+                                    variant="inset"
+                                    padding="none"
+                                    className="flex items-center justify-between p-3"
                                 >
                                     <div>
-                                        <div className="font-medium text-ink">{attendee.attendee_name}</div>
-                                        <div className="font-mono text-xs text-ink-subtle">
-                                            {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
+                                        <div className="text-sm font-medium text-ink">{tier.name}</div>
+                                        <div className="font-mono text-xs text-ink-subtle tabular-nums">
+                                            {tier.capacity - tier.remaining} / {tier.capacity} claimed
                                         </div>
                                     </div>
-                                    {attendee.checked_in_at ? (
-                                        <Badge tone="success">Checked In</Badge>
-                                    ) : (
-                                        <Badge tone="neutral" className="text-ink-muted">
-                                            Not Yet Scanned
-                                        </Badge>
-                                    )}
-                                </div>
+                                    <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
+                                        {formatMoney(tier.price_sen, event.currency, locale)}
+                                    </div>
+                                </Card>
                             ))}
                         </div>
-                    )}
-                </Card>
+                    </Card>
+
+                    <CompTicketForm event={event} tiers={tiers} />
+                </div>
+
+                <div className="space-y-6 lg:col-span-2">
+                    <Card padding="md" className="p-5">
+                        <SectionLabel>Orders ({orders.length})</SectionLabel>
+
+                        {orders.length === 0 ? (
+                            <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
+                        ) : (
+                            <div className="mt-3 divide-y divide-line/80">
+                                {orders.map((order) => (
+                                    <div key={order.id} className="space-y-2.5 py-3 text-sm">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-xs font-semibold text-brand-text">
+                                                        {order.reference}
+                                                    </span>
+                                                    <span className="font-medium text-ink">{order.buyer_name}</span>
+                                                    {order.is_comp && <Badge tone="info">Comp</Badge>}
+                                                </div>
+                                                <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                    {order.tier_name} × {order.quantity} ·{' '}
+                                                    {formatMoney(order.total_sen, event.currency, locale)} ·{' '}
+                                                    {order.buyer_email}
+                                                </div>
+                                                {order.receipt_note && (
+                                                    <div className="mt-1 font-mono text-[11px] text-ink-muted">
+                                                        Receipt note: {order.receipt_note}
+                                                    </div>
+                                                )}
+                                                {order.void_reason && (
+                                                    <div className="mt-1 text-xs text-danger-text">
+                                                        Void reason: {order.void_reason}
+                                                    </div>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {order.receipt_image_url && (
+                                                    <a
+                                                        href={order.receipt_image_url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                                                    >
+                                                        <ExternalLink className="h-3 w-3" />
+                                                        <span>Receipt</span>
+                                                    </a>
+                                                )}
+                                                <OrderStatusBadge status={order.status} />
+                                                {order.status === 'paid' && voidingRef !== order.reference && (
+                                                    <Button
+                                                        variant="danger-ghost"
+                                                        size="xs"
+                                                        onClick={() => {
+                                                            setVoidingRef(order.reference);
+                                                            setVoidReason('');
+                                                        }}
+                                                    >
+                                                        <Ban className="h-3 w-3" />
+                                                        <span>Void</span>
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {voidingRef === order.reference && (
+                                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
+                                                <Input
+                                                    controlSize="sm"
+                                                    type="text"
+                                                    maxLength={255}
+                                                    value={voidReason}
+                                                    onChange={(e) => setVoidReason(e.target.value)}
+                                                    placeholder="Optional reason (e.g. Refund requested)"
+                                                    className="min-w-52 flex-1 text-xs"
+                                                />
+                                                <Button
+                                                    variant="danger"
+                                                    size="xs"
+                                                    disabled={voidSubmitting}
+                                                    onClick={() => submitVoidOrder(order.reference)}
+                                                >
+                                                    {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    disabled={voidSubmitting}
+                                                    onClick={() => {
+                                                        setVoidingRef(null);
+                                                        setVoidReason('');
+                                                    }}
+                                                >
+                                                    Cancel
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </Card>
+
+                    <Card padding="md" className="p-5">
+                        <SectionLabel>Issued Attendees ({attendees.length})</SectionLabel>
+
+                        {attendees.length === 0 ? (
+                            <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
+                        ) : (
+                            <div className="mt-3 divide-y divide-line/80">
+                                {attendees.map((attendee) => (
+                                    <div
+                                        key={attendee.id}
+                                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                                    >
+                                        <div>
+                                            <div className="font-medium text-ink">{attendee.attendee_name}</div>
+                                            <div className="font-mono text-xs text-ink-subtle">
+                                                {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
+                                            </div>
+                                        </div>
+                                        {attendee.is_voided ? (
+                                            <Badge tone="danger">Voided</Badge>
+                                        ) : attendee.checked_in_at ? (
+                                            <Badge tone="success">Checked In</Badge>
+                                        ) : (
+                                            <Badge tone="neutral" className="text-ink-muted">
+                                                Not Yet Scanned
+                                            </Badge>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </Card>
+                </div>
             </div>
         </AppLayout>
     );

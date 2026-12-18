@@ -22,6 +22,15 @@ export default function OrderStatusBadge({ status }: { status: OrderStatus }) {
         );
     }
 
+    if (status === 'voided') {
+        return (
+            <Badge tone="danger" size="md" className="font-semibold">
+                <XCircle className="h-3.5 w-3.5" />
+                Voided
+            </Badge>
+        );
+    }
+
     return (
         <Badge tone="danger" size="md" className="font-semibold">
             <XCircle className="h-3.5 w-3.5" />

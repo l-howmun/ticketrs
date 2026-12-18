@@ -4,9 +4,10 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    attendee_exports, auth, check_ins, dashboard, event_cover_images, event_duplications, event_payment_qrs, events,
-    media, order_approvals, order_calendars, order_cancellations, order_payments, orders, payment_qr_images,
-    payment_settings, social, stripe_checkouts, ticket_recoveries,
+    attendee_exports, auth, check_ins, comp_orders, dashboard, event_cover_images, event_duplications,
+    event_payment_qrs, events, media, order_approvals, order_calendars, order_cancellations, order_payments,
+    order_receipts, order_voids, orders, passwords, payment_qr_images, payment_settings, social, stripe_checkouts,
+    ticket_recoveries,
 };
 
 pub fn routes(route: &mut Router) {
@@ -37,6 +38,11 @@ pub fn routes(route: &mut Router) {
         .post("/orders/{order}/cancellations", order_cancellations::store)
         .middleware(ValidateSignature)
         .middleware(Throttle::per_minute(15).bucket("order_cancellations"));
+    route
+        .post("/orders/{order}/receipt", order_receipts::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(10).bucket("order_receipts"));
+    route.get("/orders/{order}/receipt-image", order_receipts::show);
 
     // Door QR scanner page (accessible by organizer via EventPolicy OR volunteer via signed URL)
     route.get("/events/{event}/scanner", check_ins::index);
@@ -49,6 +55,18 @@ pub fn routes(route: &mut Router) {
         route
             .post("/register", auth::register)
             .middleware(Throttle::per_minute(5).and(Limit::per_hour(20)).bucket("register"));
+        route.get("/forgot-password", passwords::show_forgot_password);
+        route.post("/forgot-password", passwords::send_reset_link).middleware(
+            Throttle::per_minute(5)
+                .and(Limit::per_hour(20))
+                .bucket("forgot_password"),
+        );
+        route.get("/reset-password/{token}", passwords::show_reset_password);
+        route.post("/reset-password", passwords::reset_password).middleware(
+            Throttle::per_minute(5)
+                .and(Limit::per_hour(20))
+                .bucket("reset_password"),
+        );
         route.get("/auth/{provider}/redirect", social::redirect);
         route.get("/auth/{provider}/callback", social::callback);
     });
@@ -70,6 +88,8 @@ pub fn routes(route: &mut Router) {
         route.delete("/dashboard/payment-settings/qr", payment_qr_images::destroy);
         route.post("/dashboard/events/{event}/duplicate", event_duplications::store);
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);
+        route.post("/dashboard/orders/{order}/void", order_voids::store);
+        route.post("/dashboard/events/{event}/comp-orders", comp_orders::store);
         route.get("/dashboard/events/{event}/attendees.csv", attendee_exports::show);
 
         route.get("/events/create", events::create);

@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarPlus,
@@ -10,13 +10,14 @@ import {
     Printer,
     QrCode as QrIcon,
     ShieldCheck,
+    Upload,
     XCircle,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import TicketPass from '../../components/TicketPass';
-import { Banner, Button, ButtonAnchor, ButtonLink, Card } from '../../components/ui';
+import { Banner, Button, ButtonAnchor, ButtonLink, Card, Field, Input } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatMoney,
@@ -37,6 +38,8 @@ interface Props {
     cancelUrl: string;
     calendarUrl: string | null;
     paymentQrUrl: string | null;
+    receiptUploadUrl: string | null;
+    receiptImageUrl: string | null;
     stripeCheckoutUrl: string | null;
     stripeConfigured: boolean;
 }
@@ -51,6 +54,8 @@ export default function Show({
     cancelUrl,
     calendarUrl,
     paymentQrUrl,
+    receiptUploadUrl,
+    receiptImageUrl,
     stripeCheckoutUrl,
     stripeConfigured,
 }: Props) {
@@ -63,6 +68,11 @@ export default function Show({
     const [paying, setPaying] = useState(false);
     const [copiedId, setCopiedId] = useState<number | null>(null);
     const [copiedRef, setCopiedRef] = useState(false);
+    const receiptInputRef = useRef<HTMLInputElement | null>(null);
+    const receiptForm = useForm<{ receipt_note: string; receipt_image: File | null }>({
+        receipt_note: order.receipt_note ?? '',
+        receipt_image: null,
+    });
 
     useEffect(() => {
         setSecondsLeft(remainingHoldSeconds);
@@ -114,6 +124,23 @@ export default function Show({
 
     function cancelHold() {
         router.post(cancelUrl);
+    }
+
+    function submitReceipt(e: FormEvent) {
+        e.preventDefault();
+        if (!receiptUploadUrl) {
+            return;
+        }
+        receiptForm.post(receiptUploadUrl, {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                receiptForm.setData('receipt_image', null);
+                if (receiptInputRef.current) {
+                    receiptInputRef.current.value = '';
+                }
+            },
+        });
     }
 
     async function copyPayload(ticket: TicketRecord) {
@@ -293,6 +320,106 @@ export default function Show({
                                 </Card>
                             )}
 
+                            {receiptUploadUrl && (
+                                <Card variant="inset" padding="sm" className="border-warning/20 text-xs">
+                                    <div className="font-semibold uppercase tracking-wider text-warning-soft">
+                                        Submit Transfer Reference or Receipt
+                                    </div>
+                                    <p className="mt-1 text-ink-muted">
+                                        Share your bank reference number or upload a transfer screenshot so the
+                                        organizer can verify your payment faster.
+                                    </p>
+
+                                    {(order.receipt_note || receiptImageUrl) && (
+                                        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface p-3">
+                                            {receiptImageUrl && (
+                                                <a
+                                                    href={receiptImageUrl}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="shrink-0 overflow-hidden rounded-lg border border-line"
+                                                >
+                                                    <img
+                                                        src={receiptImageUrl}
+                                                        alt="Submitted payment receipt"
+                                                        className="h-14 w-14 object-cover"
+                                                    />
+                                                </a>
+                                            )}
+                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                                <div className="text-[11px] uppercase tracking-wider text-ink-subtle">
+                                                    Submitted Proof
+                                                </div>
+                                                {order.receipt_note && (
+                                                    <div className="font-mono text-xs text-ink">
+                                                        {order.receipt_note}
+                                                    </div>
+                                                )}
+                                                {receiptImageUrl && (
+                                                    <a
+                                                        href={receiptImageUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-block text-xs font-medium text-brand-text hover:text-brand-soft"
+                                                    >
+                                                        View uploaded receipt
+                                                    </a>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <form onSubmit={submitReceipt} className="mt-3.5 space-y-3">
+                                        <Field
+                                            label="Bank / DuitNow Reference Note"
+                                            error={receiptForm.errors.receipt_note}
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="text"
+                                                maxLength={255}
+                                                mono
+                                                value={receiptForm.data.receipt_note}
+                                                invalid={Boolean(receiptForm.errors.receipt_note)}
+                                                onChange={(e) => receiptForm.setData('receipt_note', e.target.value)}
+                                                placeholder="e.g. MBB 20261219123456"
+                                            />
+                                        </Field>
+
+                                        <Field
+                                            label="Receipt Screenshot (PNG, JPEG, WebP · max 5 MB)"
+                                            error={receiptForm.errors.receipt_image}
+                                        >
+                                            <input
+                                                ref={receiptInputRef}
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp"
+                                                onChange={(e) =>
+                                                    receiptForm.setData('receipt_image', e.target.files?.[0] ?? null)
+                                                }
+                                                className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                            />
+                                        </Field>
+
+                                        <Button
+                                            type="submit"
+                                            variant="secondary"
+                                            size="sm"
+                                            disabled={
+                                                receiptForm.processing ||
+                                                (!receiptForm.data.receipt_note.trim() &&
+                                                    !receiptForm.data.receipt_image)
+                                            }
+                                        >
+                                            <Upload className="h-3.5 w-3.5" />
+                                            <span>
+                                                {receiptForm.processing ? 'Sending...' : 'Send Payment Reference'}
+                                            </span>
+                                        </Button>
+                                    </form>
+                                </Card>
+                            )}
+
                             <div className="border-t border-warning/20 pt-4">
                                 {event.payment_provider === 'stripe' && !stripeConfigured && (
                                     <Card
@@ -350,6 +477,21 @@ export default function Show({
                                         Cancel &amp; Release Seats
                                     </Button>
                                 </div>
+                            </div>
+                        </Banner>
+                    )}
+
+                    {order.status === 'voided' && (
+                        <Banner tone="danger" className="mt-6 flex items-start gap-3 p-5">
+                            <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+                            <div className="space-y-1">
+                                <div>
+                                    This order has been <strong>voided</strong> by the organizer. Its QR passes are no
+                                    longer valid for entry.
+                                </div>
+                                {order.void_reason && (
+                                    <div className="text-xs text-danger-text/90">Reason: {order.void_reason}</div>
+                                )}
                             </div>
                         </Banner>
                     )}

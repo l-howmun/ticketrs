@@ -80,7 +80,7 @@ export interface TicketTier {
     sort_order: number;
 }
 
-export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled';
+export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'voided';
 
 export interface OrderRecord {
     id: number;
@@ -95,6 +95,10 @@ export interface OrderRecord {
     status: OrderStatus;
     hold_expires_at: string;
     paid_at: string | null;
+    voided_at: string | null;
+    void_reason: string | null;
+    is_comp: boolean;
+    receipt_note: string | null;
     payment_provider: string | null;
     payment_ref: string | null;
     workflow_run_id: string | null;
@@ -118,6 +122,7 @@ export interface ScannerAttendee {
     attendee_email: string;
     tier_name: string;
     checked_in_at: string | null;
+    is_voided: boolean;
 }
 
 export type CheckInResponse =
@@ -135,6 +140,10 @@ export type CheckInResponse =
           attendee_name: string;
           tier_name: string;
           checked_in_at: string;
+      }
+    | {
+          outcome: 'order_voided';
+          reason: string;
       }
     | {
           outcome: 'invalid_signature';

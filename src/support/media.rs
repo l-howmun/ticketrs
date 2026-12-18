@@ -5,8 +5,10 @@ use laravel::validation::InvalidInput;
 
 pub const COVERS_FOLDER: &str = "covers";
 pub const PAYMENT_QRS_FOLDER: &str = "payment-qrs";
+pub const RECEIPTS_FOLDER: &str = "receipts";
 pub const MAX_COVER_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_PAYMENT_QR_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_RECEIPT_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageFormat {
@@ -42,6 +44,20 @@ impl ValidatedImage {
     pub async fn store(self, folder: &str) -> laravel::Result<String> {
         if !is_allowed_folder(folder) {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "Disallowed media folder.").into());
+        }
+
+        let filename = format!("{}.{}", laravel::str::ulid(), self.format.extension());
+        let relative_path = format!("{folder}/{filename}");
+        storage::put(&relative_path, self.bytes).await?;
+
+        Ok(relative_path)
+    }
+
+    pub async fn store_private(self, folder: &str) -> laravel::Result<String> {
+        if folder != RECEIPTS_FOLDER {
+            return Err(
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "Disallowed private media folder.").into(),
+            );
         }
 
         let filename = format!("{}.{}", laravel::str::ulid(), self.format.extension());
@@ -104,6 +120,19 @@ pub fn validate_media_path(folder: &str, filename: &str) -> Option<(String, &'st
         return None;
     }
 
+    validate_image_filename(folder, filename)
+}
+
+pub fn validate_receipt_path(path: &str) -> Option<(String, &'static str)> {
+    let (folder, filename) = path.trim().split_once('/')?;
+    if folder != RECEIPTS_FOLDER {
+        return None;
+    }
+
+    validate_image_filename(folder, filename)
+}
+
+fn validate_image_filename(folder: &str, filename: &str) -> Option<(String, &'static str)> {
     let (stem, ext) = filename.split_once('.')?;
     if stem.is_empty()
         || stem.len() > 128
@@ -186,6 +215,19 @@ pub async fn delete_media(path: Option<&str>) {
 
     if let Err(error) = storage::delete(&validated).await {
         tracing::warn!(path = %validated, error = %error, "Failed to delete stored media file");
+    }
+}
+
+pub async fn delete_private_media(path: Option<&str>) {
+    let Some(raw) = path.map(str::trim).filter(|value| !value.is_empty()) else {
+        return;
+    };
+    let Some((validated, _)) = validate_receipt_path(raw) else {
+        return;
+    };
+
+    if let Err(error) = storage::delete(&validated).await {
+        tracing::warn!(path = %validated, error = %error, "Failed to delete private media file");
     }
 }
 

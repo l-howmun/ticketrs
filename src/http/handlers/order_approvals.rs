@@ -29,6 +29,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, order: Order) -> la
             format!("Approved order {} — signed QR tickets issued!", order.reference)
         }
         Confirmation::AlreadyPaid => format!("Order {} was already paid.", order.reference),
+        Confirmation::Voided => format!("Order {} has been voided and cannot be approved.", order.reference),
         Confirmation::SoldOut => format!(
             "Order {}'s hold lapsed and the tier has sold out since — refund the buyer instead.",
             order.reference
