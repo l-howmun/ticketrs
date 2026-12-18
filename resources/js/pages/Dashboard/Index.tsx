@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Copy,
+    CreditCard,
     ExternalLink,
     KeyRound,
     Pencil,
@@ -63,7 +64,11 @@ interface Props {
         paymentInstructions: string | null;
         paymentQrUrl: string | null;
         hasGatewaySecret: boolean;
+        hasStripeSecretKey: boolean;
+        hasStripeWebhookSecret: boolean;
+        hasGlobalStripeConfig: boolean;
         webhookBaseUrl: string;
+        stripeWebhookUrl: string;
     };
 }
 
@@ -78,7 +83,19 @@ export default function Index({ events, summary, paymentSettings }: Props) {
         payment_instructions: paymentSettings.paymentInstructions ?? '',
         payment_gateway_secret: '',
         clear_gateway_secret: false,
+        stripe_secret_key: '',
+        clear_stripe_secret_key: false,
+        stripe_webhook_secret: '',
+        clear_stripe_webhook_secret: false,
     });
+
+    const [showStripeSettings, setShowStripeSettings] = useState(
+        paymentSettings.defaultProvider === 'stripe' ||
+            paymentSettings.hasStripeSecretKey ||
+            paymentSettings.hasStripeWebhookSecret,
+    );
+    const isStripeSelected = data.default_payment_provider === 'stripe';
+    const stripePanelVisible = isStripeSelected || showStripeSettings;
 
     const qrInputRef = useRef<HTMLInputElement | null>(null);
     const qrForm = useForm<{ payment_qr: File | null }>({
@@ -101,7 +118,16 @@ export default function Index({ events, summary, paymentSettings }: Props) {
         e.preventDefault();
         put('/dashboard/payment-settings', {
             preserveScroll: true,
-            onSuccess: () => setData('payment_gateway_secret', ''),
+            onSuccess: () =>
+                setData((current) => ({
+                    ...current,
+                    payment_gateway_secret: '',
+                    clear_gateway_secret: false,
+                    stripe_secret_key: '',
+                    clear_stripe_secret_key: false,
+                    stripe_webhook_secret: '',
+                    clear_stripe_webhook_secret: false,
+                })),
         });
     }
 
@@ -297,7 +323,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                     <option value="manual_qr">Manual QR / Bank Transfer (DuitNow, PayNow)</option>
                                     <option value="toyyibpay">ToyyibPay (FPX Webhook)</option>
                                     <option value="billplz">Billplz (FPX Webhook)</option>
-                                    <option value="stripe">Stripe (Webhook)</option>
+                                    <option value="stripe">Stripe Checkout (Cards, FPX, GrabPay)</option>
                                     <option value="sandbox">Sandbox Demo</option>
                                 </Select>
                             </Field>
@@ -312,42 +338,179 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                 />
                             </Field>
 
-                            <Field
-                                label={
-                                    <span className="inline-flex items-center gap-1">
-                                        <KeyRound className="h-3.5 w-3.5 text-ink-muted" />
-                                        <span>BYO Gateway API / Webhook Secret</span>
-                                    </span>
-                                }
-                                hint="At least 32 random characters, e.g. from `openssl rand -hex 32`."
-                                error={errors.payment_gateway_secret}
-                                labelMeta={
-                                    paymentSettings.hasGatewaySecret ? (
-                                        <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
-                                            <ShieldCheck className="h-3 w-3" /> Saved
+                            {!isStripeSelected && (
+                                <Field
+                                    label={
+                                        <span className="inline-flex items-center gap-1">
+                                            <KeyRound className="h-3.5 w-3.5 text-ink-muted" />
+                                            <span>BYO Gateway API / Webhook Secret</span>
                                         </span>
-                                    ) : null
-                                }
-                            >
-                                <Input
-                                    controlSize="sm"
-                                    type="password"
-                                    invalid={Boolean(errors.payment_gateway_secret)}
-                                    value={data.payment_gateway_secret}
-                                    onChange={(e) => setData('payment_gateway_secret', e.target.value)}
-                                    placeholder={
-                                        paymentSettings.hasGatewaySecret
-                                            ? '•••••••• (leave blank to keep)'
-                                            : 'Optional API key / secret'
                                     }
-                                />
-                            </Field>
+                                    hint="At least 32 random characters, e.g. from `openssl rand -hex 32`."
+                                    error={errors.payment_gateway_secret}
+                                    labelMeta={
+                                        paymentSettings.hasGatewaySecret ? (
+                                            <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                <ShieldCheck className="h-3 w-3" /> Saved
+                                            </span>
+                                        ) : null
+                                    }
+                                >
+                                    <Input
+                                        controlSize="sm"
+                                        type="password"
+                                        invalid={Boolean(errors.payment_gateway_secret)}
+                                        value={data.payment_gateway_secret}
+                                        disabled={data.clear_gateway_secret}
+                                        onChange={(e) => setData('payment_gateway_secret', e.target.value)}
+                                        placeholder={
+                                            paymentSettings.hasGatewaySecret
+                                                ? '•••••••• (leave blank to keep)'
+                                                : 'Optional API key / secret'
+                                        }
+                                    />
+                                    {paymentSettings.hasGatewaySecret && (
+                                        <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                            <input
+                                                type="checkbox"
+                                                checked={data.clear_gateway_secret}
+                                                onChange={(e) => setData('clear_gateway_secret', e.target.checked)}
+                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                            />
+                                            <span>Clear saved gateway secret</span>
+                                        </label>
+                                    )}
+                                </Field>
+                            )}
+
+                            <div className="space-y-3 border-t border-line pt-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                        <CreditCard className="h-3.5 w-3.5 text-brand-text" />
+                                        <span>Stripe Checkout Credentials</span>
+                                    </span>
+                                    {!isStripeSelected && (
+                                        <Button
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() => setShowStripeSettings((open) => !open)}
+                                        >
+                                            {stripePanelVisible ? 'Hide' : 'Configure'}
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {stripePanelVisible && (
+                                    <div className="space-y-3">
+                                        {!paymentSettings.hasStripeSecretKey &&
+                                            paymentSettings.hasGlobalStripeConfig && (
+                                                <p className="text-[11px] text-ink-muted">
+                                                    Instance-wide{' '}
+                                                    <code className="font-mono text-brand-text">STRIPE_SECRET_KEY</code>{' '}
+                                                    fallback is active. Save your own keys below to route funds to your
+                                                    Stripe account.
+                                                </p>
+                                            )}
+
+                                        <Field
+                                            label="Stripe Secret Key"
+                                            hint="Starts with `sk_test_`, `sk_live_`, or `rk_`. Encrypted at rest."
+                                            error={errors.stripe_secret_key}
+                                            labelMeta={
+                                                paymentSettings.hasStripeSecretKey ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                invalid={Boolean(errors.stripe_secret_key)}
+                                                value={data.stripe_secret_key}
+                                                disabled={data.clear_stripe_secret_key}
+                                                onChange={(e) => setData('stripe_secret_key', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasStripeSecretKey
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'sk_test_... / sk_live_... / rk_...'
+                                                }
+                                            />
+                                            {paymentSettings.hasStripeSecretKey && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_stripe_secret_key}
+                                                        onChange={(e) =>
+                                                            setData('clear_stripe_secret_key', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                    />
+                                                    <span>Clear saved Stripe secret key</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <Field
+                                            label="Stripe Webhook Signing Secret"
+                                            hint="Starts with `whsec_`. Verified via Stripe-Signature HMAC-SHA256."
+                                            error={errors.stripe_webhook_secret}
+                                            labelMeta={
+                                                paymentSettings.hasStripeWebhookSecret ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                invalid={Boolean(errors.stripe_webhook_secret)}
+                                                value={data.stripe_webhook_secret}
+                                                disabled={data.clear_stripe_webhook_secret}
+                                                onChange={(e) => setData('stripe_webhook_secret', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasStripeWebhookSecret
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'whsec_...'
+                                                }
+                                            />
+                                            {paymentSettings.hasStripeWebhookSecret && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_stripe_webhook_secret}
+                                                        onChange={(e) =>
+                                                            setData('clear_stripe_webhook_secret', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                    />
+                                                    <span>Clear saved Stripe webhook secret</span>
+                                                </label>
+                                            )}
+                                        </Field>
+                                    </div>
+                                )}
+                            </div>
 
                             <Card variant="inset" padding="none" className="p-2.5 font-mono text-[11px] text-ink-muted">
-                                <div className="text-ink-subtle">Webhook Endpoint:</div>
-                                <div className="mt-0.5 break-all text-brand-text">
-                                    {paymentSettings.webhookBaseUrl}/{data.default_payment_provider}
+                                <div className="text-ink-subtle">
+                                    {isStripeSelected ? 'Stripe Webhook Endpoint:' : 'Webhook Endpoint:'}
                                 </div>
+                                <div className="mt-0.5 break-all text-brand-text">
+                                    {isStripeSelected
+                                        ? paymentSettings.stripeWebhookUrl
+                                        : `${paymentSettings.webhookBaseUrl}/${data.default_payment_provider}`}
+                                </div>
+                                {isStripeSelected && (
+                                    <div className="mt-1 font-sans text-[11px] text-ink-subtle">
+                                        Subscribe to{' '}
+                                        <code className="font-mono text-ink-muted">checkout.session.completed</code> and{' '}
+                                        <code className="font-mono text-ink-muted">checkout.session.expired</code>.
+                                    </div>
+                                )}
                             </Card>
 
                             <Button type="submit" variant="secondary" size="sm" fullWidth disabled={processing}>

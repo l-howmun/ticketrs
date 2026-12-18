@@ -17,6 +17,8 @@ pub mod orders;
 pub mod payment_qr_images;
 pub mod payment_settings;
 pub mod social;
+pub mod stripe_checkouts;
+pub mod stripe_webhooks;
 pub mod ticket_recoveries;
 pub mod webhook_events;
 pub mod welcome;

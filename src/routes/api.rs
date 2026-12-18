@@ -2,7 +2,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::http::handlers::{api_events, api_reservations, check_ins, webhook_events};
+use crate::http::handlers::{api_events, api_reservations, check_ins, stripe_webhooks, webhook_events};
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
@@ -13,6 +13,9 @@ pub fn routes(route: &mut Router) {
     route
         .post("/events/{event}/check-in", check_ins::store)
         .middleware(Throttle::per_minute(120).bucket("check_in"));
+    route
+        .post("/webhooks/stripe/checkout", stripe_webhooks::store)
+        .middleware(Throttle::per_minute(60).bucket("webhooks"));
     route
         .post("/webhooks/{provider}", webhook_events::store)
         .middleware(Throttle::per_minute(60).bucket("webhooks"));

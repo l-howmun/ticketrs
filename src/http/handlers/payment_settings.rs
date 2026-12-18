@@ -5,9 +5,9 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::config::ticketing::MIN_WEBHOOK_SECRET_LENGTH;
-
 use crate::http::handlers::dashboard;
 use crate::models::User;
+use crate::services::stripe;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -20,18 +20,23 @@ pub struct UpdatePaymentSettings {
     pub payment_gateway_secret: Option<String>,
     #[serde(default)]
     pub clear_gateway_secret: bool,
+    #[validate(max_length(500))]
+    pub stripe_secret_key: Option<String>,
+    #[serde(default)]
+    pub clear_stripe_secret_key: bool,
+    #[validate(max_length(500))]
+    pub stripe_webhook_secret: Option<String>,
+    #[serde(default)]
+    pub clear_stripe_webhook_secret: bool,
 }
 
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<UpdatePaymentSettings>,
 ) -> laravel::Result<Redirect> {
-    let new_secret = form
-        .payment_gateway_secret
-        .as_deref()
-        .map(str::trim)
-        .filter(|secret| !secret.is_empty())
-        .map(str::to_owned);
+    let new_secret = trimmed_non_empty(form.payment_gateway_secret.as_deref());
+    let new_stripe_key = trimmed_non_empty(form.stripe_secret_key.as_deref());
+    let new_stripe_webhook_secret = trimmed_non_empty(form.stripe_webhook_secret.as_deref());
 
     if !form.clear_gateway_secret
         && new_secret
@@ -41,6 +46,22 @@ pub async fn update(
         invalid!(payment_gateway_secret => format!(
             "The webhook secret must be at least {MIN_WEBHOOK_SECRET_LENGTH} characters. Generate one with `openssl rand -hex 32`."
         ));
+    }
+
+    if !form.clear_stripe_secret_key
+        && new_stripe_key
+            .as_ref()
+            .is_some_and(|key| !stripe::is_valid_secret_key(key))
+    {
+        invalid!(stripe_secret_key => "Stripe secret keys must start with `sk_test_`, `sk_live_`, or `rk_`.");
+    }
+
+    if !form.clear_stripe_webhook_secret
+        && new_stripe_webhook_secret
+            .as_ref()
+            .is_some_and(|secret| !stripe::is_valid_webhook_secret(secret))
+    {
+        invalid!(stripe_webhook_secret => "Stripe webhook signing secrets must start with `whsec_`.");
     }
 
     update!(user {
@@ -61,10 +82,41 @@ pub async fn update(
         .await?;
     }
 
+    if form.clear_stripe_secret_key {
+        update!(user {
+            stripe_secret_key: None::<String>,
+        })
+        .await?;
+    } else if let Some(key) = new_stripe_key {
+        update!(user {
+            stripe_secret_key: Some(key),
+        })
+        .await?;
+    }
+
+    if form.clear_stripe_webhook_secret {
+        update!(user {
+            stripe_webhook_secret: None::<String>,
+        })
+        .await?;
+    } else if let Some(secret) = new_stripe_webhook_secret {
+        update!(user {
+            stripe_webhook_secret: Some(secret),
+        })
+        .await?;
+    }
+
     inertia::flash(
         "toast",
-        "Organizer payment defaults saved (gateway secret encrypted at rest).",
+        "Organizer payment defaults saved (gateway secrets encrypted at rest).",
     )?;
 
     Ok(redirect!(dashboard::index))
+}
+
+fn trimmed_non_empty(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|secret| !secret.is_empty())
+        .map(str::to_owned)
 }

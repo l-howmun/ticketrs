@@ -37,6 +37,8 @@ interface Props {
     cancelUrl: string;
     calendarUrl: string | null;
     paymentQrUrl: string | null;
+    stripeCheckoutUrl: string | null;
+    stripeConfigured: boolean;
 }
 
 export default function Show({
@@ -49,6 +51,8 @@ export default function Show({
     cancelUrl,
     calendarUrl,
     paymentQrUrl,
+    stripeCheckoutUrl,
+    stripeConfigured,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
@@ -88,6 +92,20 @@ export default function Show({
         router.post(
             paymentUrl,
             { method },
+            {
+                onFinish: () => setPaying(false),
+            },
+        );
+    }
+
+    function startStripeCheckout() {
+        if (!stripeCheckoutUrl) {
+            return;
+        }
+        setPaying(true);
+        router.post(
+            stripeCheckoutUrl,
+            {},
             {
                 onFinish: () => setPaying(false),
             },
@@ -276,13 +294,31 @@ export default function Show({
                             )}
 
                             <div className="border-t border-warning/20 pt-4">
-                                {site?.sandboxEnabled && (
+                                {event.payment_provider === 'stripe' && !stripeConfigured && (
+                                    <Card
+                                        variant="inset"
+                                        padding="sm"
+                                        className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
+                                    >
+                                        Online Stripe Checkout is not configured for this event yet. Please contact the
+                                        organizer or check back once Stripe credentials are saved.
+                                    </Card>
+                                )}
+
+                                {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                     <div className="mb-3 text-xs font-medium uppercase tracking-wider text-warning-text/80">
                                         Demo Sandbox Payment (fires real idempotent webhook)
                                     </div>
                                 )}
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                    {site?.sandboxEnabled && (
+                                    {event.payment_provider === 'stripe' && stripeConfigured && stripeCheckoutUrl && (
+                                        <Button variant="primary" disabled={paying} onClick={startStripeCheckout}>
+                                            <CreditCard className="h-4 w-4" />
+                                            <span>{paying ? 'Redirecting to Stripe...' : 'Pay with Stripe'}</span>
+                                        </Button>
+                                    )}
+
+                                    {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                         <>
                                             <Button
                                                 variant="primary"

@@ -27,6 +27,10 @@ pub struct User {
     pub payment_qr_path: Option<String>,
     #[serde(skip)]
     pub payment_gateway_secret: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub stripe_secret_key: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub stripe_webhook_secret: Option<Encrypted<String>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -49,6 +53,8 @@ impl UserFactory {
             payment_instructions: None::<String>,
             payment_qr_path: None::<String>,
             payment_gateway_secret: None::<String>,
+            stripe_secret_key: None::<String>,
+            stripe_webhook_secret: None::<String>,
         })
     }
 

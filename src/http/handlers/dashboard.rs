@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -6,6 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::orders;
+use crate::config::services::Stripe;
 use crate::http::handlers::check_ins;
 use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
 use crate::support::media;
@@ -57,7 +59,7 @@ struct AttendeeRow {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Stripe>) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
 
     let events = if user.is_admin {
@@ -129,6 +131,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
     }
 
     let webhook_base = url::to("/api/webhooks");
+    let stripe_webhook_url = url::to("/api/webhooks/stripe/checkout");
 
     Ok(inertia::render(
         "Dashboard/Index",
@@ -144,7 +147,11 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
                 "paymentInstructions": user.payment_instructions,
                 "paymentQrUrl": media::public_url(user.payment_qr_path.as_deref()),
                 "hasGatewaySecret": user.payment_gateway_secret.is_some(),
+                "hasStripeSecretKey": user.stripe_secret_key.is_some(),
+                "hasStripeWebhookSecret": user.stripe_webhook_secret.is_some(),
+                "hasGlobalStripeConfig": stripe.secret_key().is_some(),
                 "webhookBaseUrl": webhook_base,
+                "stripeWebhookUrl": stripe_webhook_url,
             }),
         },
     ))
@@ -225,7 +232,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
 
     let signed_scanner_url = url::temporary_signed_route(check_ins::index, 24.hours(), &event)?;
     let public_event_url = url::to(&format!("/events/{}", event.slug));
-    let webhook_url = url::to(&format!("/api/webhooks/{}", event.payment_provider));
+    let webhook_url = if event.payment_provider == "stripe" {
+        url::to("/api/webhooks/stripe/checkout")
+    } else {
+        url::to(&format!("/api/webhooks/{}", event.payment_provider))
+    };
 
     Ok(inertia::render(
         "Dashboard/EventShow",

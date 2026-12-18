@@ -356,6 +356,10 @@ pub async fn process_payment_webhook(
             cancel_and_release(order.id).await?;
             let _ = workflow::resume(payment_token(order.id), PaymentSignal::Cancelled).await;
         }
+        "expired" => {
+            expire_and_release(order.id).await?;
+            let _ = workflow::resume(payment_token(order.id), PaymentSignal::Cancelled).await;
+        }
         _ => {}
     }
 
