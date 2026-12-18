@@ -2,64 +2,64 @@
 # Uses Coolify magic environment variables for automatic HTTPS routing and secret generation.
 
 services:
-  ticketrs:
-    # Pin a release tag in production (e.g. ghcr.io/l-howmun/ticketrs:v1.0.0)
-    image: ghcr.io/l-howmun/ticketrs:latest
-    restart: unless-stopped
-    stop_grace_period: 30s
-    environment:
-      - SERVICE_FQDN_TICKETRS_8000
-      - APP_NAME=${APP_NAME:-TicketRS}
-      - APP_ENV=production
-      - APP_DEBUG=false
-      - APP_URL=${SERVICE_URL_TICKETRS_8000}
-      - APP_KEY=base64:${SERVICE_BASE64_32_APPKEY}
-      - SERVER_HOST=0.0.0.0
-      - SERVER_PORT=8000
-      - LOG_CHANNEL=stderr
-      - LOG_LEVEL=${LOG_LEVEL:-info}
-      - DB_CONNECTION=${DB_CONNECTION:-sqlite}
-      - DATABASE_URL=${DATABASE_URL:-sqlite:///app/storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
-      - SESSION_DRIVER=database
-      - CACHE_STORE=database
-      - QUEUE_CONNECTION=database
-      - WORKFLOW_STORE=database
-      - TICKET_AUTO_MIGRATE=true
-      - TICKET_EMBEDDED_WORKER=${TICKET_EMBEDDED_WORKER:-true}
-      - TICKET_EMBEDDED_SCHEDULER=${TICKET_EMBEDDED_SCHEDULER:-true}
-      - TICKET_SIGNING_SECRET=${SERVICE_PASSWORD_64_SIGNING}
-      - TICKET_TAGLINE=${TICKET_TAGLINE:-Fast, self-hosted event ticketing with zero oversells.}
-      - TICKET_DEFAULT_CURRENCY=${TICKET_DEFAULT_CURRENCY:-MYR}
-      - TICKET_DEFAULT_LOCALE=${TICKET_DEFAULT_LOCALE:-en-MY}
-      - TICKET_DEFAULT_TIMEZONE=${TICKET_DEFAULT_TIMEZONE:-Asia/Kuala_Lumpur}
-      - TICKET_ALLOW_REGISTRATION=${TICKET_ALLOW_REGISTRATION:-true}
-      - TICKET_FIRST_USER_IS_ADMIN=${TICKET_FIRST_USER_IS_ADMIN:-false}
-      - TICKET_HOLD_SECONDS=${TICKET_HOLD_SECONDS:-600}
-      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-      # Optional transactional email via Resend (defaults to log mailer)
-      - MAIL_MAILER=${MAIL_MAILER:-log}
-      - RESEND_API_KEY=${RESEND_API_KEY:-}
-      - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-hello@example.com}
-      - MAIL_FROM_NAME=${MAIL_FROM_NAME:-TicketRS}
-      # Optional global Stripe Checkout fallback
-      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
-      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
-      # Optional OAuth Social Login
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
-      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
-      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
-      - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
-      - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
-      - MICROSOFT_TENANT=${MICROSOFT_TENANT:-common}
-    volumes:
-      - ticketrs_data:/app/storage/app
-    healthcheck:
-      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
-      interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+    ticketrs:
+        # Pin a release tag in production (e.g. ghcr.io/l-howmun/ticketrs:v1.0.0)
+        image: ghcr.io/l-howmun/ticketrs:latest
+        restart: unless-stopped
+        stop_grace_period: 30s
+        environment:
+            - SERVICE_FQDN_TICKETRS_8000
+            - APP_NAME=${APP_NAME:-TicketRS}
+            - APP_ENV=production
+            - APP_DEBUG=false
+            - APP_URL=${SERVICE_URL_TICKETRS_8000}
+            - APP_KEY=base64:${SERVICE_BASE64_32_APPKEY}
+            - SERVER_HOST=0.0.0.0
+            - SERVER_PORT=8000
+            - LOG_CHANNEL=stderr
+            - LOG_LEVEL=${LOG_LEVEL:-info}
+            - DB_CONNECTION=${DB_CONNECTION:-sqlite}
+            - DATABASE_URL=${DATABASE_URL:-sqlite:///app/storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
+            - SESSION_DRIVER=database
+            - CACHE_STORE=database
+            - QUEUE_CONNECTION=database
+            - WORKFLOW_STORE=database
+            - TICKET_AUTO_MIGRATE=true
+            - TICKET_EMBEDDED_WORKER=${TICKET_EMBEDDED_WORKER:-true}
+            - TICKET_EMBEDDED_SCHEDULER=${TICKET_EMBEDDED_SCHEDULER:-true}
+            - TICKET_SIGNING_SECRET=${SERVICE_PASSWORD_64_SIGNING}
+            - TICKET_TAGLINE=${TICKET_TAGLINE:-Fast, self-hosted event ticketing with zero oversells.}
+            - TICKET_DEFAULT_CURRENCY=${TICKET_DEFAULT_CURRENCY:-MYR}
+            - TICKET_DEFAULT_LOCALE=${TICKET_DEFAULT_LOCALE:-en-MY}
+            - TICKET_DEFAULT_TIMEZONE=${TICKET_DEFAULT_TIMEZONE:-Asia/Kuala_Lumpur}
+            - TICKET_ALLOW_REGISTRATION=${TICKET_ALLOW_REGISTRATION:-true}
+            - TICKET_FIRST_USER_IS_ADMIN=${TICKET_FIRST_USER_IS_ADMIN:-false}
+            - TICKET_HOLD_SECONDS=${TICKET_HOLD_SECONDS:-600}
+            - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+            # Optional transactional email via Resend (defaults to log mailer)
+            - MAIL_MAILER=${MAIL_MAILER:-log}
+            - RESEND_API_KEY=${RESEND_API_KEY:-}
+            - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-hello@example.com}
+            - MAIL_FROM_NAME=${MAIL_FROM_NAME:-TicketRS}
+            # Optional global Stripe Checkout fallback
+            - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+            - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+            # Optional OAuth Social Login
+            - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+            - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+            - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
+            - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
+            - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID:-}
+            - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-}
+            - MICROSOFT_TENANT=${MICROSOFT_TENANT:-common}
+        volumes:
+            - ticketrs_data:/app/storage/app
+        healthcheck:
+            test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
+            interval: 15s
+            timeout: 5s
+            retries: 3
+            start_period: 20s
 
 volumes:
-  ticketrs_data:
+    ticketrs_data:
