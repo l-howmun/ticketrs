@@ -1,0 +1,103 @@
+# Optional override for high-concurrency flash sales:
+# Adds PostgreSQL 18 + dedicated queue worker + dedicated scheduler and disables
+# TicketRS's embedded worker/scheduler on the web container.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ticketrs}
+      POSTGRES_USER: ${POSTGRES_USER:-ticketrs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env when using the Postgres override}
+    volumes:
+      # PostgreSQL 18+ mounts its data volume at /var/lib/postgresql (PGDATA is /var/lib/postgresql/18/docker)
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-ticketrs} -d ${POSTGRES_DB:-ticketrs}']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  ticketrs:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-ticketrs}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ticketrs}
+      TICKET_AUTO_MIGRATE: 'true'
+      TICKET_EMBEDDED_WORKER: 'false'
+      TICKET_EMBEDDED_SCHEDULER: 'false'
+
+  worker:
+    image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+    command: ['./ticketrs', 'queue:work']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-ticketrs}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ticketrs}
+      SESSION_DRIVER: ${SESSION_DRIVER:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      WORKFLOW_STORE: ${WORKFLOW_STORE:-database}
+      TICKET_AUTO_MIGRATE: 'false'
+      TICKET_EMBEDDED_WORKER: 'false'
+      TICKET_EMBEDDED_SCHEDULER: 'false'
+      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env}
+    volumes:
+      - ticketrs_data:/app/storage/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ticketrs:
+        condition: service_healthy
+    networks:
+      - internal
+
+  scheduler:
+    image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+    command: ['./ticketrs', 'schedule:work']
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_URL: ${APP_URL:?Set APP_URL in .env}
+      DB_CONNECTION: postgres
+      DATABASE_URL: postgres://${POSTGRES_USER:-ticketrs}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-ticketrs}
+      SESSION_DRIVER: ${SESSION_DRIVER:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      WORKFLOW_STORE: ${WORKFLOW_STORE:-database}
+      TICKET_AUTO_MIGRATE: 'false'
+      TICKET_EMBEDDED_WORKER: 'false'
+      TICKET_EMBEDDED_SCHEDULER: 'false'
+      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env}
+    volumes:
+      - ticketrs_data:/app/storage/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ticketrs:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  postgres_data:

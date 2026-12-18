@@ -1,0 +1,62 @@
+services:
+  ticketrs:
+    image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - .env
+    environment:
+      APP_ENV: production
+      APP_DEBUG: 'false'
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env}
+      APP_URL: ${APP_URL:?Set APP_URL in .env (e.g. https://tickets.example.com)}
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: '8000'
+      DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///app/storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
+      SESSION_DRIVER: ${SESSION_DRIVER:-database}
+      CACHE_STORE: ${CACHE_STORE:-database}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      WORKFLOW_STORE: ${WORKFLOW_STORE:-database}
+      TICKET_AUTO_MIGRATE: ${TICKET_AUTO_MIGRATE:-true}
+      TICKET_EMBEDDED_WORKER: ${TICKET_EMBEDDED_WORKER:-true}
+      TICKET_EMBEDDED_SCHEDULER: ${TICKET_EMBEDDED_SCHEDULER:-true}
+      TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    volumes:
+      - ticketrs_data:/app/storage/app
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8000/up']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env (e.g. tickets.example.com)}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      ticketrs:
+        condition: service_healthy
+    networks:
+      - internal
+
+volumes:
+  ticketrs_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
