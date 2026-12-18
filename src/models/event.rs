@@ -8,6 +8,7 @@ use crate::models::{Order, Ticket, TicketTier, User};
 #[model(route_key = "slug")]
 pub struct Event {
     pub id: i64,
+    #[serde(skip)]
     pub user_id: Option<i64>,
     pub title: String,
     pub slug: String,

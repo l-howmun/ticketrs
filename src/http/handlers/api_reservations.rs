@@ -1,5 +1,6 @@
 use laravel::prelude::*;
 use laravel::url;
+use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
@@ -22,14 +23,16 @@ pub struct ApiReserveInput {
 
 pub async fn store(
     event: Event,
-    Valid(input): Valid<ApiReserveInput>,
+    input: ValidRequest<ApiReserveInput>,
 ) -> laravel::Result<(StatusCode, Json<serde_json::Value>)> {
+    let (input, request) = input.into_parts();
     let result = orders::reserve(ReserveRequest {
         event_id: event.id,
         ticket_tier_id: input.ticket_tier_id,
         buyer_name: input.buyer_name,
         buyer_email: input.buyer_email,
         quantity: input.quantity,
+        client_ip: request.ip().to_string(),
     })
     .await;
 
@@ -75,6 +78,20 @@ pub async fn store(
             Json(json!({
                 "error": "too_many_pending_holds",
                 "message": "Too many active pending holds for this email on this event.",
+            })),
+        )),
+        Err(ReserveError::TooManyHoldsFromNetwork) => Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "error": "too_many_holds_from_network",
+                "message": "Too many active pending holds from this network for this event.",
+            })),
+        )),
+        Err(ReserveError::FreeOrderLimitReached) => Ok((
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({
+                "error": "free_order_limit_reached",
+                "message": "The free ticket limit for this event has been reached.",
             })),
         )),
         Err(ReserveError::TierNotFound) => Ok((

@@ -91,14 +91,14 @@ pub async fn register(
 
     // Leave email_verified_at unset until verified so unverified accounts cannot pre-hijack OAuth logins.
     let user = db::transaction(async |_tx| {
-        let is_first_user = !User::query().exists().await?;
+        let is_admin = ticketing.first_user_is_admin && !User::query().exists().await?;
 
         create!(User {
             name: &form.name,
             email: &form.email,
             password: &form.password,
             email_verified_at: None::<Timestamp>,
-            is_admin: is_first_user,
+            is_admin,
         })
         .await
     })

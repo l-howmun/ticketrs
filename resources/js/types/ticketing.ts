@@ -48,7 +48,6 @@ export interface EventCard {
 
 export interface EventRecord {
     id: number;
-    user_id: number | null;
     title: string;
     slug: string;
     description: string;

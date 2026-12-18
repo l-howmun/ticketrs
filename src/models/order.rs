@@ -33,6 +33,8 @@ pub struct Order {
     pub payment_provider: Option<String>,
     pub payment_ref: Option<String>,
     pub workflow_run_id: Option<RunId>,
+    #[serde(skip)]
+    pub client_ip: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

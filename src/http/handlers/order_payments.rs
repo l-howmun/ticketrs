@@ -6,7 +6,7 @@ use laravel::url;
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::orders as order_handlers;
-use crate::models::Order;
+use crate::models::{Event, Order};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -21,6 +21,10 @@ pub async fn store(
     Valid(form): Valid<SimulatePayment>,
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(ticketing.sandbox_enabled(), 403)?;
+
+    // Sandbox checkout must never settle events that expect manual approval or a real gateway.
+    let event = Event::find_or_fail(order.event_id).await?;
+    laravel::abort_unless(event.payment_provider == "sandbox", 403)?;
 
     let provider_ref = format!("SBX-{}", laravel::str::ulid().to_string().to_uppercase());
     let idempotency_key = format!("sandbox:{}:{}", order.reference, form.method);

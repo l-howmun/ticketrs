@@ -2,7 +2,7 @@ use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::http::handlers::{order_cancellations, order_payments};
@@ -22,13 +22,15 @@ pub struct StoreOrder {
     pub quantity: i32,
 }
 
-pub async fn store(event: Event, Valid(form): Valid<StoreOrder>) -> laravel::Result<Redirect> {
+pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
     let result = orders::reserve(ReserveRequest {
         event_id: event.id,
         ticket_tier_id: form.ticket_tier_id,
         buyer_name: form.buyer_name,
         buyer_email: form.buyer_email,
         quantity: form.quantity,
+        client_ip: request.ip().to_string(),
     })
     .await;
 
@@ -43,6 +45,12 @@ pub async fn store(event: Event, Valid(form): Valid<StoreOrder>) -> laravel::Res
         }
         Err(ReserveError::TooManyPendingHolds) => {
             invalid!(buyer_email => "You already have active pending holds for this event. Complete or cancel one before reserving more.");
+        }
+        Err(ReserveError::TooManyHoldsFromNetwork) => {
+            invalid!(buyer_email => "Too many unpaid reservations from your network for this event. Complete or cancel one before reserving more.");
+        }
+        Err(ReserveError::FreeOrderLimitReached) => {
+            invalid!(buyer_email => "You've already claimed the maximum number of free tickets for this event.");
         }
         Err(ReserveError::TierNotFound) => {
             invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");

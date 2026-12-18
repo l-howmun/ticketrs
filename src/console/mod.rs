@@ -1,5 +1,6 @@
 mod expire_holds;
 mod inspire;
+mod make_admin;
 
 use laravel::schedule::{self, Schedule};
 

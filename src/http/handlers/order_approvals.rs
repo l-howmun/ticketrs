@@ -3,7 +3,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 use laravel::workflow;
 
-use crate::actions::orders;
+use crate::actions::orders::{self, Confirmation};
 use crate::http::handlers::dashboard;
 use crate::models::{Event, EventPolicy, Order, User};
 use crate::workflows::{PaymentSignal, payment_token};
@@ -13,25 +13,29 @@ pub async fn store(Authenticated(user): Authenticated<User>, order: Order) -> la
     user.authorize(EventPolicy::manage, &event).await?;
 
     let provider_ref = format!("MANUAL-{}", laravel::str::ulid().to_string().to_uppercase());
-    let minted = orders::confirm_paid(order.id, "manual_qr".to_owned(), provider_ref.clone()).await?;
+    let confirmation = orders::confirm_paid(order.id, "manual_qr".to_owned(), provider_ref.clone()).await?;
 
-    let _ = workflow::resume(
-        payment_token(order.id),
-        PaymentSignal::Paid {
-            provider: "manual_qr".to_owned(),
-            provider_ref,
-        },
-    )
-    .await;
+    let message = match confirmation {
+        Confirmation::Issued => {
+            let _ = workflow::resume(
+                payment_token(order.id),
+                PaymentSignal::Paid {
+                    provider: "manual_qr".to_owned(),
+                    provider_ref,
+                },
+            )
+            .await;
 
-    if minted {
-        inertia::flash(
-            "toast",
-            format!("Approved order {} — signed QR tickets issued!", order.reference),
-        )?;
-    } else {
-        inertia::flash("toast", format!("Order {} was already finalized.", order.reference))?;
-    }
+            format!("Approved order {} — signed QR tickets issued!", order.reference)
+        }
+        Confirmation::AlreadyPaid => format!("Order {} was already paid.", order.reference),
+        Confirmation::SoldOut => format!(
+            "Order {}'s hold lapsed and the tier has sold out since — refund the buyer instead.",
+            order.reference
+        ),
+    };
+
+    inertia::flash("toast", message)?;
 
     Ok(redirect!(dashboard::show, &event))
 }

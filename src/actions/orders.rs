@@ -3,6 +3,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::workflow;
+use serde::{Deserialize, Serialize};
 
 use crate::config::ticketing::Ticketing;
 use crate::models::{Event, Order, OrderStatus, Ticket, TicketTier};
@@ -21,6 +22,10 @@ pub enum ReserveError {
     ExceedsOrderLimit(i32),
     #[error("You already have active pending holds for this event. Complete or cancel them first.")]
     TooManyPendingHolds,
+    #[error("Too many unpaid reservations from your network for this event. Complete or cancel one first.")]
+    TooManyHoldsFromNetwork,
+    #[error("The free ticket limit for this event has been reached.")]
+    FreeOrderLimitReached,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
     #[error("{0}")]
@@ -38,6 +43,16 @@ pub enum WebhookOutcome {
     Processed,
     Duplicate,
     OrderNotFound,
+    /// Paid after the hold lapsed and the tier sold out meanwhile; the buyer needs a refund.
+    NeedsRefund,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Confirmation {
+    Issued,
+    AlreadyPaid,
+    SoldOut,
 }
 
 pub struct ReserveRequest {
@@ -46,6 +61,7 @@ pub struct ReserveRequest {
     pub buyer_name: String,
     pub buyer_email: String,
     pub quantity: i32,
+    pub client_ip: String,
 }
 
 pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
@@ -64,7 +80,8 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         return Err(ReserveError::ExceedsOrderLimit(tier.max_per_order));
     }
 
-    let hold_seconds = laravel::config().section::<Ticketing>().hold_seconds;
+    let ticketing = laravel::config().section::<Ticketing>().clone();
+    let hold_seconds = ticketing.hold_seconds;
     let now = laravel::now();
     let now_ts = now.timestamp();
     let hold_expires_at = now.plus(hold_seconds.seconds()).timestamp();
@@ -72,18 +89,42 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     let total_sen = tier.price_sen * i64::from(req.quantity);
 
     if total_sen > 0 {
-        let active_holds = Order::query()
-            .filter(
-                Order::event_id.eq(event.id)
-                    & Order::buyer_email.eq(&req.buyer_email)
-                    & Order::status.eq(OrderStatus::Pending)
-                    & Order::hold_expires_at.gt(now_ts),
-            )
+        let active_holds = Order::query().filter(
+            Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending) & Order::hold_expires_at.gt(now_ts),
+        );
+
+        let by_email = active_holds
+            .clone()
+            .filter(Order::buyer_email.eq(&req.buyer_email))
+            .count()
+            .await?;
+        if by_email >= MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT {
+            return Err(ReserveError::TooManyPendingHolds);
+        }
+
+        let by_ip = active_holds
+            .filter(Order::client_ip.eq(req.client_ip.as_str()))
+            .count()
+            .await?;
+        if exceeds(by_ip, ticketing.max_active_holds_per_ip) {
+            return Err(ReserveError::TooManyHoldsFromNetwork);
+        }
+    } else {
+        let free_claims = Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid) & Order::total_sen.eq(0));
+
+        let by_email = free_claims
+            .clone()
+            .filter(Order::buyer_email.eq(&req.buyer_email))
+            .count()
+            .await?;
+        let by_ip = free_claims
+            .filter(Order::client_ip.eq(req.client_ip.as_str()))
             .count()
             .await?;
 
-        if active_holds >= MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT {
-            return Err(ReserveError::TooManyPendingHolds);
+        if exceeds(by_email, ticketing.max_free_orders_per_email) || exceeds(by_ip, ticketing.max_free_orders_per_ip) {
+            return Err(ReserveError::FreeOrderLimitReached);
         }
     }
 
@@ -112,6 +153,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             total_sen,
             status: OrderStatus::Pending,
             hold_expires_at,
+            client_ip: Some(req.client_ip.clone()),
         })
         .await?;
 
@@ -157,11 +199,39 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     Ok(order)
 }
 
-pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String) -> laravel::Result<bool> {
+/// Marks an order paid and mints its tickets. A payment that lands after the hold lapsed
+/// reclaims its seats if the tier still has them, so late payers aren't silently dropped.
+pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String) -> laravel::Result<Confirmation> {
     let now_ts = laravel::now().timestamp();
 
-    let minted = db::transaction_with_attempts(5, async |tx| {
-        let updated = db::query!(
+    db::transaction_with_attempts(5, async |tx| {
+        // Lock the order row first so concurrent confirmations and hold releases serialize.
+        db::query!(tx, "UPDATE orders SET updated_at = {now_ts} WHERE id = {order_id}")
+            .update()
+            .await?;
+
+        let order = Order::find_or_fail(order_id).await?;
+
+        match order.status {
+            OrderStatus::Paid => return Ok(Confirmation::AlreadyPaid),
+            OrderStatus::Pending => {}
+            OrderStatus::Expired | OrderStatus::Cancelled => {
+                let reclaimed = db::query!(
+                    tx,
+                    "UPDATE ticket_tiers
+                     SET remaining = remaining - {order.quantity}, updated_at = {now_ts}
+                     WHERE id = {order.ticket_tier_id} AND remaining >= {order.quantity}"
+                )
+                .update()
+                .await?;
+
+                if reclaimed == 0 {
+                    return Ok(Confirmation::SoldOut);
+                }
+            }
+        }
+
+        db::query!(
             tx,
             "UPDATE orders
              SET status = 'paid',
@@ -169,16 +239,10 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
                  payment_provider = {provider},
                  payment_ref = {provider_ref},
                  updated_at = {now_ts}
-             WHERE id = {order_id} AND status = 'pending'"
+             WHERE id = {order_id}"
         )
         .update()
         .await?;
-
-        if updated == 0 {
-            return Ok(false);
-        }
-
-        let order = Order::find_or_fail(order_id).await?;
 
         for _ in 0..order.quantity {
             let code = generate_ticket_code();
@@ -196,11 +260,9 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
             .await?;
         }
 
-        Ok(true)
+        Ok(Confirmation::Issued)
     })
-    .await?;
-
-    Ok(minted)
+    .await
 }
 
 pub async fn expire_and_release(order_id: i64) -> laravel::Result<bool> {
@@ -243,9 +305,11 @@ pub async fn process_payment_webhook(
     };
 
     let now_ts = laravel::now().timestamp();
+    // Scope keys to the order so one organizer can't pre-claim keys meant for another's orders.
+    let scoped_key = format!("{order_reference}:{idempotency_key}");
     let inserted = db::query!(
         "INSERT INTO webhook_receipts (provider, idempotency_key, order_reference, payload, processed_at, created_at, updated_at)
-         VALUES ({provider}, {idempotency_key}, {order_reference}, {raw_payload}, {now_ts}, {now_ts}, {now_ts})"
+         VALUES ({provider}, {scoped_key}, {order_reference}, {raw_payload}, {now_ts}, {now_ts}, {now_ts})"
     )
     .insert()
     .await;
@@ -258,7 +322,18 @@ pub async fn process_payment_webhook(
 
     match payment_status {
         "paid" | "succeeded" | "1" => {
-            confirm_paid(order.id, provider.to_owned(), provider_ref.to_owned()).await?;
+            let confirmation = confirm_paid(order.id, provider.to_owned(), provider_ref.to_owned()).await?;
+
+            if confirmation == Confirmation::SoldOut {
+                tracing::error!(
+                    order.reference = order.reference.as_str(),
+                    provider,
+                    "Payment arrived after the hold lapsed and the tier sold out; refund required"
+                );
+
+                return Ok(WebhookOutcome::NeedsRefund);
+            }
+
             let _ = workflow::resume(
                 payment_token(order.id),
                 PaymentSignal::Paid {
@@ -319,6 +394,10 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
         Ok(true)
     })
     .await
+}
+
+fn exceeds(count: u64, cap: u64) -> bool {
+    cap > 0 && count >= cap
 }
 
 fn generate_order_reference() -> String {

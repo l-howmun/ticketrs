@@ -4,6 +4,8 @@ use app::services::ticket_signer;
 use laravel::testing::prelude::*;
 use laravel::{url, workflow};
 
+const ORGANIZER_SECRET: &str = "toyyib-organizer-webhook-secret-for-tests";
+
 #[laravel::test]
 async fn organizers_can_publish_an_event_with_two_tiers(app: Application) -> laravel::Result<()> {
     let organizer = User::factory().create().await?;
@@ -140,7 +142,7 @@ async fn free_tickets_confirm_and_issue_signed_qr_immediately(app: Application) 
 async fn idempotent_payment_webhook_mints_tickets_strictly_once(app: Application) -> laravel::Result<()> {
     let _workflows = workflow::fake();
     let organizer = laravel::model::create!(User::factory() {
-        payment_gateway_secret: Some("toyyib-organizer-secret-key".to_owned()),
+        payment_gateway_secret: Some(ORGANIZER_SECRET.to_owned()),
     })
     .await?;
     let event = laravel::model::create!(Event::factory().owned_by(&organizer) {
@@ -172,17 +174,18 @@ async fn idempotent_payment_webhook_mints_tickets_strictly_once(app: Application
         "order_reference": order.reference,
         "status": "paid",
         "provider_ref": "TP-998877",
+        "amount_sen": order.total_sen,
     });
 
     app.post("/api/webhooks/toyyibpay")
-        .header("x-webhook-secret", "toyyib-organizer-secret-key")
+        .header("x-webhook-secret", ORGANIZER_SECRET)
         .json(webhook_body.clone())
         .await
         .assert_ok()
         .assert_json(json!({ "outcome": "processed" }));
 
     app.post("/api/webhooks/toyyibpay")
-        .header("x-webhook-secret", "toyyib-organizer-secret-key")
+        .header("x-webhook-secret", ORGANIZER_SECRET)
         .json(webhook_body)
         .await
         .assert_ok()

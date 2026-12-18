@@ -36,7 +36,34 @@ pub struct Ticketing {
 
     #[env("TICKET_SCANNER_API_KEY")]
     pub scanner_api_key: Option<String>,
+
+    /// Accept only HMAC-signed webhooks (`X-Webhook-Signature`), never the plain `X-Webhook-Secret` header.
+    #[env("TICKET_WEBHOOK_REQUIRE_SIGNATURE", default = false)]
+    pub webhook_require_signature: bool,
+
+    /// Promote the very first account to admin. Prefer `users:make-admin` on public instances.
+    #[env("TICKET_FIRST_USER_IS_ADMIN", default = false)]
+    pub first_user_is_admin: bool,
+
+    /// Unpaid holds one IP address may keep open per event at once (0 disables the cap).
+    #[env("TICKET_MAX_ACTIVE_HOLDS_PER_IP", default = 4)]
+    pub max_active_holds_per_ip: u64,
+
+    /// Free orders one email address may claim per event (0 disables the cap).
+    #[env("TICKET_MAX_FREE_ORDERS_PER_EMAIL", default = 1)]
+    pub max_free_orders_per_email: u64,
+
+    /// Free orders one IP address may claim per event (0 disables the cap).
+    #[env("TICKET_MAX_FREE_ORDERS_PER_IP", default = 5)]
+    pub max_free_orders_per_ip: u64,
+
+    /// Reverse proxies or load balancers allowed to set `X-Forwarded-*` (IPs, CIDRs, or `*`).
+    #[env("TRUSTED_PROXIES", separator = ",")]
+    pub trusted_proxies: Vec<String>,
 }
+
+/// Shortest webhook secret accepted, so secrets can't be guessed through the webhook endpoint.
+pub const MIN_WEBHOOK_SECRET_LENGTH: usize = 32;
 
 impl Ticketing {
     /// Sandbox payments are only permitted outside production when explicitly enabled.
