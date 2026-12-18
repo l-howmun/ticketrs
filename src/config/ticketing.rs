@@ -22,7 +22,10 @@ pub struct Ticketing {
     #[env("TICKET_ENABLE_SANDBOX_PAYMENTS", default = false)]
     pub enable_sandbox_payments: bool,
 
-    #[env("TICKET_SIGNING_SECRET", default = "ticketrs-dev-signing-secret-change-in-production")]
+    #[env(
+        "TICKET_SIGNING_SECRET",
+        default = "ticketrs-dev-signing-secret-change-in-production"
+    )]
     pub signing_secret: String,
 
     #[env("TICKET_HOLD_SECONDS", default = 600)]

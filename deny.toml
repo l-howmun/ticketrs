@@ -6,7 +6,8 @@ all-features = false
 no-default-features = false
 
 [advisories]
-version = 2
+unmaintained = "workspace"
+yanked = "warn"
 ignore = []
 
 [bans]

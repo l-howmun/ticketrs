@@ -29,10 +29,13 @@ jobs:
               with:
                   token: ${{ secrets.GITHUB_TOKEN }}
 
+            - uses: dtolnay/rust-toolchain@stable
+
+            - name: Install cargo-deny
+              uses: taiki-e/install-action@cargo-deny
+
             - name: Cargo Deny (Advisories, Bans, Sources)
-              uses: EmbarkStudios/cargo-deny-action@v2
-              with:
-                  command: check advisories bans sources
+              run: cargo deny check advisories bans sources
 
     security-tests:
         name: Security Regression Suite
