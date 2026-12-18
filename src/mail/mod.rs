@@ -3,7 +3,7 @@ use laravel::url;
 use serde::Serialize;
 
 use crate::http::handlers::{order_calendars, orders};
-use crate::models::{Event, Order, Ticket, TicketTier};
+use crate::models::{Event, EventBroadcast, Order, Ticket, TicketTier, WaitlistEntry};
 use crate::support::calendar;
 
 #[derive(Mailable)]
@@ -90,5 +90,71 @@ impl TicketRecovery {
         }
 
         Ok(Self { email, orders: items })
+    }
+}
+
+#[derive(Mailable)]
+#[mail(
+    subject = "Tickets are available again for {event_title}",
+    view = "mail.waitlist-available"
+)]
+pub struct WaitlistAvailableMail {
+    pub event_title: String,
+    pub recipient_name: String,
+    pub event_date: String,
+    pub venue_location: String,
+    pub event_url: String,
+}
+
+impl WaitlistAvailableMail {
+    pub fn for_entry(entry: &WaitlistEntry, event: &Event) -> laravel::Result<Self> {
+        Ok(Self {
+            event_title: event.title.clone(),
+            recipient_name: entry.name.clone(),
+            event_date: calendar::format_event_schedule(event),
+            venue_location: calendar::format_location(&event.venue, &event.city),
+            event_url: url::to(&format!("/events/{}", event.slug)),
+        })
+    }
+}
+
+#[derive(Mailable)]
+#[mail(subject = "{subject}", view = "mail.event-broadcast")]
+pub struct EventBroadcastMail {
+    pub event_title: String,
+    pub subject: String,
+    pub body_lines: Vec<String>,
+    pub organizer_name: String,
+    pub event_date: String,
+    pub venue_location: String,
+    pub event_url: String,
+}
+
+impl EventBroadcastMail {
+    pub fn for_broadcast(broadcast: &EventBroadcast, event: &Event) -> laravel::Result<Self> {
+        let subject = broadcast
+            .subject
+            .chars()
+            .map(|ch| if ch == '\r' || ch == '\n' { ' ' } else { ch })
+            .collect::<String>()
+            .trim()
+            .to_owned();
+        let body_lines: Vec<String> = broadcast
+            .body
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .split('\n')
+            .map(ToOwned::to_owned)
+            .collect();
+
+        Ok(Self {
+            event_title: event.title.clone(),
+            subject,
+            body_lines,
+            organizer_name: event.organizer_name.clone(),
+            event_date: calendar::format_event_schedule(event),
+            venue_location: calendar::format_location(&event.venue, &event.city),
+            event_url: url::to(&format!("/events/{}", event.slug)),
+        })
     }
 }

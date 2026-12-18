@@ -1,0 +1,25 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    <p>Update from <strong>{{ organizer_name }}</strong> regarding <strong>{{ event_title }}</strong>:</p>
+
+    {% call mail.panel() %}
+        {% for line in body_lines %}{% if line %}{{ line }}{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}
+    {% endcall %}
+
+    <p>
+        <strong>Event:</strong> {{ event_title }}<br>
+        <strong>When:</strong> {{ event_date }}<br>
+        <strong>Where:</strong> {{ venue_location }}
+    </p>
+
+    {{ mail.button("View Event Details", event_url) }}
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        You received this update because you have a paid ticket for {{ event_title }}. Event page: <a href="{{ event_url }}">{{ event_url }}</a>
+    {% endcall %}
+{% endblock %}

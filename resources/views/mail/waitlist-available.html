@@ -1,0 +1,23 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Tickets reopened for {{ event_title }}</h1>
+    <p>Hi {{ recipient_name }}, good news &mdash; seats are now available again for <strong>{{ event_title }}</strong>.</p>
+
+    {% call mail.panel() %}
+        <strong>{{ event_title }}</strong><br>
+        <strong>When:</strong> {{ event_date }}<br>
+        <strong>Where:</strong> {{ venue_location }}
+    {% endcall %}
+
+    {{ mail.button("View Event & Reserve Tickets", event_url) }}
+
+    <p>Available seats are first-come, first-served, so grab yours before they sell out again.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        You received this email because you joined the waitlist for {{ event_title }}. If the button above doesn't work, copy and paste this link into your browser: <a href="{{ event_url }}">{{ event_url }}</a>
+    {% endcall %}
+{% endblock %}

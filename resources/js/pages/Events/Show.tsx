@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    Bell,
     Calendar,
     CheckCircle2,
     MapPin,
@@ -13,7 +14,7 @@ import {
 import type { ComponentType, FormEvent } from 'react';
 
 import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
-import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel } from '../../components/ui';
+import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
@@ -69,12 +70,37 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
     }
 
     const selectedTier = tiers.find((t) => t.id === data.ticket_tier_id) ?? firstAvailable;
+    const totalRemaining = tiers.reduce((sum, tier) => sum + Math.max(0, tier.remaining), 0);
+    const isCompletelySoldOut = tiers.length > 0 && totalRemaining === 0;
     const maxQty = selectedTier ? Math.min(selectedTier.max_per_order, selectedTier.remaining) : 1;
     const totalSen = selectedTier ? selectedTier.price_sen * data.quantity : 0;
+
+    const waitlistForm = useForm<{
+        name: string;
+        email: string;
+        ticket_tier_id: string;
+    }>({
+        name: '',
+        email: '',
+        ticket_tier_id: '',
+    });
 
     function handleSubmit(e: FormEvent) {
         e.preventDefault();
         post(`/events/${event.slug}/orders`);
+    }
+
+    function handleWaitlistSubmit(e: FormEvent) {
+        e.preventDefault();
+        waitlistForm.transform((current) => ({
+            name: current.name,
+            email: current.email,
+            ticket_tier_id: current.ticket_tier_id ? Number(current.ticket_tier_id) : null,
+        }));
+        waitlistForm.post(`/events/${event.slug}/waitlist`, {
+            preserveScroll: true,
+            onSuccess: () => waitlistForm.reset('name', 'email', 'ticket_tier_id'),
+        });
     }
 
     return (
@@ -215,102 +241,191 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
 
                 <div className="lg:col-span-2">
                     <Card variant="elevated" padding="md" className="sticky top-24">
-                        <form onSubmit={handleSubmit}>
-                            <div className="flex items-center gap-2 text-ink">
-                                <Ticket className="h-5 w-5 text-brand-text" />
-                                <h2 className="text-lg font-semibold">
-                                    {totalSen === 0 ? 'Claim Free Pass' : 'Reserve Tickets'}
-                                </h2>
-                            </div>
-                            <p className="mt-1 text-xs text-ink-muted">
-                                {totalSen === 0
-                                    ? 'No account needed — get your HMAC-signed QR pass immediately.'
-                                    : 'Seats lock atomically with a 10-minute Durable Workflow hold.'}
-                            </p>
-
-                            <div className="mt-5 space-y-4">
-                                <Field label="Full Name (printed on QR pass)" error={errors.buyer_name}>
-                                    <Input
-                                        type="text"
-                                        required
-                                        value={data.buyer_name}
-                                        invalid={Boolean(errors.buyer_name)}
-                                        onChange={(e) => setData('buyer_name', e.target.value)}
-                                        placeholder="e.g. Aiman Hakim"
-                                    />
-                                </Field>
-
-                                <Field label="Email Address" error={errors.buyer_email}>
-                                    <Input
-                                        type="email"
-                                        required
-                                        value={data.buyer_email}
-                                        invalid={Boolean(errors.buyer_email)}
-                                        onChange={(e) => setData('buyer_email', e.target.value)}
-                                        placeholder="you@example.com"
-                                    />
-                                </Field>
-
-                                <Field label="Quantity" error={errors.quantity ?? errors.ticket_tier_id}>
-                                    <Input
-                                        type="number"
-                                        mono
-                                        min={1}
-                                        max={Math.max(1, maxQty)}
-                                        required
-                                        value={data.quantity}
-                                        invalid={Boolean(errors.quantity || errors.ticket_tier_id)}
-                                        onChange={(e) =>
-                                            setData('quantity', Math.max(1, Number.parseInt(e.target.value, 10) || 1))
-                                        }
-                                    />
-                                </Field>
-
-                                <RegistrationQuestionsFields
-                                    questions={questions}
-                                    answers={data.answers}
-                                    errors={formErrors}
-                                    onChange={handleAnswerChange}
-                                />
-                            </div>
-
-                            <Card variant="inset" padding="sm" className="mt-6">
-                                <div className="flex items-center justify-between text-xs text-ink-muted">
-                                    <span>
-                                        {selectedTier?.name ?? 'Ticket'} × {data.quantity}
-                                    </span>
-                                    <span className="font-mono tabular-nums">
-                                        {formatMoney(totalSen, event.currency, locale)}
-                                    </span>
+                        {isCompletelySoldOut ? (
+                            <form onSubmit={handleWaitlistSubmit}>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-ink">
+                                        <Bell className="h-5 w-5 text-brand-text" />
+                                        <h2 className="text-lg font-semibold">Join Waitlist</h2>
+                                    </div>
+                                    <Badge tone="danger" mono>
+                                        Sold Out
+                                    </Badge>
                                 </div>
-                                <div className="mt-2 flex items-center justify-between text-xs text-ink-subtle">
-                                    <span>Platform Fee</span>
-                                    <span className="font-mono text-brand-text tabular-nums">0%</span>
-                                </div>
-                                <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-                                    <span className="text-sm font-medium text-ink">Total</span>
-                                    <span className="font-mono text-xl font-semibold text-ink tabular-nums">
-                                        {formatMoney(totalSen, event.currency, locale)}
-                                    </span>
-                                </div>
-                            </Card>
+                                <p className="mt-1 text-xs text-ink-muted">
+                                    All tickets are currently claimed. Leave your details and we&apos;ll email you the
+                                    moment seats reopen.
+                                </p>
 
-                            <Button
-                                type="submit"
-                                size="lg"
-                                fullWidth
-                                disabled={processing || !selectedTier || selectedTier.remaining <= 0}
-                                className="mt-5"
-                            >
-                                {!selectedTier || selectedTier.remaining <= 0
-                                    ? 'Sold Out'
-                                    : processing
-                                      ? 'Locking seats...'
-                                      : totalSen === 0
-                                        ? 'Claim Free QR Tickets'
-                                        : 'Hold Tickets for 10 Minutes'}
-                            </Button>
-                        </form>
+                                {event.published ? (
+                                    <>
+                                        <div className="mt-5 space-y-4">
+                                            <Field label="Full Name" error={waitlistForm.errors.name}>
+                                                <Input
+                                                    type="text"
+                                                    required
+                                                    maxLength={120}
+                                                    value={waitlistForm.data.name}
+                                                    invalid={Boolean(waitlistForm.errors.name)}
+                                                    onChange={(e) => waitlistForm.setData('name', e.target.value)}
+                                                    placeholder="e.g. Aiman Hakim"
+                                                />
+                                            </Field>
+
+                                            <Field label="Email Address" error={waitlistForm.errors.email}>
+                                                <Input
+                                                    type="email"
+                                                    required
+                                                    maxLength={160}
+                                                    value={waitlistForm.data.email}
+                                                    invalid={Boolean(waitlistForm.errors.email)}
+                                                    onChange={(e) => waitlistForm.setData('email', e.target.value)}
+                                                    placeholder="you@example.com"
+                                                />
+                                            </Field>
+
+                                            {tiers.length > 1 && (
+                                                <Field
+                                                    label="Preferred Tier (optional)"
+                                                    error={waitlistForm.errors.ticket_tier_id}
+                                                >
+                                                    <Select
+                                                        value={waitlistForm.data.ticket_tier_id}
+                                                        invalid={Boolean(waitlistForm.errors.ticket_tier_id)}
+                                                        onChange={(e) =>
+                                                            waitlistForm.setData('ticket_tier_id', e.target.value)
+                                                        }
+                                                    >
+                                                        <option value="">Any tier</option>
+                                                        {tiers.map((tier) => (
+                                                            <option key={tier.id} value={String(tier.id)}>
+                                                                {tier.name} (
+                                                                {formatMoney(tier.price_sen, event.currency, locale)})
+                                                            </option>
+                                                        ))}
+                                                    </Select>
+                                                </Field>
+                                            )}
+                                        </div>
+
+                                        <Button
+                                            type="submit"
+                                            size="lg"
+                                            fullWidth
+                                            disabled={waitlistForm.processing}
+                                            className="mt-5"
+                                        >
+                                            <Bell className="h-4 w-4" />
+                                            <span>{waitlistForm.processing ? 'Joining...' : 'Join Waitlist'}</span>
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <Banner tone="warning" className="mt-5">
+                                        Waitlist signups open once this draft event is published.
+                                    </Banner>
+                                )}
+                            </form>
+                        ) : (
+                            <form onSubmit={handleSubmit}>
+                                <div className="flex items-center gap-2 text-ink">
+                                    <Ticket className="h-5 w-5 text-brand-text" />
+                                    <h2 className="text-lg font-semibold">
+                                        {totalSen === 0 ? 'Claim Free Pass' : 'Reserve Tickets'}
+                                    </h2>
+                                </div>
+                                <p className="mt-1 text-xs text-ink-muted">
+                                    {totalSen === 0
+                                        ? 'No account needed — get your HMAC-signed QR pass immediately.'
+                                        : 'Seats lock atomically with a 10-minute Durable Workflow hold.'}
+                                </p>
+
+                                <div className="mt-5 space-y-4">
+                                    <Field label="Full Name (printed on QR pass)" error={errors.buyer_name}>
+                                        <Input
+                                            type="text"
+                                            required
+                                            value={data.buyer_name}
+                                            invalid={Boolean(errors.buyer_name)}
+                                            onChange={(e) => setData('buyer_name', e.target.value)}
+                                            placeholder="e.g. Aiman Hakim"
+                                        />
+                                    </Field>
+
+                                    <Field label="Email Address" error={errors.buyer_email}>
+                                        <Input
+                                            type="email"
+                                            required
+                                            value={data.buyer_email}
+                                            invalid={Boolean(errors.buyer_email)}
+                                            onChange={(e) => setData('buyer_email', e.target.value)}
+                                            placeholder="you@example.com"
+                                        />
+                                    </Field>
+
+                                    <Field label="Quantity" error={errors.quantity ?? errors.ticket_tier_id}>
+                                        <Input
+                                            type="number"
+                                            mono
+                                            min={1}
+                                            max={Math.max(1, maxQty)}
+                                            required
+                                            value={data.quantity}
+                                            invalid={Boolean(errors.quantity || errors.ticket_tier_id)}
+                                            onChange={(e) =>
+                                                setData(
+                                                    'quantity',
+                                                    Math.max(1, Number.parseInt(e.target.value, 10) || 1),
+                                                )
+                                            }
+                                        />
+                                    </Field>
+
+                                    <RegistrationQuestionsFields
+                                        questions={questions}
+                                        answers={data.answers}
+                                        errors={formErrors}
+                                        onChange={handleAnswerChange}
+                                    />
+                                </div>
+
+                                <Card variant="inset" padding="sm" className="mt-6">
+                                    <div className="flex items-center justify-between text-xs text-ink-muted">
+                                        <span>
+                                            {selectedTier?.name ?? 'Ticket'} × {data.quantity}
+                                        </span>
+                                        <span className="font-mono tabular-nums">
+                                            {formatMoney(totalSen, event.currency, locale)}
+                                        </span>
+                                    </div>
+                                    <div className="mt-2 flex items-center justify-between text-xs text-ink-subtle">
+                                        <span>Platform Fee</span>
+                                        <span className="font-mono text-brand-text tabular-nums">0%</span>
+                                    </div>
+                                    <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                                        <span className="text-sm font-medium text-ink">Total</span>
+                                        <span className="font-mono text-xl font-semibold text-ink tabular-nums">
+                                            {formatMoney(totalSen, event.currency, locale)}
+                                        </span>
+                                    </div>
+                                </Card>
+
+                                <Button
+                                    type="submit"
+                                    size="lg"
+                                    fullWidth
+                                    disabled={processing || !selectedTier || selectedTier.remaining <= 0}
+                                    className="mt-5"
+                                >
+                                    {!selectedTier || selectedTier.remaining <= 0
+                                        ? 'Sold Out'
+                                        : processing
+                                          ? 'Locking seats...'
+                                          : totalSen === 0
+                                            ? 'Claim Free QR Tickets'
+                                            : 'Hold Tickets for 10 Minutes'}
+                                </Button>
+                            </form>
+                        )}
                     </Card>
                 </div>
             </div>

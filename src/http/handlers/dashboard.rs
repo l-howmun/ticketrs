@@ -12,8 +12,8 @@ use crate::actions::orders;
 use crate::config::services::Stripe;
 use crate::http::handlers::check_ins;
 use crate::models::{
-    Event, EventPolicy, EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, Ticket,
-    TicketTier, User,
+    Event, EventBroadcast, EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, Order, OrderAnswer,
+    OrderAnswerView, OrderStatus, Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
 
@@ -304,6 +304,45 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .count()
         .await?;
 
+    let waitlist_count = WaitlistEntry::query()
+        .filter(WaitlistEntry::event_id.eq(event.id))
+        .count()
+        .await?;
+
+    let unnotified_waitlist_count = WaitlistEntry::query()
+        .filter(WaitlistEntry::event_id.eq(event.id) & WaitlistEntry::notified_at.is_null())
+        .count()
+        .await?;
+
+    let waitlist_entries: Vec<WaitlistEntryView> = WaitlistEntry::query()
+        .filter(WaitlistEntry::event_id.eq(event.id))
+        .order_by(WaitlistEntry::created_at.desc())
+        .order_by(WaitlistEntry::id.desc())
+        .limit(100)
+        .get()
+        .await?
+        .into_iter()
+        .map(|entry| {
+            let tier_name = entry
+                .ticket_tier_id
+                .and_then(|tier_id| tier_names.get(&tier_id).cloned());
+            WaitlistEntryView::from_entry(entry, tier_name)
+        })
+        .collect();
+
+    let paid_recipient_count = EventBroadcast::recipient_emails(event.id).await?.len();
+
+    let broadcasts: Vec<EventBroadcastView> = EventBroadcast::query()
+        .filter(EventBroadcast::event_id.eq(event.id))
+        .order_by(EventBroadcast::created_at.desc())
+        .order_by(EventBroadcast::id.desc())
+        .limit(50)
+        .get()
+        .await?
+        .into_iter()
+        .map(EventBroadcastView::from)
+        .collect();
+
     let signed_scanner_url = url::temporary_signed_route(check_ins::index, 24.hours(), &event)?;
     let public_event_url = url::to(&format!("/events/{}", event.slug));
     let webhook_url = if event.payment_provider == "stripe" {
@@ -320,6 +359,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             questions,
             orders => orders_list,
             attendees,
+            waitlistEntries => waitlist_entries,
+            waitlistCount => waitlist_count,
+            unnotifiedWaitlistCount => unnotified_waitlist_count,
+            paidRecipientCount => paid_recipient_count,
+            broadcasts,
             stats => json!({
                 "revenueSen": revenue_sen,
                 "ticketsIssued": tickets_issued,

@@ -98,6 +98,25 @@ export interface OrderAnswer {
     answer_value: string;
 }
 
+export interface WaitlistEntry {
+    id: number;
+    ticket_tier_id: number | null;
+    tier_name: string | null;
+    name: string;
+    email: string;
+    notified_at: string | null;
+    created_at: string;
+}
+
+export interface EventBroadcast {
+    id: number;
+    subject: string;
+    body: string;
+    recipient_count: number;
+    sent_at: string | null;
+    created_at: string;
+}
+
 export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'voided';
 
 export interface OrderRecord {
