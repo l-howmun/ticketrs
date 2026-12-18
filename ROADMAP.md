@@ -38,14 +38,14 @@ Making TicketRS effortless to evaluate, deploy, and share:
 
 ---
 
-## Next — `v1.1` (Organizer Operations & Conversion)
+## Shipped — `v1.1` (Organizer Operations & Conversion)
 
 Day-to-day organizer workflows that turn first-time testers into recurring event hosts:
 
-- [ ] **Order Voiding, Comp Tickets, Manual QR Receipts & Password Reset** ([#27](https://github.com/l-howmun/ticketrs/issues/27)): Void paid orders (atomic seat release + QR invalidation), issue speaker/VIP comp passes from `/dashboard`, attach transfer references/receipts on `manual_qr` orders, and add rate-limited organizer password reset emails.
-- [ ] **Promo & Early-Bird Discount Codes** ([#28](https://github.com/l-howmun/ticketrs/issues/28)): Percentage, fixed-amount, and 100% comp codes with optional tier scoping, atomic redemption limits, and expiry timestamps.
-- [ ] **Custom Attendee Registration Questions** ([#29](https://github.com/l-howmun/ticketrs/issues/29)): Configurable per-event fields (`text`, `select`, `checkbox`) validated at checkout, displayed in `/dashboard`, and included in formula-safe `attendees.csv` exports.
-- [ ] **Sold-Out Waitlist & Queued Attendee Broadcasts** ([#30](https://github.com/l-howmun/ticketrs/issues/30)): Waitlist signup & notifications when seats reopen, plus a queued *"Message Paid Attendees"* broadcast composer dispatched via the embedded worker.
+- [x] **Order Voiding, Comp Tickets, Manual QR Receipts & Password Reset** ([#27](https://github.com/l-howmun/ticketrs/issues/27)): Void paid orders (atomic seat release + QR invalidation), issue speaker/VIP comp passes from `/dashboard`, attach transfer references/receipts on `manual_qr` orders, and add rate-limited organizer password reset emails.
+- [x] **Promo & Early-Bird Discount Codes** ([#28](https://github.com/l-howmun/ticketrs/issues/28)): Percentage, fixed-amount, and 100% comp codes with optional tier scoping, atomic redemption limits, and expiry timestamps.
+- [x] **Custom Attendee Registration Questions** ([#29](https://github.com/l-howmun/ticketrs/issues/29)): Configurable per-event fields (`text`, `select`, `checkbox`) validated at checkout, displayed in `/dashboard`, and included in formula-safe `attendees.csv` exports.
+- [x] **Sold-Out Waitlist & Queued Attendee Broadcasts** ([#30](https://github.com/l-howmun/ticketrs/issues/30)): Waitlist signup & notifications when seats reopen, plus a queued *"Message Paid Attendees"* broadcast composer dispatched via the embedded worker.
 
 ---
 
