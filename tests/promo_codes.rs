@@ -785,3 +785,245 @@ async fn discounted_stripe_checkout_charges_exact_discounted_total_and_webhook_e
 
     Ok(())
 }
+
+fn app_with_free_caps() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("TICKET_MAX_FREE_ORDERS_PER_EMAIL", "1"),
+            ("TICKET_MAX_FREE_ORDERS_PER_IP", "2"),
+        ])
+        .create()
+}
+
+#[laravel::test]
+async fn promo_codes_are_rejected_on_free_tiers_and_preview_is_404_for_drafts(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let event = Event::factory().owned_by(&owner).create().await?;
+    let free_tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .free()
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    let promo = PromoCode::factory()
+        .for_(PromoCode::event, &event)
+        .with_code("FREEBIE")
+        .comp()
+        .create()
+        .await?;
+
+    // Preview on free tier rejects cleanly.
+    app.post(format!("/events/{}/promo-codes/preview", event.slug))
+        .json(json!({
+            "code": "FREEBIE",
+            "ticket_tier_id": free_tier.id,
+            "quantity": 1,
+        }))
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "valid": false,
+            "discount_sen": 0,
+            "subtotal_sen": 0,
+            "final_total_sen": 0,
+            "message": "Promo codes cannot be applied to free tickets.",
+        }));
+
+    // API and web checkout reject promo codes on free tiers without incrementing redeemed_count.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": free_tier.id,
+            "buyer_name": "Free Buyer",
+            "buyer_email": "free@example.my",
+            "quantity": 1,
+            "promo_code": "FREEBIE",
+        }))
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY)
+        .assert_json(json!({
+            "error": "invalid_promo_code",
+            "message": "Promo codes cannot be applied to free tickets.",
+        }));
+
+    app.post(format!("/events/{}/orders", event.slug))
+        .json(json!({
+            "ticket_tier_id": free_tier.id,
+            "buyer_name": "Free Buyer",
+            "buyer_email": "free2@example.my",
+            "quantity": 1,
+            "promo_code": "FREEBIE",
+        }))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["promo_code"]);
+
+    assert_eq!(PromoCode::find_or_fail(promo.id).await?.redeemed_count, 0);
+    assert_eq!(TicketTier::find_or_fail(free_tier.id).await?.remaining, 10);
+    assert_eq!(Order::query().filter(Order::event_id.eq(event.id)).count().await?, 0);
+
+    // Unpublished draft event preview returns 404.
+    let draft_event = create!(Event::factory().owned_by(&owner) {
+        published: false,
+    })
+    .await?;
+    let draft_tier = TicketTier::factory()
+        .for_(TicketTier::event, &draft_event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    app.post(format!("/events/{}/promo-codes/preview", draft_event.slug))
+        .json(json!({
+            "code": "FREEBIE",
+            "ticket_tier_id": draft_tier.id,
+            "quantity": 1,
+        }))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_free_caps)]
+async fn uncapped_comp_promo_enforces_email_and_ip_anti_scalping_caps(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let _mail = mail::fake();
+
+    let owner = User::factory().create().await?;
+    let event = Event::factory().owned_by(&owner).create().await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        price_sen: 5000_i64,
+        capacity: 20_i32,
+        remaining: 20_i32,
+    })
+    .await?;
+
+    let comp = PromoCode::factory()
+        .for_(PromoCode::event, &event)
+        .with_code("OPENCOMP")
+        .comp()
+        .create()
+        .await?;
+
+    // First claim succeeds.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "First",
+            "buyer_email": "first@example.my",
+            "quantity": 1,
+            "promo_code": "OPENCOMP",
+        }))
+        .await
+        .assert_created();
+
+    // Same email blocked by per-email cap (1).
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "First Again",
+            "buyer_email": "first@example.my",
+            "quantity": 1,
+            "promo_code": "OPENCOMP",
+        }))
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS)
+        .assert_json(json!({ "error": "free_order_limit_reached" }));
+
+    // Second distinct email from same test IP succeeds (IP cap = 2).
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Second",
+            "buyer_email": "second@example.my",
+            "quantity": 1,
+            "promo_code": "OPENCOMP",
+        }))
+        .await
+        .assert_created();
+
+    // Third distinct email from same IP blocked by per-IP cap (2).
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Third",
+            "buyer_email": "third@example.my",
+            "quantity": 1,
+            "promo_code": "OPENCOMP",
+        }))
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS)
+        .assert_json(json!({ "error": "free_order_limit_reached" }));
+
+    assert_eq!(PromoCode::find_or_fail(comp.id).await?.redeemed_count, 2);
+    assert_eq!(TicketTier::find_or_fail(tier.id).await?.remaining, 18);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_promo_code_preserves_order_snapshot_and_voids_cleanly(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let _mail = mail::fake();
+
+    let owner = User::factory().create().await?;
+    let event = Event::factory().owned_by(&owner).create().await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        price_sen: 6000_i64,
+        capacity: 10_i32,
+        remaining: 10_i32,
+    })
+    .await?;
+
+    let promo = PromoCode::factory()
+        .for_(PromoCode::event, &event)
+        .with_code("HISTORY20")
+        .percentage(20)
+        .create()
+        .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "History Buyer",
+            "buyer_email": "history@example.my",
+            "quantity": 1,
+            "promo_code": "HISTORY20",
+        }))
+        .await
+        .assert_created();
+
+    let order = Order::first_where(Order::buyer_email.eq("history@example.my"))
+        .await?
+        .expect("order created");
+    order_actions::confirm_paid(order.id, "sandbox".to_owned(), "SBX-HIST".to_owned()).await?;
+
+    // Delete promo code (FK ON DELETE SET NULL).
+    app.delete(format!("/dashboard/events/{}/promo-codes/{}", event.slug, promo.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to(format!("/dashboard/events/{}", event.slug));
+
+    assert!(PromoCode::find(promo.id).await?.is_none());
+
+    let after_delete = Order::find_or_fail(order.id).await?;
+    assert!(after_delete.promo_code_id.is_none());
+    assert_eq!(after_delete.promo_code.as_deref(), Some("HISTORY20"));
+    assert_eq!(after_delete.discount_sen, 1200);
+    assert_eq!(after_delete.total_sen, 4800);
+
+    // Order voids cleanly with promo_code_id == None and restores inventory.
+    app.post(format!("/dashboard/orders/{}/void", order.reference))
+        .acting_as(&owner)
+        .form([("void_reason", "Refund after promo deleted")])
+        .await
+        .assert_redirect();
+
+    let voided = Order::find_or_fail(order.id).await?;
+    assert_eq!(voided.status, OrderStatus::Voided);
+    assert_eq!(TicketTier::find_or_fail(tier.id).await?.remaining, 10);
+
+    Ok(())
+}

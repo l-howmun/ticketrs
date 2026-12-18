@@ -208,6 +208,11 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         .filter(|code| !code.is_empty());
 
     let (applied_promo, discount_sen) = match normalized_promo_code.as_deref() {
+        Some(_) if subtotal_sen == 0 => {
+            return Err(ReserveError::InvalidPromoCode(
+                "Promo codes cannot be applied to free tickets.".to_owned(),
+            ));
+        }
         Some(code) => match validate_promo_code(event.id, tier.id, code, subtotal_sen, now_ts).await? {
             Ok((promo, discount)) => (Some(promo), discount),
             Err(err) => return Err(ReserveError::InvalidPromoCode(err.message().to_owned())),
@@ -240,18 +245,25 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         }
     } else if let Some(ref promo) = applied_promo {
         // Capped comp codes enforce their own max_redemptions atomically; uncapped promo comps
-        // still apply the per-email anti-scalping cap for this code on the event.
+        // still apply both per-email and per-IP anti-scalping caps for this code on the event.
         if promo.max_redemptions.is_none() {
-            let by_email = Order::query()
-                .filter(
-                    Order::event_id.eq(event.id)
-                        & Order::promo_code_id.eq(Some(promo.id))
-                        & Order::status.eq(OrderStatus::Paid)
-                        & Order::buyer_email.eq(&req.buyer_email),
-                )
+            let promo_claims = Order::query().filter(
+                Order::event_id.eq(event.id)
+                    & Order::promo_code_id.eq(Some(promo.id))
+                    & Order::status.eq(OrderStatus::Paid),
+            );
+            let by_email = promo_claims
+                .clone()
+                .filter(Order::buyer_email.eq(&req.buyer_email))
                 .count()
                 .await?;
-            if exceeds(by_email, ticketing.max_free_orders_per_email) {
+            let by_ip = promo_claims
+                .filter(Order::client_ip.eq(req.client_ip.as_str()))
+                .count()
+                .await?;
+            if exceeds(by_email, ticketing.max_free_orders_per_email)
+                || exceeds(by_ip, ticketing.max_free_orders_per_ip)
+            {
                 return Err(ReserveError::FreeOrderLimitReached);
             }
         }
@@ -306,6 +318,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
                  SET redeemed_count = redeemed_count + 1, updated_at = {now_ts}
                  WHERE id = {promo_id}
                    AND event_id = {req.event_id}
+                   AND (ticket_tier_id IS NULL OR ticket_tier_id = {tier.id})
                    AND is_active = {is_active}
                    AND (max_redemptions IS NULL OR redeemed_count < max_redemptions)
                    AND (expires_at IS NULL OR expires_at > {now_ts})"

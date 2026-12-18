@@ -54,6 +54,7 @@ function toLocalDatetimeInput(iso: string | null, timezone: string): string {
     try {
         const formatted = new Intl.DateTimeFormat('sv-SE', {
             timeZone: timezone,
+            hourCycle: 'h23',
             year: 'numeric',
             month: '2-digit',
             day: '2-digit',

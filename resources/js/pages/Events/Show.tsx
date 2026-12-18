@@ -134,6 +134,8 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                     final_total_sen: subtotalSen,
                     message: 'Could not verify promo code right now. Please try again.',
                 });
+                setPromoContext(null);
+                setData('promo_code', '');
                 return;
             }
 
@@ -156,6 +158,8 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                 final_total_sen: subtotalSen,
                 message: 'Network error while checking promo code.',
             });
+            setPromoContext(null);
+            setData('promo_code', '');
         } finally {
             setPromoLoading(false);
         }

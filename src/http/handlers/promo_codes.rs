@@ -228,6 +228,17 @@ pub async fn preview(event: Event, Valid(form): Valid<PreviewPromoCode>) -> lara
     };
 
     let subtotal_sen = tier.price_sen * i64::from(form.quantity);
+    if subtotal_sen == 0 {
+        return Ok(Json(json!({
+            "valid": false,
+            "code": code,
+            "discount_type": null,
+            "discount_sen": 0,
+            "subtotal_sen": 0,
+            "final_total_sen": 0,
+            "message": "Promo codes cannot be applied to free tickets.",
+        })));
+    }
     let now_ts = laravel::now().timestamp();
 
     match orders::validate_promo_code(event.id, tier.id, &code, subtotal_sen, now_ts).await? {
@@ -293,7 +304,7 @@ async fn validate_promo_fields(event: &Event, form: &PromoCodeInput) -> laravel:
             if !(1..=MAX_FIXED_DISCOUNT_SEN).contains(&form.discount_value) {
                 errors.add(
                     "discount_value",
-                    "Fixed discount must be at least 1 minor unit (sen/cent).",
+                    format!("Fixed discount must be between 1 and {MAX_FIXED_DISCOUNT_SEN} minor units (sen/cent)."),
                 );
             }
             form.discount_value
