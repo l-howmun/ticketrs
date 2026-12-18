@@ -96,6 +96,7 @@ SERVER_HOST=0.0.0.0 SERVER_PORT=8000 ./target/release/ticketrs
 Serve behind **Caddy** for automatic HTTPS (required by mobile browsers for rear-camera QR scanning).
 
 ### Docker Compose / Fly.io Firecracker MicroVM
+Set unique `APP_KEY` and `TICKET_SIGNING_SECRET` (min 32 random chars) in your `.env`, then start:
 ```bash
 docker compose up -d --build
 ```

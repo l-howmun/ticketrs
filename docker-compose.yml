@@ -4,12 +4,12 @@ services:
         ports:
             - '8000:8000'
         environment:
-            APP_NAME: TicketRS
+            APP_NAME: ${APP_NAME:-TicketRS}
             APP_ENV: production
             APP_DEBUG: 'false'
-            APP_KEY: ${APP_KEY:-base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=}
+            APP_KEY: ${APP_KEY:?Set APP_KEY in .env before starting}
             APP_URL: ${APP_URL:-http://localhost:8000}
-            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-in-production}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
             TICKET_HOLD_SECONDS: ${TICKET_HOLD_SECONDS:-600}
             DB_CONNECTION: sqlite
             DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
@@ -24,11 +24,11 @@ services:
         build: .
         command: ['./ticketrs', 'queue:work']
         environment:
-            APP_NAME: TicketRS
+            APP_NAME: ${APP_NAME:-TicketRS}
             APP_ENV: production
             APP_DEBUG: 'false'
-            APP_KEY: ${APP_KEY:-base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=}
-            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:-change-me-in-production}
+            APP_KEY: ${APP_KEY:?Set APP_KEY in .env before starting}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
             DB_CONNECTION: sqlite
             DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
             QUEUE_CONNECTION: database

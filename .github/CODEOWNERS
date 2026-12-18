@@ -1,0 +1,14 @@
+# Require maintainer review on security-sensitive paths, workflows, and dependencies.
+/.github/ @l-howmun
+/Dockerfile @l-howmun
+/docker-compose.yml @l-howmun
+/deny.toml @l-howmun
+/Cargo.toml @l-howmun
+/Cargo.lock @l-howmun
+/SECURITY.md @l-howmun
+/src/routes/ @l-howmun
+/src/http/middleware/ @l-howmun
+/src/config/ @l-howmun
+/src/services/ticket_signer.rs @l-howmun
+/src/actions/orders.rs @l-howmun
+/tests/security.rs @l-howmun

@@ -17,15 +17,23 @@ COPY database ./database
 COPY src ./src
 RUN cargo build --release
 
-# Stage 3: Minimal production runtime
+# Stage 3: Minimal non-root production runtime
 FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system ticketrs \
+    && useradd --system --gid ticketrs --home-dir /app --shell /usr/sbin/nologin ticketrs
+
 WORKDIR /app
 
 COPY --from=builder /app/target/release/ticketrs ./ticketrs
 COPY --from=frontend /app/public ./public
 COPY resources/views ./resources/views
-RUN mkdir -p storage/app storage/logs
+RUN mkdir -p storage/app storage/logs \
+    && chown -R ticketrs:ticketrs /app
+
+USER ticketrs
 
 ENV APP_NAME=TicketRS
 ENV APP_ENV=production
