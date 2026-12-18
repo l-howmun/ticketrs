@@ -23,15 +23,15 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - name: Cargo Audit (RustSec)
-              uses: rustsec/audit-check@v2
-              with:
-                  token: ${{ secrets.GITHUB_TOKEN }}
-
             - uses: dtolnay/rust-toolchain@stable
 
-            - name: Install cargo-deny
-              uses: taiki-e/install-action@cargo-deny
+            - name: Install cargo-audit and cargo-deny
+              uses: taiki-e/install-action@v2
+              with:
+                  tool: cargo-audit,cargo-deny
+
+            - name: Cargo Audit (RustSec)
+              run: cargo audit
 
             - name: Cargo Deny (Advisories, Bans, Sources)
               run: cargo deny check advisories bans sources
@@ -39,26 +39,13 @@ jobs:
     security-tests:
         name: Security Regression Suite
         runs-on: ubuntu-latest
-        services:
-            postgres:
-                image: postgres:18-alpine
-                env:
-                    POSTGRES_PASSWORD: password
-                    POSTGRES_DB: laravel
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U postgres"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
             APP_KEY: base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=
-            DB_CONNECTION: postgres
-            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
         steps:
             - uses: actions/checkout@v7
 
@@ -68,7 +55,10 @@ jobs:
               with:
                   cache-on-failure: true
 
-            - name: Run security regression tests
+            - name: Ensure SQLite storage directory exists
+              run: mkdir -p storage/app
+
+            - name: Run security regression tests (SQLite WAL)
               run: cargo test --test security
 
     npm-audit:
@@ -82,11 +72,8 @@ jobs:
                   node-version: 24
                   cache: npm
 
-            - name: Install dependencies
-              run: npm ci
-
             - name: Audit high/critical npm vulnerabilities
-              run: npm audit --audit-level=high
+              run: npm audit --package-lock-only --audit-level=high
 
     secret-scan:
         name: Secret Scanning (Gitleaks)
@@ -94,7 +81,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
               with:
-                  fetch-depth: 0
+                  fetch-depth: ${{ github.event_name == 'pull_request' && 50 || 0 }}
 
             - name: Gitleaks
               uses: gitleaks/gitleaks-action@v3
