@@ -26,6 +26,8 @@ pub struct StoreOrder {
     pub buyer_email: String,
     #[validate(min_value(1), max_value(20))]
     pub quantity: i32,
+    #[validate(max_length(40))]
+    pub promo_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
 }
@@ -39,6 +41,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         buyer_email: form.buyer_email,
         quantity: form.quantity,
         client_ip: request.ip().to_string(),
+        promo_code: form.promo_code,
         answers: form.answers,
     })
     .await;
@@ -64,12 +67,20 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         Err(ReserveError::TierNotFound) => {
             invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");
         }
+        Err(ReserveError::InvalidPromoCode(message)) => {
+            invalid!(promo_code => message);
+        }
         Err(ReserveError::InvalidAnswers(errors)) => return Err(errors.into()),
         Err(ReserveError::Unexpected(err)) => return Err(err),
     };
 
     if order.is_paid() {
-        inertia::flash("toast", "Free tickets confirmed immediately! Your QR pass is ready.")?;
+        let message = if order.discount_sen > 0 {
+            "Promo code applied — your complimentary tickets are confirmed! Your QR pass is ready."
+        } else {
+            "Free tickets confirmed immediately! Your QR pass is ready."
+        };
+        inertia::flash("toast", message)?;
     } else {
         inertia::flash(
             "toast",

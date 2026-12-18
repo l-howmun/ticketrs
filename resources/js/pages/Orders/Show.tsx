@@ -218,6 +218,33 @@ export default function Show({
                         <OrderStatusBadge status={order.status} />
                     </div>
 
+                    {order.discount_sen > 0 && (
+                        <Card variant="inset" padding="sm" className="mt-5 space-y-1.5 text-xs">
+                            <div className="flex items-center justify-between text-ink-muted">
+                                <span>
+                                    Subtotal ({tier.name} × {order.quantity})
+                                </span>
+                                <span className="font-mono tabular-nums">
+                                    {formatMoney(order.unit_price_sen * order.quantity, event.currency, locale)}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between text-brand-text">
+                                <span className="font-mono">
+                                    Promo Discount{order.promo_code ? ` (${order.promo_code})` : ''}
+                                </span>
+                                <span className="font-mono tabular-nums">
+                                    −{formatMoney(order.discount_sen, event.currency, locale)}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between border-t border-line pt-2 text-sm font-semibold text-ink">
+                                <span>Total</span>
+                                <span className="font-mono tabular-nums">
+                                    {formatMoney(order.total_sen, event.currency, locale)}
+                                </span>
+                            </div>
+                        </Card>
+                    )}
+
                     {order.status === 'pending' && (
                         <Banner tone="warning" className="mt-6 space-y-5 p-5">
                             <div className="flex flex-wrap items-center justify-between gap-3">

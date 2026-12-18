@@ -117,6 +117,36 @@ export interface EventBroadcast {
     created_at: string;
 }
 
+export type PromoDiscountType = 'percentage' | 'fixed' | 'comp';
+
+export interface PromoCodeRecord {
+    id: number;
+    event_id: number;
+    ticket_tier_id: number | null;
+    tier_name: string | null;
+    code: string;
+    discount_type: PromoDiscountType;
+    discount_value: number;
+    max_redemptions: number | null;
+    redeemed_count: number;
+    expires_at: string | null;
+    is_active: boolean;
+    is_expired: boolean;
+    is_exhausted: boolean;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PromoCodePreview {
+    valid: boolean;
+    code: string;
+    discount_type: PromoDiscountType | null;
+    discount_sen: number;
+    subtotal_sen: number;
+    final_total_sen: number;
+    message: string;
+}
+
 export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'voided';
 
 export interface OrderRecord {
@@ -128,6 +158,9 @@ export interface OrderRecord {
     buyer_email: string;
     quantity: number;
     unit_price_sen: number;
+    promo_code_id: number | null;
+    promo_code: string | null;
+    discount_sen: number;
     total_sen: number;
     status: OrderStatus;
     hold_expires_at: string;

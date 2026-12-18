@@ -792,7 +792,7 @@ fn parse_schedule(
     Ok((starts_at.expect("validated starts_at"), ends_at))
 }
 
-fn parse_event_datetime(raw: &str, timezone: &str) -> Option<Timestamp> {
+pub(crate) fn parse_event_datetime(raw: &str, timezone: &str) -> Option<Timestamp> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;

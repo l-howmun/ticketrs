@@ -13,7 +13,7 @@ use crate::config::services::Stripe;
 use crate::http::handlers::check_ins;
 use crate::models::{
     Event, EventBroadcast, EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, Order, OrderAnswer,
-    OrderAnswerView, OrderStatus, Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
+    OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
 
@@ -47,6 +47,8 @@ struct OrderRow {
     buyer_email: String,
     tier_name: String,
     quantity: i32,
+    promo_code: Option<String>,
+    discount_sen: i64,
     total_sen: i64,
     status: OrderStatus,
     is_comp: bool,
@@ -193,6 +195,22 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .map(EventQuestionView::from)
         .collect();
 
+    let now_ts = laravel::now().timestamp();
+    let promo_codes: Vec<PromoCodeView> = PromoCode::query()
+        .filter(PromoCode::event_id.eq(event.id))
+        .order_by(PromoCode::is_active.desc())
+        .order_by(PromoCode::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|promo| {
+            let tier_name = promo
+                .ticket_tier_id
+                .and_then(|tier_id| tier_names.get(&tier_id).cloned());
+            PromoCodeView::from_model(promo, tier_name, now_ts)
+        })
+        .collect();
+
     let order_records = Order::query()
         .filter(Order::event_id.eq(event.id))
         .order_by(Order::created_at.desc())
@@ -256,6 +274,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
                     .cloned()
                     .unwrap_or_else(|| "General".to_owned()),
                 quantity: o.quantity,
+                promo_code: o.promo_code,
+                discount_sen: o.discount_sen,
                 total_sen: o.total_sen,
                 status: o.status,
                 is_comp: o.is_comp,
@@ -357,6 +377,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             event,
             tiers,
             questions,
+            promoCodes => promo_codes,
             orders => orders_list,
             attendees,
             waitlistEntries => waitlist_entries,

@@ -9,9 +9,11 @@ import {
     QrCode,
     ShieldCheck,
     SlidersHorizontal,
+    Tag,
     Ticket,
+    X,
 } from 'lucide-react';
-import type { ComponentType, FormEvent } from 'react';
+import { useState, type ComponentType, type FormEvent } from 'react';
 
 import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
 import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select } from '../../components/ui';
@@ -21,9 +23,15 @@ import {
     formatMoney,
     type EventQuestion,
     type EventRecord,
+    type PromoCodePreview,
     type SharedPageProps,
     type TicketTier,
 } from '../../types/ticketing';
+
+function getXsrfToken(): string | null {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+}
 
 interface Props {
     event: EventRecord;
@@ -52,15 +60,21 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
         buyer_name: string;
         buyer_email: string;
         quantity: number;
+        promo_code: string;
         answers: Record<string, string>;
     }>({
         ticket_tier_id: firstAvailable ? firstAvailable.id : 0,
         buyer_name: '',
         buyer_email: '',
         quantity: 1,
+        promo_code: '',
         answers: initialAnswers,
     });
     const formErrors = errors as Record<string, string | undefined>;
+    const [promoInput, setPromoInput] = useState('');
+    const [promoPreview, setPromoPreview] = useState<PromoCodePreview | null>(null);
+    const [promoContext, setPromoContext] = useState<{ tierId: number; quantity: number } | null>(null);
+    const [promoLoading, setPromoLoading] = useState(false);
 
     function handleAnswerChange(questionId: number, value: string) {
         setData('answers', {
@@ -73,7 +87,106 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
     const totalRemaining = tiers.reduce((sum, tier) => sum + Math.max(0, tier.remaining), 0);
     const isCompletelySoldOut = tiers.length > 0 && totalRemaining === 0;
     const maxQty = selectedTier ? Math.min(selectedTier.max_per_order, selectedTier.remaining) : 1;
-    const totalSen = selectedTier ? selectedTier.price_sen * data.quantity : 0;
+    const subtotalSen = selectedTier ? selectedTier.price_sen * data.quantity : 0;
+    const previewMatchesSelection = Boolean(
+        promoPreview?.valid &&
+        selectedTier &&
+        promoContext?.tierId === selectedTier.id &&
+        promoContext?.quantity === data.quantity &&
+        promoPreview.subtotal_sen === subtotalSen,
+    );
+    const appliedDiscountSen = previewMatchesSelection && promoPreview ? promoPreview.discount_sen : 0;
+    const appliedPromoCode = previewMatchesSelection && promoPreview ? promoPreview.code : null;
+    const totalSen = Math.max(0, subtotalSen - appliedDiscountSen);
+
+    async function previewPromo(rawCode: string, tierId: number, qty: number) {
+        const trimmed = rawCode.trim().toUpperCase();
+        if (!trimmed) {
+            clearPromo();
+            return;
+        }
+
+        setPromoLoading(true);
+        try {
+            const xsrf = getXsrfToken();
+            const response = await fetch(`/events/${event.slug}/promo-codes/preview`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+                },
+                body: JSON.stringify({
+                    code: trimmed,
+                    ticket_tier_id: tierId,
+                    quantity: qty,
+                }),
+            });
+
+            if (!response.ok) {
+                setPromoPreview({
+                    valid: false,
+                    code: trimmed,
+                    discount_type: null,
+                    discount_sen: 0,
+                    subtotal_sen: subtotalSen,
+                    final_total_sen: subtotalSen,
+                    message: 'Could not verify promo code right now. Please try again.',
+                });
+                return;
+            }
+
+            const result = (await response.json()) as PromoCodePreview;
+            setPromoPreview(result);
+            setPromoContext({ tierId, quantity: qty });
+            if (result.valid) {
+                setPromoInput(result.code);
+                setData('promo_code', result.code);
+            } else {
+                setData('promo_code', '');
+            }
+        } catch {
+            setPromoPreview({
+                valid: false,
+                code: trimmed,
+                discount_type: null,
+                discount_sen: 0,
+                subtotal_sen: subtotalSen,
+                final_total_sen: subtotalSen,
+                message: 'Network error while checking promo code.',
+            });
+        } finally {
+            setPromoLoading(false);
+        }
+    }
+
+    function clearPromo() {
+        setPromoInput('');
+        setPromoPreview(null);
+        setPromoContext(null);
+        setData('promo_code', '');
+    }
+
+    function handleTierSelect(tier: TicketTier) {
+        const nextQty = data.quantity > Math.min(tier.max_per_order, tier.remaining) ? 1 : data.quantity;
+        setData((current) => ({
+            ...current,
+            ticket_tier_id: tier.id,
+            quantity: nextQty,
+        }));
+        if (promoPreview?.valid && data.promo_code) {
+            void previewPromo(data.promo_code, tier.id, nextQty);
+        }
+    }
+
+    function handleQuantityChange(nextQty: number) {
+        const safeQty = Math.max(1, nextQty);
+        setData('quantity', safeQty);
+        if (promoPreview?.valid && data.promo_code && selectedTier) {
+            void previewPromo(data.promo_code, selectedTier.id, safeQty);
+        }
+    }
 
     const waitlistForm = useForm<{
         name: string;
@@ -195,12 +308,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                     key={tier.id}
                                     type="button"
                                     disabled={soldOut}
-                                    onClick={() => {
-                                        setData('ticket_tier_id', tier.id);
-                                        if (data.quantity > Math.min(tier.max_per_order, tier.remaining)) {
-                                            setData('quantity', 1);
-                                        }
-                                    }}
+                                    onClick={() => handleTierSelect(tier)}
                                     className={cn(
                                         'w-full cursor-pointer rounded-2xl border p-4 text-left transition-all',
                                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
@@ -372,13 +480,80 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                             value={data.quantity}
                                             invalid={Boolean(errors.quantity || errors.ticket_tier_id)}
                                             onChange={(e) =>
-                                                setData(
-                                                    'quantity',
-                                                    Math.max(1, Number.parseInt(e.target.value, 10) || 1),
-                                                )
+                                                handleQuantityChange(Number.parseInt(e.target.value, 10) || 1)
                                             }
                                         />
                                     </Field>
+
+                                    {subtotalSen > 0 && (
+                                        <Field label="Promo Code (Optional)" error={formErrors.promo_code}>
+                                            <div className="flex items-center gap-2">
+                                                <Input
+                                                    type="text"
+                                                    mono
+                                                    maxLength={40}
+                                                    value={promoInput}
+                                                    invalid={Boolean(
+                                                        formErrors.promo_code || (promoPreview && !promoPreview.valid),
+                                                    )}
+                                                    onChange={(e) => {
+                                                        const value = e.target.value.toUpperCase();
+                                                        setPromoInput(value);
+                                                        if (!value.trim()) {
+                                                            setPromoPreview(null);
+                                                            setPromoContext(null);
+                                                            setData('promo_code', '');
+                                                        } else if (promoPreview && promoPreview.code !== value.trim()) {
+                                                            setPromoPreview(null);
+                                                            setPromoContext(null);
+                                                            setData('promo_code', '');
+                                                        }
+                                                    }}
+                                                    placeholder="e.g. EARLY20"
+                                                />
+                                                {promoPreview?.valid ? (
+                                                    <Button
+                                                        type="button"
+                                                        variant="subtle"
+                                                        size="sm"
+                                                        onClick={clearPromo}
+                                                    >
+                                                        <X className="h-3.5 w-3.5" />
+                                                        <span>Remove</span>
+                                                    </Button>
+                                                ) : (
+                                                    <Button
+                                                        type="button"
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        disabled={promoLoading || !promoInput.trim() || !selectedTier}
+                                                        onClick={() => {
+                                                            if (selectedTier) {
+                                                                void previewPromo(
+                                                                    promoInput,
+                                                                    selectedTier.id,
+                                                                    data.quantity,
+                                                                );
+                                                            }
+                                                        }}
+                                                    >
+                                                        <Tag className="h-3.5 w-3.5" />
+                                                        <span>{promoLoading ? 'Checking...' : 'Apply'}</span>
+                                                    </Button>
+                                                )}
+                                            </div>
+                                            {promoPreview && (
+                                                <p
+                                                    className={cn(
+                                                        'mt-1.5 text-xs',
+                                                        promoPreview.valid ? 'text-brand-text' : 'text-danger-soft',
+                                                    )}
+                                                >
+                                                    {promoPreview.message}
+                                                </p>
+                                            )}
+                                        </Field>
+                                    )}
 
                                     <RegistrationQuestionsFields
                                         questions={questions}
@@ -394,9 +569,17 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                             {selectedTier?.name ?? 'Ticket'} × {data.quantity}
                                         </span>
                                         <span className="font-mono tabular-nums">
-                                            {formatMoney(totalSen, event.currency, locale)}
+                                            {formatMoney(subtotalSen, event.currency, locale)}
                                         </span>
                                     </div>
+                                    {appliedPromoCode && appliedDiscountSen > 0 && (
+                                        <div className="mt-2 flex items-center justify-between text-xs text-brand-text">
+                                            <span className="font-mono">Promo ({appliedPromoCode})</span>
+                                            <span className="font-mono tabular-nums">
+                                                −{formatMoney(appliedDiscountSen, event.currency, locale)}
+                                            </span>
+                                        </div>
+                                    )}
                                     <div className="mt-2 flex items-center justify-between text-xs text-ink-subtle">
                                         <span>Platform Fee</span>
                                         <span className="font-mono text-brand-text tabular-nums">0%</span>
