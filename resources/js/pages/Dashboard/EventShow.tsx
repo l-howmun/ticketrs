@@ -1,11 +1,22 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Check, CheckCircle2, Copy, Download, ExternalLink, QrCode, Share2, Webhook } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    CheckCircle2,
+    Copy,
+    Download,
+    ExternalLink,
+    Pencil,
+    QrCode,
+    Share2,
+    Webhook,
+} from 'lucide-react';
 import { useState } from 'react';
 
 import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
-    formatEventDate,
+    formatEventSchedule,
     formatMoney,
     type EventRecord,
     type OrderStatus,
@@ -88,6 +99,10 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                 </Link>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    <ButtonLink href={`/dashboard/events/${event.slug}/edit`} variant="secondary" size="sm">
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Edit Event</span>
+                    </ButtonLink>
                     <ButtonAnchor href={links.csvExportUrl} variant="secondary" size="sm">
                         <Download className="h-3.5 w-3.5" />
                         <span>Export CSV</span>
@@ -106,12 +121,16 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
             <Card padding="md" className="rounded-3xl">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
-                        <Badge tone={event.is_free ? 'info' : 'brand'}>
-                            {event.is_free ? 'Free RSVP Event' : `Paid · ${event.payment_provider}`}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-2">
+                            {!event.published && <Badge tone="warning">Draft</Badge>}
+                            <Badge tone={event.is_free ? 'info' : 'brand'}>
+                                {event.is_free ? 'Free RSVP Event' : `Paid · ${event.payment_provider}`}
+                            </Badge>
+                        </div>
                         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">{event.title}</h1>
                         <p className="mt-1 text-xs text-ink-muted">
-                            {formatEventDate(event.starts_at, locale)} · {event.venue}, {event.city}
+                            {formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)} (
+                            {event.timezone}) · {event.venue}, {event.city}
                         </p>
                     </div>
 

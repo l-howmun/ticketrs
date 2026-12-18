@@ -21,6 +21,10 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
     let new_slug = format!("{}-copy-{suffix}", event.slug);
     let new_title = format!("{} (Next Edition)", event.title);
     let new_starts_at = laravel::time::Timestamp::from_second(event.starts_at.as_second() + 7 * 86_400)?;
+    let new_ends_at = event
+        .ends_at
+        .map(|ends_at| laravel::time::Timestamp::from_second(ends_at.as_second() + 7 * 86_400))
+        .transpose()?;
 
     let cloned = db::transaction(async |_tx| {
         let cloned = create!(Event {
@@ -31,6 +35,8 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
             venue: event.venue.clone(),
             city: event.city.clone(),
             starts_at: new_starts_at,
+            ends_at: new_ends_at,
+            timezone: event.timezone.clone(),
             currency: event.currency.clone(),
             organizer_name: event.organizer_name.clone(),
             is_free: event.is_free,

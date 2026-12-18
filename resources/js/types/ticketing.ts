@@ -36,6 +36,8 @@ export interface EventCard {
     venue: string;
     city: string;
     starts_at: string;
+    ends_at: string | null;
+    timezone: string;
     currency: string;
     organizer_name: string;
     is_free: boolean;
@@ -54,6 +56,8 @@ export interface EventRecord {
     venue: string;
     city: string;
     starts_at: string;
+    ends_at: string | null;
+    timezone: string;
     currency: string;
     organizer_name: string;
     is_free: boolean;
@@ -162,18 +166,87 @@ export function formatMoney(amountMinor: number, currency = 'MYR', locale = 'en-
     }
 }
 
-export function formatEventDate(iso: string, locale = 'en-MY'): string {
+export const COMMON_TIMEZONES = [
+    { value: 'Asia/Kuala_Lumpur', label: 'Asia/Kuala_Lumpur (MYT, UTC+8)' },
+    { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT, UTC+8)' },
+    { value: 'Asia/Jakarta', label: 'Asia/Jakarta (WIB, UTC+7)' },
+    { value: 'Asia/Bangkok', label: 'Asia/Bangkok (ICT, UTC+7)' },
+    { value: 'Asia/Manila', label: 'Asia/Manila (PHT, UTC+8)' },
+    { value: 'Asia/Tokyo', label: 'Asia/Tokyo (JST, UTC+9)' },
+    { value: 'Australia/Sydney', label: 'Australia/Sydney (AEST/AEDT)' },
+    { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+    { value: 'Europe/Berlin', label: 'Europe/Berlin (CET/CEST)' },
+    { value: 'America/New_York', label: 'America/New_York (ET)' },
+    { value: 'America/Chicago', label: 'America/Chicago (CT)' },
+    { value: 'America/Los_Angeles', label: 'America/Los_Angeles (PT)' },
+    { value: 'UTC', label: 'UTC' },
+] as const;
+
+export function formatEventDate(iso: string, locale = 'en-MY', timezone?: string): string {
     const parsed = new Date(iso);
     if (Number.isNaN(parsed.getTime())) {
         return iso;
     }
 
-    return new Intl.DateTimeFormat(locale, {
+    const baseOptions: Intl.DateTimeFormatOptions = {
         weekday: 'short',
         day: 'numeric',
         month: 'short',
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-    }).format(parsed);
+    };
+
+    try {
+        return new Intl.DateTimeFormat(locale, timezone ? { ...baseOptions, timeZone: timezone } : baseOptions).format(
+            parsed,
+        );
+    } catch {
+        return new Intl.DateTimeFormat(locale, baseOptions).format(parsed);
+    }
+}
+
+export function formatEventSchedule(
+    startsAt: string,
+    endsAt?: string | null,
+    timezone?: string,
+    locale = 'en-MY',
+): string {
+    const startDate = new Date(startsAt);
+    if (Number.isNaN(startDate.getTime())) {
+        return startsAt;
+    }
+
+    const startFormatted = formatEventDate(startsAt, locale, timezone);
+    if (!endsAt) {
+        return startFormatted;
+    }
+
+    const endDate = new Date(endsAt);
+    if (Number.isNaN(endDate.getTime())) {
+        return startFormatted;
+    }
+
+    try {
+        const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+            ...(timezone ? { timeZone: timezone } : {}),
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+        });
+
+        if (dayFormatter.format(startDate) === dayFormatter.format(endDate)) {
+            const endTime = new Intl.DateTimeFormat(locale, {
+                ...(timezone ? { timeZone: timezone } : {}),
+                hour: '2-digit',
+                minute: '2-digit',
+            }).format(endDate);
+
+            return `${startFormatted} – ${endTime}`;
+        }
+    } catch {
+        // Fall through to full date formatting.
+    }
+
+    return `${startFormatted} – ${formatEventDate(endsAt, locale, timezone)}`;
 }

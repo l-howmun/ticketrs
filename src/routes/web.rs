@@ -45,6 +45,9 @@ pub fn routes(route: &mut Router) {
         route.post("/logout", auth::logout);
         route.get("/dashboard", dashboard::index);
         route.get("/dashboard/events/{event}", dashboard::show);
+        route.get("/dashboard/events/{event}/edit", events::edit);
+        route.put("/dashboard/events/{event}", events::update);
+        route.delete("/dashboard/events/{event}", events::destroy);
         route.put("/dashboard/payment-settings", payment_settings::update);
         route.post("/dashboard/events/{event}/duplicate", event_duplications::store);
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);

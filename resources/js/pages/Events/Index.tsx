@@ -3,7 +3,7 @@ import { Calendar, MapPin, ShieldCheck, Ticket, Zap } from 'lucide-react';
 
 import { Badge, ButtonAnchor, ButtonLink, Card, EmptyState, StatCard } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { formatEventDate, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
+import { formatEventSchedule, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
 
 interface Stats {
     eventsCount: number;
@@ -122,7 +122,14 @@ export default function Index({ events, stats }: Props) {
                                         <div className="mt-4 space-y-1.5 text-xs text-ink-muted">
                                             <div className="flex items-center gap-2">
                                                 <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
-                                                <span>{formatEventDate(event.starts_at, locale)}</span>
+                                                <span>
+                                                    {formatEventSchedule(
+                                                        event.starts_at,
+                                                        event.ends_at,
+                                                        event.timezone,
+                                                        locale,
+                                                    )}
+                                                </span>
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <MapPin className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />

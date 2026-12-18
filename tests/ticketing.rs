@@ -18,16 +18,20 @@ async fn organizers_can_publish_an_event_with_two_tiers(app: Application) -> lar
             ("venue", "KLCC Park"),
             ("city", "Kuala Lumpur"),
             ("organizer_name", "KL Runners"),
-            ("starts_in_days", "10"),
+            ("starts_at", "2027-01-15T19:00"),
+            ("ends_at", "2027-01-15T22:00"),
+            ("timezone", "Asia/Kuala_Lumpur"),
             ("currency", "MYR"),
             ("is_free", "false"),
             ("payment_provider", "manual_qr"),
-            ("tier_name", "Early Bird"),
-            ("tier_price_sen", "3000"),
-            ("tier_capacity", "50"),
-            ("second_tier_name", "VIP Kit"),
-            ("second_tier_price_sen", "8000"),
-            ("second_tier_capacity", "10"),
+            ("tiers[0][name]", "Early Bird"),
+            ("tiers[0][price_sen]", "3000"),
+            ("tiers[0][capacity]", "50"),
+            ("tiers[0][max_per_order]", "4"),
+            ("tiers[1][name]", "VIP Kit"),
+            ("tiers[1][price_sen]", "8000"),
+            ("tiers[1][capacity]", "10"),
+            ("tiers[1][max_per_order]", "2"),
         ])
         .await
         .assert_redirect();
@@ -38,6 +42,7 @@ async fn organizers_can_publish_an_event_with_two_tiers(app: Application) -> lar
             "user_id": organizer.id,
             "title": "KL Night Run 5K",
             "city": "Kuala Lumpur",
+            "timezone": "Asia/Kuala_Lumpur",
             "payment_provider": "manual_qr",
         }),
     )
@@ -46,12 +51,19 @@ async fn organizers_can_publish_an_event_with_two_tiers(app: Application) -> lar
     let event = Event::first_where(Event::title.eq("KL Night Run 5K"))
         .await?
         .expect("event created");
+    assert!(event.ends_at.is_some());
+
     let tiers = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))
+        .order_by(TicketTier::sort_order.asc())
         .get()
         .await?;
 
     assert_eq!(tiers.len(), 2);
+    assert_eq!(tiers[0].name, "Early Bird");
+    assert_eq!(tiers[0].max_per_order, 4);
+    assert_eq!(tiers[1].name, "VIP Kit");
+    assert_eq!(tiers[1].max_per_order, 2);
 
     Ok(())
 }

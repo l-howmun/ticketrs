@@ -4,6 +4,7 @@ import {
     Calendar,
     CheckCircle2,
     MapPin,
+    Pencil,
     QrCode,
     ShieldCheck,
     SlidersHorizontal,
@@ -11,10 +12,10 @@ import {
 } from 'lucide-react';
 import type { ComponentType, FormEvent } from 'react';
 
-import { Badge, Button, ButtonLink, Card, cn, Field, Input, SectionLabel } from '../../components/ui';
+import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
-    formatEventDate,
+    formatEventSchedule,
     formatMoney,
     type EventRecord,
     type SharedPageProps,
@@ -67,6 +68,10 @@ export default function Show({ event, tiers, canManage, attendance }: Props) {
 
                 {canManage && (
                     <div className="flex flex-wrap items-center gap-2">
+                        <ButtonLink href={`/dashboard/events/${event.slug}/edit`} variant="subtle" size="sm">
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>Edit Event</span>
+                        </ButtonLink>
                         <ButtonLink href={`/dashboard/events/${event.slug}`} variant="secondary" size="sm">
                             <SlidersHorizontal className="h-3.5 w-3.5" />
                             <span>Manage Event</span>
@@ -81,10 +86,22 @@ export default function Show({ event, tiers, canManage, attendance }: Props) {
                 )}
             </div>
 
+            {!event.published && (
+                <Banner tone="warning" className="mb-6">
+                    This event is currently a <strong>Draft (Unpublished)</strong>. Guests cannot view this page or
+                    reserve tickets until you publish it.
+                </Banner>
+            )}
+
             <div className="grid gap-8 lg:grid-cols-5">
                 <div className="space-y-6 lg:col-span-3">
                     <Card variant="default" padding="lg" className="rounded-3xl">
                         <div className="flex flex-wrap items-center gap-2">
+                            {!event.published && (
+                                <Badge tone="warning" size="md">
+                                    Draft
+                                </Badge>
+                            )}
                             <Badge tone="brand" size="md">
                                 {event.city}
                             </Badge>
@@ -98,7 +115,11 @@ export default function Show({ event, tiers, canManage, attendance }: Props) {
                         <p className="mt-4 text-sm leading-relaxed text-ink-secondary">{event.description}</p>
 
                         <div className="mt-6 grid gap-3 border-t border-line pt-6 sm:grid-cols-3">
-                            <InfoItem icon={Calendar} label="When" value={formatEventDate(event.starts_at, locale)} />
+                            <InfoItem
+                                icon={Calendar}
+                                label={`When (${event.timezone})`}
+                                value={formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}
+                            />
                             <InfoItem icon={MapPin} label="Venue" value={event.venue} />
                             <InfoItem icon={ShieldCheck} label="Organizer" value={event.organizer_name} />
                         </div>

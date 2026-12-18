@@ -1,5 +1,15 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { Copy, ExternalLink, KeyRound, Plus, QrCode, Settings, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import {
+    Copy,
+    ExternalLink,
+    KeyRound,
+    Pencil,
+    Plus,
+    QrCode,
+    Settings,
+    ShieldCheck,
+    SlidersHorizontal,
+} from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import {
@@ -16,7 +26,7 @@ import {
     Textarea,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { formatEventDate, formatMoney, type SharedPageProps } from '../../types/ticketing';
+import { formatEventSchedule, formatMoney, type SharedPageProps } from '../../types/ticketing';
 
 interface OrganizerEventRow {
     id: number;
@@ -25,6 +35,8 @@ interface OrganizerEventRow {
     city: string;
     venue: string;
     starts_at: string;
+    ends_at: string | null;
+    timezone: string;
     currency: string;
     is_free: boolean;
     payment_provider: string;
@@ -133,6 +145,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                 >
                                                     {event.title}
                                                 </Link>
+                                                {!event.published && <Badge tone="warning">Draft</Badge>}
                                                 <Badge tone={event.is_free ? 'info' : 'brand'}>
                                                     {event.is_free ? 'Free RSVP' : event.payment_provider}
                                                 </Badge>
@@ -143,8 +156,13 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                 )}
                                             </div>
                                             <p className="mt-1 text-xs text-ink-muted">
-                                                {formatEventDate(event.starts_at, defaultLocale)} · {event.venue},{' '}
-                                                {event.city}
+                                                {formatEventSchedule(
+                                                    event.starts_at,
+                                                    event.ends_at,
+                                                    event.timezone,
+                                                    defaultLocale,
+                                                )}{' '}
+                                                · {event.venue}, {event.city}
                                             </p>
                                         </div>
 
@@ -173,6 +191,14 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                             >
                                                 <SlidersHorizontal className="h-3.5 w-3.5" />
                                                 <span>Manage</span>
+                                            </ButtonLink>
+                                            <ButtonLink
+                                                href={`/dashboard/events/${event.slug}/edit`}
+                                                variant="subtle"
+                                                size="sm"
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                                <span>Edit Event</span>
                                             </ButtonLink>
                                             <ButtonLink
                                                 href={`/events/${event.slug}/scanner`}

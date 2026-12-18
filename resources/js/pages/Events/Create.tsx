@@ -1,23 +1,55 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, CreditCard, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowLeft, CreditCard, EyeOff, Globe, Plus, Sparkles, Trash2 } from 'lucide-react';
+import type { FormEvent } from 'react';
 
-import { Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select, Textarea } from '../../components/ui';
+import {
+    Badge,
+    Banner,
+    Button,
+    ButtonLink,
+    Card,
+    cn,
+    Field,
+    Input,
+    SectionLabel,
+    Select,
+    Textarea,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { SharedPageProps } from '../../types/ticketing';
+import { COMMON_TIMEZONES, type SharedPageProps } from '../../types/ticketing';
+
+const MAX_TIERS = 10;
 
 interface Props {
     defaults: {
         organizerName: string;
         currency: string;
+        timezone: string;
+        startsAt: string;
         paymentProvider: string;
         paymentInstructions: string | null;
     };
 }
 
+interface DraftTier {
+    key: string;
+    name: string;
+    description: string;
+    price_major: string;
+    capacity: string;
+    max_per_order: string;
+}
+
+function makeTierKey(): string {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export default function Create({ defaults }: Props) {
     const { props } = usePage<SharedPageProps>();
-    const [showSecondTier, setShowSecondTier] = useState(false);
+    const defaultTimezone = defaults.timezone || props.site?.defaultTimezone || 'Asia/Kuala_Lumpur';
+    const timezoneOptions = COMMON_TIMEZONES.some((tz) => tz.value === defaultTimezone)
+        ? COMMON_TIMEZONES
+        : [{ value: defaultTimezone, label: defaultTimezone }, ...COMMON_TIMEZONES];
 
     const { data, setData, post, processing, errors, transform } = useForm({
         title: '',
@@ -25,55 +57,91 @@ export default function Create({ defaults }: Props) {
         venue: '',
         city: 'Kuala Lumpur',
         organizer_name: defaults.organizerName || '',
-        starts_in_days: '14',
+        starts_at: defaults.startsAt || '',
+        ends_at: '',
+        timezone: defaultTimezone,
         currency: defaults.currency || props.site?.defaultCurrency || 'MYR',
         is_free: defaults.paymentProvider === 'free',
         payment_provider: defaults.paymentProvider === 'free' ? 'manual_qr' : defaults.paymentProvider || 'manual_qr',
         payment_reference: '',
         payment_instructions: defaults.paymentInstructions ?? '',
-        tier_name: 'General Admission',
-        tier_description: 'Standard entry with signed QR pass',
-        tier_price_major: '35',
-        tier_price_sen: 3500,
-        tier_capacity: '50',
-        second_tier_name: 'VIP Pass',
-        second_tier_price_major: '80',
-        second_tier_price_sen: 8000,
-        second_tier_capacity: '20',
+        published: true,
+        tiers: [
+            {
+                key: 'tier-1',
+                name: 'General Admission',
+                description: 'Standard entry with signed QR pass',
+                price_major: '35',
+                capacity: '50',
+                max_per_order: '5',
+            },
+        ] as DraftTier[],
     });
+
+    const errorMap = errors as Record<string, string | undefined>;
+
+    function updateTier(index: number, patch: Partial<DraftTier>) {
+        setData(
+            'tiers',
+            data.tiers.map((tier, idx) => (idx === index ? { ...tier, ...patch } : tier)),
+        );
+    }
+
+    function addTier() {
+        if (data.tiers.length >= MAX_TIERS) {
+            return;
+        }
+        setData('tiers', [
+            ...data.tiers,
+            {
+                key: makeTierKey(),
+                name: `Tier ${data.tiers.length + 1}`,
+                description: '',
+                price_major: data.is_free ? '0' : '80',
+                capacity: '25',
+                max_per_order: '5',
+            },
+        ]);
+    }
+
+    function removeTier(index: number) {
+        if (data.tiers.length <= 1) {
+            return;
+        }
+        setData(
+            'tiers',
+            data.tiers.filter((_, idx) => idx !== index),
+        );
+    }
 
     function handleSubmit(event: FormEvent) {
         event.preventDefault();
 
-        transform((values) => {
-            const tierPriceSen = values.is_free
-                ? 0
-                : Math.max(0, Math.round((Number.parseFloat(values.tier_price_major) || 0) * 100));
-            const secondTierPriceSen = values.is_free
-                ? 0
-                : Math.max(0, Math.round((Number.parseFloat(values.second_tier_price_major) || 0) * 100));
-
-            return {
-                title: values.title,
-                description: values.description,
-                venue: values.venue,
-                city: values.city,
-                organizer_name: values.organizer_name,
-                starts_in_days: Number.parseInt(values.starts_in_days, 10) || 14,
-                currency: values.currency.toUpperCase(),
-                is_free: values.is_free,
-                payment_provider: values.is_free ? 'free' : values.payment_provider,
-                payment_reference: values.is_free ? null : values.payment_reference || null,
-                payment_instructions: values.is_free ? null : values.payment_instructions || null,
-                tier_name: values.tier_name,
-                tier_description: values.tier_description || null,
-                tier_price_sen: tierPriceSen,
-                tier_capacity: Number.parseInt(values.tier_capacity, 10) || 50,
-                second_tier_name: showSecondTier ? values.second_tier_name : null,
-                second_tier_price_sen: showSecondTier ? secondTierPriceSen : null,
-                second_tier_capacity: showSecondTier ? Number.parseInt(values.second_tier_capacity, 10) || 20 : null,
-            };
-        });
+        transform((values) => ({
+            title: values.title,
+            description: values.description,
+            venue: values.venue,
+            city: values.city,
+            organizer_name: values.organizer_name,
+            starts_at: values.starts_at,
+            ends_at: values.ends_at.trim() || null,
+            timezone: values.timezone,
+            currency: values.currency.toUpperCase(),
+            is_free: values.is_free,
+            payment_provider: values.is_free ? 'free' : values.payment_provider,
+            payment_reference: values.is_free ? null : values.payment_reference || null,
+            payment_instructions: values.is_free ? null : values.payment_instructions || null,
+            published: values.published,
+            tiers: values.tiers.map((tier) => ({
+                name: tier.name,
+                description: tier.description.trim() || null,
+                price_sen: values.is_free
+                    ? 0
+                    : Math.max(0, Math.round((Number.parseFloat(tier.price_major) || 0) * 100)),
+                capacity: Number.parseInt(tier.capacity, 10) || 1,
+                max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
+            })),
+        }));
 
         post('/events');
     }
@@ -94,7 +162,8 @@ export default function Create({ defaults }: Props) {
                 <div className="mt-4">
                     <h1 className="text-2xl font-semibold tracking-tight text-ink">Launch a New Event</h1>
                     <p className="mt-1 text-sm text-ink-muted">
-                        Choose a free instant-RSVP event or paid tickets with your own payment method.
+                        Schedule your event, configure up to {MAX_TIERS} ticket tiers, and publish live or save as a
+                        draft.
                     </p>
                 </div>
 
@@ -190,30 +259,56 @@ export default function Create({ defaults }: Props) {
                                 </Field>
                             </div>
 
+                            <Field label="Organizer / Club Name" error={errors.organizer_name}>
+                                <Input
+                                    type="text"
+                                    required
+                                    value={data.organizer_name}
+                                    invalid={Boolean(errors.organizer_name)}
+                                    onChange={(e) => setData('organizer_name', e.target.value)}
+                                />
+                            </Field>
+                        </div>
+
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <SectionLabel>Schedule &amp; Timezone</SectionLabel>
+
                             <div className="grid gap-4 sm:grid-cols-2">
-                                <Field label="Organizer / Club Name" error={errors.organizer_name}>
+                                <Field label="Starts At" error={errors.starts_at}>
                                     <Input
-                                        type="text"
+                                        type="datetime-local"
+                                        mono
                                         required
-                                        value={data.organizer_name}
-                                        invalid={Boolean(errors.organizer_name)}
-                                        onChange={(e) => setData('organizer_name', e.target.value)}
+                                        value={data.starts_at}
+                                        invalid={Boolean(errors.starts_at)}
+                                        onChange={(e) => setData('starts_at', e.target.value)}
                                     />
                                 </Field>
 
-                                <Field label="Starts In (Days from today)" error={errors.starts_in_days}>
+                                <Field label="Ends At (Optional)" error={errors.ends_at}>
                                     <Input
-                                        type="number"
+                                        type="datetime-local"
                                         mono
-                                        min={1}
-                                        max={365}
-                                        required
-                                        value={data.starts_in_days}
-                                        invalid={Boolean(errors.starts_in_days)}
-                                        onChange={(e) => setData('starts_in_days', e.target.value)}
+                                        value={data.ends_at}
+                                        invalid={Boolean(errors.ends_at)}
+                                        onChange={(e) => setData('ends_at', e.target.value)}
                                     />
                                 </Field>
                             </div>
+
+                            <Field label="Event Timezone" error={errors.timezone}>
+                                <Select
+                                    value={data.timezone}
+                                    invalid={Boolean(errors.timezone)}
+                                    onChange={(e) => setData('timezone', e.target.value)}
+                                >
+                                    {timezoneOptions.map((tz) => (
+                                        <option key={tz.value} value={tz.value}>
+                                            {tz.label}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
                         </div>
 
                         {!data.is_free && (
@@ -278,121 +373,211 @@ export default function Create({ defaults }: Props) {
                         )}
 
                         <div className="space-y-4 border-t border-line pt-5">
-                            <div className="flex items-center justify-between">
-                                <SectionLabel>Ticket Tiers</SectionLabel>
-                                {!showSecondTier && (
-                                    <Button variant="subtle" size="xs" onClick={() => setShowSecondTier(true)}>
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <SectionLabel>Ticket Tiers</SectionLabel>
+                                    <Badge tone="neutral" mono>
+                                        {data.tiers.length}/{MAX_TIERS}
+                                    </Badge>
+                                </div>
+                                {data.tiers.length < MAX_TIERS && (
+                                    <Button variant="subtle" size="xs" onClick={addTier}>
                                         <Plus className="h-3.5 w-3.5" />
-                                        <span>Add 2nd Tier</span>
+                                        <span>Add Tier</span>
                                     </Button>
                                 )}
                             </div>
 
-                            <Card variant="inset" padding="sm" className="space-y-3">
-                                <div className={cn('grid gap-3', data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
-                                    <Field label="Tier Name" error={errors.tier_name}>
-                                        <Input
-                                            type="text"
-                                            required
-                                            value={data.tier_name}
-                                            invalid={Boolean(errors.tier_name)}
-                                            onChange={(e) => setData('tier_name', e.target.value)}
-                                        />
-                                    </Field>
-                                    {!data.is_free && (
-                                        <Field label={`Price (${data.currency})`} error={errors.tier_price_sen}>
-                                            <Input
-                                                type="number"
-                                                mono
-                                                min={0}
-                                                step="0.50"
-                                                required
-                                                value={data.tier_price_major}
-                                                invalid={Boolean(errors.tier_price_sen)}
-                                                onChange={(e) => setData('tier_price_major', e.target.value)}
-                                            />
-                                        </Field>
-                                    )}
-                                    <Field label="Capacity" error={errors.tier_capacity}>
-                                        <Input
-                                            type="number"
-                                            mono
-                                            min={1}
-                                            max={100000}
-                                            required
-                                            value={data.tier_capacity}
-                                            invalid={Boolean(errors.tier_capacity)}
-                                            onChange={(e) => setData('tier_capacity', e.target.value)}
-                                        />
-                                    </Field>
-                                </div>
-                                <Field label="Tier Perks (Optional)" error={errors.tier_description}>
-                                    <Input
-                                        type="text"
-                                        value={data.tier_description}
-                                        invalid={Boolean(errors.tier_description)}
-                                        onChange={(e) => setData('tier_description', e.target.value)}
-                                    />
-                                </Field>
-                            </Card>
-
-                            {showSecondTier && (
-                                <Card variant="inset" padding="sm" className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <span className="text-xs font-medium text-ink-muted">Second Tier</span>
-                                        <Button
-                                            variant="danger-ghost"
-                                            size="xs"
-                                            onClick={() => setShowSecondTier(false)}
-                                        >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                            <span>Remove</span>
-                                        </Button>
-                                    </div>
-                                    <div
-                                        className={cn('grid gap-3', data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}
-                                    >
-                                        <Field label="Tier Name" error={errors.second_tier_name}>
-                                            <Input
-                                                type="text"
-                                                required
-                                                value={data.second_tier_name}
-                                                invalid={Boolean(errors.second_tier_name)}
-                                                onChange={(e) => setData('second_tier_name', e.target.value)}
-                                            />
-                                        </Field>
-                                        {!data.is_free && (
-                                            <Field
-                                                label={`Price (${data.currency})`}
-                                                error={errors.second_tier_price_sen}
-                                            >
-                                                <Input
-                                                    type="number"
-                                                    mono
-                                                    min={0}
-                                                    step="0.50"
-                                                    required
-                                                    value={data.second_tier_price_major}
-                                                    invalid={Boolean(errors.second_tier_price_sen)}
-                                                    onChange={(e) => setData('second_tier_price_major', e.target.value)}
-                                                />
-                                            </Field>
-                                        )}
-                                        <Field label="Capacity" error={errors.second_tier_capacity}>
-                                            <Input
-                                                type="number"
-                                                mono
-                                                min={1}
-                                                max={100000}
-                                                required
-                                                value={data.second_tier_capacity}
-                                                invalid={Boolean(errors.second_tier_capacity)}
-                                                onChange={(e) => setData('second_tier_capacity', e.target.value)}
-                                            />
-                                        </Field>
-                                    </div>
-                                </Card>
+                            {errorMap.tiers && (
+                                <Banner tone="danger" role="alert">
+                                    {errorMap.tiers}
+                                </Banner>
                             )}
+
+                            <div className="space-y-3">
+                                {data.tiers.map((tier, index) => {
+                                    const nameError = errorMap[`tiers.${index}.name`];
+                                    const priceError = errorMap[`tiers.${index}.price_sen`];
+                                    const capacityError = errorMap[`tiers.${index}.capacity`];
+                                    const maxOrderError = errorMap[`tiers.${index}.max_per_order`];
+                                    const descriptionError = errorMap[`tiers.${index}.description`];
+
+                                    return (
+                                        <Card key={tier.key} variant="inset" padding="sm" className="space-y-3">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="font-mono text-xs font-medium text-ink-muted">
+                                                    Tier #{index + 1}
+                                                </span>
+                                                {data.tiers.length > 1 && (
+                                                    <Button
+                                                        variant="danger-ghost"
+                                                        size="xs"
+                                                        onClick={() => removeTier(index)}
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                        <span>Remove</span>
+                                                    </Button>
+                                                )}
+                                            </div>
+
+                                            <div
+                                                className={cn(
+                                                    'grid gap-3',
+                                                    data.is_free ? 'sm:grid-cols-3' : 'sm:grid-cols-4',
+                                                )}
+                                            >
+                                                <Field
+                                                    label="Tier Name"
+                                                    error={nameError}
+                                                    className={data.is_free ? 'sm:col-span-1' : 'sm:col-span-2'}
+                                                >
+                                                    <Input
+                                                        type="text"
+                                                        required
+                                                        value={tier.name}
+                                                        invalid={Boolean(nameError)}
+                                                        onChange={(e) => updateTier(index, { name: e.target.value })}
+                                                    />
+                                                </Field>
+
+                                                {!data.is_free && (
+                                                    <Field label={`Price (${data.currency})`} error={priceError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={0}
+                                                            step="0.50"
+                                                            required
+                                                            value={tier.price_major}
+                                                            invalid={Boolean(priceError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { price_major: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+
+                                                <Field label="Capacity" error={capacityError}>
+                                                    <Input
+                                                        type="number"
+                                                        mono
+                                                        min={1}
+                                                        max={100000}
+                                                        required
+                                                        value={tier.capacity}
+                                                        invalid={Boolean(capacityError)}
+                                                        onChange={(e) =>
+                                                            updateTier(index, { capacity: e.target.value })
+                                                        }
+                                                    />
+                                                </Field>
+
+                                                {data.is_free && (
+                                                    <Field label="Max / Order" error={maxOrderError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={1}
+                                                            max={20}
+                                                            required
+                                                            value={tier.max_per_order}
+                                                            invalid={Boolean(maxOrderError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { max_per_order: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+                                            </div>
+
+                                            <div
+                                                className={cn(
+                                                    'grid gap-3',
+                                                    data.is_free ? 'sm:grid-cols-1' : 'sm:grid-cols-4',
+                                                )}
+                                            >
+                                                <Field
+                                                    label="Tier Perks / Description (Optional)"
+                                                    error={descriptionError}
+                                                    className={data.is_free ? undefined : 'sm:col-span-3'}
+                                                >
+                                                    <Input
+                                                        type="text"
+                                                        value={tier.description}
+                                                        invalid={Boolean(descriptionError)}
+                                                        onChange={(e) =>
+                                                            updateTier(index, { description: e.target.value })
+                                                        }
+                                                        placeholder="e.g. Front-row seating + welcome drink"
+                                                    />
+                                                </Field>
+
+                                                {!data.is_free && (
+                                                    <Field label="Max / Order" error={maxOrderError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={1}
+                                                            max={20}
+                                                            required
+                                                            value={tier.max_per_order}
+                                                            invalid={Boolean(maxOrderError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { max_per_order: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+                                            </div>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="space-y-3 border-t border-line pt-5">
+                            <SectionLabel>Visibility</SectionLabel>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setData('published', true)}
+                                    className={cn(
+                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        data.published
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
+                                    <div>
+                                        <div className="text-sm font-semibold text-ink">Publish Immediately</div>
+                                        <div className="mt-0.5 text-xs text-ink-muted">
+                                            Listed publicly and open for reservations.
+                                        </div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('published', false)}
+                                    className={cn(
+                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        !data.published
+                                            ? 'border-warning bg-warning/10 ring-1 ring-warning/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-warning-soft" />
+                                    <div>
+                                        <div className="text-sm font-semibold text-ink">Save as Draft</div>
+                                        <div className="mt-0.5 text-xs text-ink-muted">
+                                            Hidden from guests until you publish it.
+                                        </div>
+                                    </div>
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
@@ -400,7 +585,13 @@ export default function Create({ defaults }: Props) {
                                 Cancel
                             </ButtonLink>
                             <Button type="submit" disabled={processing} size="md">
-                                {processing ? 'Publishing...' : 'Publish Event'}
+                                {processing
+                                    ? data.published
+                                        ? 'Publishing...'
+                                        : 'Saving draft...'
+                                    : data.published
+                                      ? 'Publish Event'
+                                      : 'Save as Draft'}
                             </Button>
                         </div>
                     </form>

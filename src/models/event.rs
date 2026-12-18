@@ -16,6 +16,9 @@ pub struct Event {
     pub venue: String,
     pub city: String,
     pub starts_at: Timestamp,
+    pub ends_at: Option<Timestamp>,
+    #[default]
+    pub timezone: String,
     #[default]
     pub currency: String,
     pub organizer_name: String,
@@ -82,6 +85,8 @@ impl EventFactory {
             venue: "REXKL Hall".to_owned(),
             city: "Kuala Lumpur".to_owned(),
             starts_at: laravel::now().plus(14.days()).timestamp(),
+            ends_at: None::<Timestamp>,
+            timezone: "Asia/Kuala_Lumpur".to_owned(),
             currency: "MYR".to_owned(),
             organizer_name: fake.name(),
             is_free: false,

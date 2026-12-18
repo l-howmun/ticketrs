@@ -1,0 +1,728 @@
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { AlertTriangle, ArrowLeft, CreditCard, EyeOff, Globe, Lock, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+
+import {
+    Badge,
+    Banner,
+    Button,
+    ButtonLink,
+    Card,
+    cn,
+    Field,
+    Input,
+    SectionLabel,
+    Select,
+    Textarea,
+} from '../../components/ui';
+import AppLayout from '../../layouts/AppLayout';
+import { COMMON_TIMEZONES, type EventRecord, type SharedPageProps } from '../../types/ticketing';
+
+const MAX_TIERS = 10;
+
+interface EditTierRow {
+    id: number;
+    name: string;
+    description: string | null;
+    price_sen: number;
+    capacity: number;
+    remaining: number;
+    allocated: number;
+    max_per_order: number;
+    sort_order: number;
+    has_orders: boolean;
+}
+
+interface Props {
+    event: EventRecord;
+    tiers: EditTierRow[];
+    schedule: {
+        startsAtLocal: string;
+        endsAtLocal: string | null;
+    };
+    activity: {
+        ordersCount: number;
+        ticketsCount: number;
+    };
+}
+
+interface EditableTier {
+    key: string;
+    id: number | null;
+    name: string;
+    description: string;
+    price_major: string;
+    capacity: string;
+    max_per_order: string;
+    allocated: number;
+    has_orders: boolean;
+}
+
+function makeTierKey(): string {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatMajorPrice(priceSen: number): string {
+    const major = priceSen / 100;
+    return Number.isInteger(major) ? String(major) : major.toFixed(2);
+}
+
+export default function Edit({ event, tiers, schedule, activity }: Props) {
+    const { props } = usePage<SharedPageProps>();
+    const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+    const hasActivity = activity.ordersCount > 0 || activity.ticketsCount > 0;
+    const timezoneOptions = COMMON_TIMEZONES.some((tz) => tz.value === event.timezone)
+        ? COMMON_TIMEZONES
+        : [{ value: event.timezone, label: event.timezone }, ...COMMON_TIMEZONES];
+
+    const { data, setData, put, processing, errors, transform } = useForm({
+        title: event.title,
+        description: event.description,
+        venue: event.venue,
+        city: event.city,
+        organizer_name: event.organizer_name,
+        starts_at: schedule.startsAtLocal,
+        ends_at: schedule.endsAtLocal ?? '',
+        timezone: event.timezone || 'Asia/Kuala_Lumpur',
+        currency: event.currency || 'MYR',
+        is_free: event.is_free,
+        payment_provider: event.payment_provider === 'free' ? 'manual_qr' : event.payment_provider || 'manual_qr',
+        payment_reference: event.payment_reference ?? '',
+        payment_instructions: event.payment_instructions ?? '',
+        published: event.published,
+        tiers: tiers.map((tier): EditableTier => ({
+            key: `existing-${tier.id}`,
+            id: tier.id,
+            name: tier.name,
+            description: tier.description ?? '',
+            price_major: formatMajorPrice(tier.price_sen),
+            capacity: String(tier.capacity),
+            max_per_order: String(tier.max_per_order),
+            allocated: tier.allocated,
+            has_orders: tier.has_orders,
+        })),
+    });
+
+    const deleteForm = useForm({});
+
+    const errorMap = errors as Record<string, string | undefined>;
+    const deleteErrorMap = deleteForm.errors as Record<string, string | undefined>;
+    const deleteError = deleteErrorMap.event ?? errorMap.event;
+
+    function updateTier(index: number, patch: Partial<EditableTier>) {
+        setData(
+            'tiers',
+            data.tiers.map((tier, idx) => (idx === index ? { ...tier, ...patch } : tier)),
+        );
+    }
+
+    function addTier() {
+        if (data.tiers.length >= MAX_TIERS) {
+            return;
+        }
+        setData('tiers', [
+            ...data.tiers,
+            {
+                key: makeTierKey(),
+                id: null,
+                name: `Tier ${data.tiers.length + 1}`,
+                description: '',
+                price_major: data.is_free ? '0' : '50',
+                capacity: '25',
+                max_per_order: '5',
+                allocated: 0,
+                has_orders: false,
+            },
+        ]);
+    }
+
+    function removeTier(index: number) {
+        const target = data.tiers[index];
+        if (data.tiers.length <= 1 || !target || target.has_orders) {
+            return;
+        }
+        setData(
+            'tiers',
+            data.tiers.filter((_, idx) => idx !== index),
+        );
+    }
+
+    function handleSubmit(formEvent: FormEvent) {
+        formEvent.preventDefault();
+
+        transform((values) => ({
+            title: values.title,
+            description: values.description,
+            venue: values.venue,
+            city: values.city,
+            organizer_name: values.organizer_name,
+            starts_at: values.starts_at,
+            ends_at: values.ends_at.trim() || null,
+            timezone: values.timezone,
+            currency: values.currency.toUpperCase(),
+            is_free: values.is_free,
+            payment_provider: values.is_free ? 'free' : values.payment_provider,
+            payment_reference: values.is_free ? null : values.payment_reference || null,
+            payment_instructions: values.is_free ? null : values.payment_instructions || null,
+            published: values.published,
+            tiers: values.tiers.map((tier) => ({
+                id: tier.id,
+                name: tier.name,
+                description: tier.description.trim() || null,
+                price_sen: values.is_free
+                    ? 0
+                    : Math.max(0, Math.round((Number.parseFloat(tier.price_major) || 0) * 100)),
+                capacity: Number.parseInt(tier.capacity, 10) || 1,
+                max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
+            })),
+        }));
+
+        put(`/dashboard/events/${event.slug}`);
+    }
+
+    function handleDelete() {
+        deleteForm.delete(`/dashboard/events/${event.slug}`, {
+            preserveScroll: true,
+        });
+    }
+
+    return (
+        <AppLayout>
+            <Head title={`Edit ${event.title} — ${props.site?.name ?? 'TicketRS'}`} />
+
+            <div className="mx-auto max-w-2xl">
+                <Link
+                    href={`/dashboard/events/${event.slug}`}
+                    className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
+                >
+                    <ArrowLeft className="h-4 w-4" />
+                    <span>Back to Event Management</span>
+                </Link>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-2xl font-semibold tracking-tight text-ink">Edit Event</h1>
+                            <Badge tone={data.published ? 'success' : 'warning'}>
+                                {data.published ? 'Published' : 'Draft'}
+                            </Badge>
+                        </div>
+                        <p className="mt-1 text-sm text-ink-muted">
+                            Update schedule, pricing, publishing visibility, and ticket tier inventory.
+                        </p>
+                    </div>
+                </div>
+
+                <Card padding="md" className="mt-6">
+                    <form onSubmit={handleSubmit} className="space-y-6">
+                        <div className="space-y-3">
+                            <SectionLabel>Publishing Status</SectionLabel>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setData('published', true)}
+                                    className={cn(
+                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        data.published
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
+                                    <div>
+                                        <div className="text-sm font-semibold text-ink">Published</div>
+                                        <div className="mt-0.5 text-xs text-ink-muted">
+                                            Visible in public listings and open for ticket reservations.
+                                        </div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('published', false)}
+                                    className={cn(
+                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        !data.published
+                                            ? 'border-warning bg-warning/10 ring-1 ring-warning/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-warning-soft" />
+                                    <div>
+                                        <div className="text-sm font-semibold text-ink">Draft (Unpublished)</div>
+                                        <div className="mt-0.5 text-xs text-ink-muted">
+                                            Hidden from guests and checkout paused. Only you can preview.
+                                        </div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="border-t border-line pt-5">
+                            <SectionLabel className="mb-2.5">Event Pricing Mode</SectionLabel>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setData('is_free', true)}
+                                    className={cn(
+                                        'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        data.is_free
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <Sparkles className="h-5 w-5 text-brand-text" />
+                                    <span className="mt-2 text-sm font-semibold text-ink">Free / RSVP Event</span>
+                                    <span className="mt-0.5 text-xs text-ink-muted">
+                                        Forces all tier prices to 0 with instant signed QR passes.
+                                    </span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('is_free', false)}
+                                    className={cn(
+                                        'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        !data.is_free
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <CreditCard className="h-5 w-5 text-brand-text" />
+                                    <span className="mt-2 text-sm font-semibold text-ink">Paid Tickets</span>
+                                    <span className="mt-0.5 text-xs text-ink-muted">
+                                        Manual DuitNow/Bank QR or BYO webhook gateway.
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <SectionLabel>Event Details</SectionLabel>
+
+                            <Field label="Event Title" error={errors.title}>
+                                <Input
+                                    type="text"
+                                    required
+                                    value={data.title}
+                                    invalid={Boolean(errors.title)}
+                                    onChange={(e) => setData('title', e.target.value)}
+                                />
+                            </Field>
+
+                            <Field label="Description" error={errors.description}>
+                                <Textarea
+                                    required
+                                    rows={3}
+                                    value={data.description}
+                                    invalid={Boolean(errors.description)}
+                                    onChange={(e) => setData('description', e.target.value)}
+                                />
+                            </Field>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Venue" error={errors.venue}>
+                                    <Input
+                                        type="text"
+                                        required
+                                        value={data.venue}
+                                        invalid={Boolean(errors.venue)}
+                                        onChange={(e) => setData('venue', e.target.value)}
+                                    />
+                                </Field>
+
+                                <Field label="City" error={errors.city}>
+                                    <Input
+                                        type="text"
+                                        required
+                                        value={data.city}
+                                        invalid={Boolean(errors.city)}
+                                        onChange={(e) => setData('city', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
+
+                            <Field label="Organizer / Club Name" error={errors.organizer_name}>
+                                <Input
+                                    type="text"
+                                    required
+                                    value={data.organizer_name}
+                                    invalid={Boolean(errors.organizer_name)}
+                                    onChange={(e) => setData('organizer_name', e.target.value)}
+                                />
+                            </Field>
+                        </div>
+
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <SectionLabel>Schedule &amp; Timezone</SectionLabel>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Starts At" error={errors.starts_at}>
+                                    <Input
+                                        type="datetime-local"
+                                        mono
+                                        required
+                                        value={data.starts_at}
+                                        invalid={Boolean(errors.starts_at)}
+                                        onChange={(e) => setData('starts_at', e.target.value)}
+                                    />
+                                </Field>
+
+                                <Field label="Ends At (Optional)" error={errors.ends_at}>
+                                    <Input
+                                        type="datetime-local"
+                                        mono
+                                        value={data.ends_at}
+                                        invalid={Boolean(errors.ends_at)}
+                                        onChange={(e) => setData('ends_at', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
+
+                            <Field label="Event Timezone" error={errors.timezone}>
+                                <Select
+                                    value={data.timezone}
+                                    invalid={Boolean(errors.timezone)}
+                                    onChange={(e) => setData('timezone', e.target.value)}
+                                >
+                                    {timezoneOptions.map((tz) => (
+                                        <option key={tz.value} value={tz.value}>
+                                            {tz.label}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                        </div>
+
+                        {!data.is_free && (
+                            <div className="space-y-4 border-t border-line pt-5">
+                                <SectionLabel>Payment Setup</SectionLabel>
+
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                    <Field label="Currency" error={errors.currency}>
+                                        <Select
+                                            value={data.currency}
+                                            invalid={Boolean(errors.currency)}
+                                            onChange={(e) => setData('currency', e.target.value)}
+                                        >
+                                            <option value="MYR">MYR (RM)</option>
+                                            <option value="USD">USD ($)</option>
+                                            <option value="SGD">SGD (S$)</option>
+                                            <option value="EUR">EUR (€)</option>
+                                            <option value="GBP">GBP (£)</option>
+                                            <option value="IDR">IDR (Rp)</option>
+                                        </Select>
+                                    </Field>
+
+                                    <Field label="Payment Rail" error={errors.payment_provider}>
+                                        <Select
+                                            value={data.payment_provider}
+                                            invalid={Boolean(errors.payment_provider)}
+                                            onChange={(e) => setData('payment_provider', e.target.value)}
+                                        >
+                                            <option value="manual_qr">Manual QR / Bank Transfer</option>
+                                            <option value="toyyibpay">ToyyibPay (FPX)</option>
+                                            <option value="billplz">Billplz (FPX)</option>
+                                            <option value="stripe">Stripe</option>
+                                            <option value="sandbox">Sandbox Demo</option>
+                                        </Select>
+                                    </Field>
+
+                                    <Field label="Reference / ID (Optional)" error={errors.payment_reference}>
+                                        <Input
+                                            type="text"
+                                            mono
+                                            value={data.payment_reference}
+                                            invalid={Boolean(errors.payment_reference)}
+                                            onChange={(e) => setData('payment_reference', e.target.value)}
+                                        />
+                                    </Field>
+                                </div>
+
+                                <Field
+                                    label="Transfer / Payment Instructions shown to buyers"
+                                    error={errors.payment_instructions}
+                                >
+                                    <Textarea
+                                        rows={2}
+                                        value={data.payment_instructions}
+                                        invalid={Boolean(errors.payment_instructions)}
+                                        onChange={(e) => setData('payment_instructions', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
+                        )}
+
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <SectionLabel>Ticket Tiers</SectionLabel>
+                                    <Badge tone="neutral" mono>
+                                        {data.tiers.length}/{MAX_TIERS}
+                                    </Badge>
+                                </div>
+                                {data.tiers.length < MAX_TIERS && (
+                                    <Button variant="subtle" size="xs" onClick={addTier}>
+                                        <Plus className="h-3.5 w-3.5" />
+                                        <span>Add Tier</span>
+                                    </Button>
+                                )}
+                            </div>
+
+                            {errorMap.tiers && (
+                                <Banner tone="danger" role="alert">
+                                    {errorMap.tiers}
+                                </Banner>
+                            )}
+
+                            <div className="space-y-3">
+                                {data.tiers.map((tier, index) => {
+                                    const nameError = errorMap[`tiers.${index}.name`];
+                                    const priceError = errorMap[`tiers.${index}.price_sen`];
+                                    const capacityError = errorMap[`tiers.${index}.capacity`];
+                                    const maxOrderError = errorMap[`tiers.${index}.max_per_order`];
+                                    const descriptionError = errorMap[`tiers.${index}.description`];
+                                    const parsedCap = Number.parseInt(tier.capacity, 10) || 0;
+                                    const projectedRemaining = Math.max(0, parsedCap - tier.allocated);
+
+                                    return (
+                                        <Card key={tier.key} variant="inset" padding="sm" className="space-y-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-xs font-medium text-ink-muted">
+                                                        Tier #{index + 1}
+                                                    </span>
+                                                    {tier.id !== null ? (
+                                                        <Badge tone={tier.allocated > 0 ? 'brand' : 'neutral'} mono>
+                                                            {tier.allocated} sold/held · {projectedRemaining} left
+                                                        </Badge>
+                                                    ) : (
+                                                        <Badge tone="info">New</Badge>
+                                                    )}
+                                                </div>
+
+                                                {tier.has_orders ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-ink-subtle">
+                                                        <Lock className="h-3 w-3" />
+                                                        <span>Has orders · cannot delete</span>
+                                                    </span>
+                                                ) : (
+                                                    data.tiers.length > 1 && (
+                                                        <Button
+                                                            variant="danger-ghost"
+                                                            size="xs"
+                                                            onClick={() => removeTier(index)}
+                                                        >
+                                                            <Trash2 className="h-3.5 w-3.5" />
+                                                            <span>Remove</span>
+                                                        </Button>
+                                                    )
+                                                )}
+                                            </div>
+
+                                            <div
+                                                className={cn(
+                                                    'grid gap-3',
+                                                    data.is_free ? 'sm:grid-cols-3' : 'sm:grid-cols-4',
+                                                )}
+                                            >
+                                                <Field
+                                                    label="Tier Name"
+                                                    error={nameError}
+                                                    className={data.is_free ? 'sm:col-span-1' : 'sm:col-span-2'}
+                                                >
+                                                    <Input
+                                                        type="text"
+                                                        required
+                                                        value={tier.name}
+                                                        invalid={Boolean(nameError)}
+                                                        onChange={(e) => updateTier(index, { name: e.target.value })}
+                                                    />
+                                                </Field>
+
+                                                {!data.is_free && (
+                                                    <Field label={`Price (${data.currency})`} error={priceError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={0}
+                                                            step="0.50"
+                                                            required
+                                                            value={tier.price_major}
+                                                            invalid={Boolean(priceError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { price_major: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+
+                                                <Field
+                                                    label="Capacity"
+                                                    hint={
+                                                        tier.allocated > 0 ? `Min ${tier.allocated} claimed` : undefined
+                                                    }
+                                                    error={capacityError}
+                                                >
+                                                    <Input
+                                                        type="number"
+                                                        mono
+                                                        min={Math.max(1, tier.allocated)}
+                                                        max={100000}
+                                                        required
+                                                        value={tier.capacity}
+                                                        invalid={Boolean(capacityError)}
+                                                        onChange={(e) =>
+                                                            updateTier(index, { capacity: e.target.value })
+                                                        }
+                                                    />
+                                                </Field>
+
+                                                {data.is_free && (
+                                                    <Field label="Max / Order" error={maxOrderError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={1}
+                                                            max={20}
+                                                            required
+                                                            value={tier.max_per_order}
+                                                            invalid={Boolean(maxOrderError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { max_per_order: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+                                            </div>
+
+                                            <div
+                                                className={cn(
+                                                    'grid gap-3',
+                                                    data.is_free ? 'sm:grid-cols-1' : 'sm:grid-cols-4',
+                                                )}
+                                            >
+                                                <Field
+                                                    label="Tier Perks / Description (Optional)"
+                                                    error={descriptionError}
+                                                    className={data.is_free ? undefined : 'sm:col-span-3'}
+                                                >
+                                                    <Input
+                                                        type="text"
+                                                        value={tier.description}
+                                                        invalid={Boolean(descriptionError)}
+                                                        onChange={(e) =>
+                                                            updateTier(index, { description: e.target.value })
+                                                        }
+                                                    />
+                                                </Field>
+
+                                                {!data.is_free && (
+                                                    <Field label="Max / Order" error={maxOrderError}>
+                                                        <Input
+                                                            type="number"
+                                                            mono
+                                                            min={1}
+                                                            max={20}
+                                                            required
+                                                            value={tier.max_per_order}
+                                                            invalid={Boolean(maxOrderError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { max_per_order: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                )}
+                                            </div>
+                                        </Card>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+                            <ButtonLink href={`/dashboard/events/${event.slug}`} variant="ghost" size="md">
+                                Cancel
+                            </ButtonLink>
+                            <Button type="submit" disabled={processing} size="md">
+                                {processing ? 'Saving...' : 'Save Changes'}
+                            </Button>
+                        </div>
+                    </form>
+                </Card>
+
+                <Card padding="md" className="mt-6 border-danger/30">
+                    <div className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-danger-soft" />
+                        <SectionLabel className="text-danger-soft">Danger Zone — Delete Event</SectionLabel>
+                    </div>
+
+                    {deleteError && (
+                        <Banner tone="danger" role="alert" className="mt-4">
+                            {deleteError}
+                        </Banner>
+                    )}
+
+                    {hasActivity ? (
+                        <div className="mt-4 space-y-3">
+                            <Banner tone="warning">
+                                This event already has{' '}
+                                <span className="font-mono tabular-nums">{activity.ordersCount}</span> order(s) and{' '}
+                                <span className="font-mono tabular-nums">{activity.ticketsCount}</span> issued
+                                ticket(s). To protect attendee records, deletion is disabled — switch the event to{' '}
+                                <strong>Draft (Unpublished)</strong> above instead.
+                            </Banner>
+                            <div className="flex justify-end">
+                                <Button variant="danger" size="sm" disabled>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span>Delete Event</span>
+                                </Button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+                            <p className="max-w-md text-xs leading-relaxed text-ink-muted">
+                                This event has no orders or issued tickets yet. Permanently deleting it removes the
+                                event and all of its ticket tiers immediately.
+                            </p>
+
+                            {confirmingDelete ? (
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={deleteForm.processing}
+                                        onClick={() => setConfirmingDelete(false)}
+                                    >
+                                        Cancel
+                                    </Button>
+                                    <Button
+                                        variant="danger"
+                                        size="sm"
+                                        disabled={deleteForm.processing}
+                                        onClick={handleDelete}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>
+                                            {deleteForm.processing ? 'Deleting...' : 'Confirm Permanent Delete'}
+                                        </span>
+                                    </Button>
+                                </div>
+                            ) : (
+                                <Button variant="danger" size="sm" onClick={() => setConfirmingDelete(true)}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span>Delete Event</span>
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                </Card>
+            </div>
+        </AppLayout>
+    );
+}
