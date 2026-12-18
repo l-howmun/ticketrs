@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::ValidRequest;
@@ -19,6 +21,8 @@ pub struct ApiReserveInput {
     pub buyer_email: String,
     #[validate(min_value(1), max_value(20))]
     pub quantity: i32,
+    #[serde(default)]
+    pub answers: BTreeMap<String, Option<String>>,
 }
 
 pub async fn store(
@@ -33,6 +37,7 @@ pub async fn store(
         buyer_email: input.buyer_email,
         quantity: input.quantity,
         client_ip: request.ip().to_string(),
+        answers: input.answers,
     })
     .await;
 
@@ -101,6 +106,7 @@ pub async fn store(
                 "message": "Ticket tier not found for this event.",
             })),
         )),
+        Err(ReserveError::InvalidAnswers(errors)) => Err(errors.into()),
         Err(ReserveError::Unexpected(err)) => Err(err),
     }
 }

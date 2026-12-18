@@ -5,9 +5,9 @@ use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
     attendee_exports, auth, check_ins, comp_orders, dashboard, event_cover_images, event_duplications,
-    event_payment_qrs, events, media, order_approvals, order_calendars, order_cancellations, order_payments,
-    order_receipts, order_voids, orders, passwords, payment_qr_images, payment_settings, social, stripe_checkouts,
-    ticket_recoveries,
+    event_payment_qrs, event_questions, events, media, order_approvals, order_calendars, order_cancellations,
+    order_payments, order_receipts, order_voids, orders, passwords, payment_qr_images, payment_settings, social,
+    stripe_checkouts, ticket_recoveries,
 };
 
 pub fn routes(route: &mut Router) {
@@ -87,6 +87,15 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/payment-settings/qr", payment_qr_images::store);
         route.delete("/dashboard/payment-settings/qr", payment_qr_images::destroy);
         route.post("/dashboard/events/{event}/duplicate", event_duplications::store);
+        route.post("/dashboard/events/{event}/questions", event_questions::store);
+        route.put(
+            "/dashboard/events/{event}/questions/{question}",
+            event_questions::update,
+        );
+        route.delete(
+            "/dashboard/events/{event}/questions/{question}",
+            event_questions::destroy,
+        );
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);
         route.post("/dashboard/orders/{order}/void", order_voids::store);
         route.post("/dashboard/events/{event}/comp-orders", comp_orders::store);
