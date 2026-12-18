@@ -282,6 +282,7 @@ async fn event_page_renders_escaped_opengraph_and_twitter_tags_in_initial_html(
     assert!(html.contains(r#"property="og:type" content="website""#));
     assert!(html.contains(&format!(r#"property="og:url" content="{expected_event_url}""#)));
     assert!(html.contains(&format!(r#"property="og:image" content="{expected_cover_url}""#)));
+    assert!(!html.contains("/brand/social-preview.png"));
     assert!(html.contains(r#"name="twitter:card" content="summary_large_image""#));
 
     // Title and description must be HTML-escaped (no raw script tags injected into <head>).
@@ -289,21 +290,26 @@ async fn event_page_renders_escaped_opengraph_and_twitter_tags_in_initial_html(
     assert!(html.contains("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"));
     assert!(!html.contains("<script>alert(\"xss\")</script>"));
 
-    // Home page also renders sensible default OpenGraph tags.
+    // Home page renders default brand OpenGraph preview, favicon, and theme color.
     let home_html = app.get("/").await.assert_ok().text();
     assert!(home_html.contains(r#"property="og:type" content="website""#));
     assert!(home_html.contains(r#"property="og:url" content="https://tickets.example.my""#));
-    assert!(home_html.contains(r#"name="twitter:card" content="summary""#));
+    assert!(home_html.contains(r#"property="og:image" content="https://tickets.example.my/brand/social-preview.png""#));
+    assert!(home_html.contains(r#"name="twitter:card" content="summary_large_image""#));
+    assert!(home_html.contains(r#"href="/favicon.svg""#));
+    assert!(home_html.contains(r##"name="theme-color" content="#09090b""##));
 
-    // Event without cover uses summary twitter card and omits og:image.
+    // Event without cover inherits the default TicketRS social preview card.
     let plain_event = Event::factory().owned_by(&owner).create().await?;
     let plain_html = app
         .get(format!("/events/{}", plain_event.slug))
         .await
         .assert_ok()
         .text();
-    assert!(plain_html.contains(r#"name="twitter:card" content="summary""#));
-    assert!(!plain_html.contains(r#"property="og:image""#));
+    assert!(plain_html.contains(r#"name="twitter:card" content="summary_large_image""#));
+    assert!(
+        plain_html.contains(r#"property="og:image" content="https://tickets.example.my/brand/social-preview.png""#)
+    );
 
     Ok(())
 }

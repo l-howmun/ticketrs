@@ -1,93 +1,213 @@
-# TicketRS
+<div align="center">
+  <a href="https://github.com/l-howmun/ticketrs">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./public/brand/logo-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="./public/brand/logo-light.svg">
+      <img alt="TicketRS" src="./public/brand/logo-dark.svg" height="52">
+    </picture>
+  </a>
 
-A blazing-fast, single-binary, self-hostable open-source event ticketing & mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React 19 + TypeScript + Tailwind v4)**, and **SQLite WAL** (PostgreSQL-ready).
+  <h3>Self-Hostable Event Ticketing &amp; Mobile QR Check-In — Single Rust Binary</h3>
 
-Run your own private club ticketing app *or* an open multi-organizer community hub on a **$5/month VPS** — with zero platform commission, zero oversells, and built-in Social Login.
+  <p>
+    Run a private club box office or a multi-organizer community hub on a <strong>$5/month VPS</strong>.<br>
+    Zero platform commission. Atomic Durable Workflow seat holds. Zero-login mobile door scanner.
+  </p>
+
+  <p>
+    <a href="https://github.com/l-howmun/ticketrs/actions/workflows/ci.yml"><img src="https://github.com/l-howmun/ticketrs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/l-howmun/ticketrs/releases"><img src="https://img.shields.io/github/v/release/l-howmun/ticketrs?color=10b981&label=release" alt="Release"></a>
+    <a href="https://github.com/l-howmun/ticketrs/pkgs/container/ticketrs"><img src="https://img.shields.io/badge/ghcr.io-l--howmun%2Fticketrs-10b981?logo=docker&logoColor=white" alt="GHCR Container"></a>
+    <a href="./LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-0ea5e9" alt="License: MIT"></a>
+    <a href="https://laravel.com/rust"><img src="https://img.shields.io/badge/built%20with-Laravel%20Rust-10b981" alt="Built with Laravel Rust"></a>
+  </p>
+</div>
+
+<p align="center">
+  <img src="./public/brand/social-preview.png" alt="TicketRS — Self-Hostable Event Ticketing & Mobile QR Check-In" width="100%">
+</p>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/event-checkout.png" alt="Public Event Page and Atomic Seat Checkout">
+      <p align="center"><sub><strong>Public Box Office &amp; Dynamic Tiers</strong> — Cover banner, multi-tier availability, 0% platform fee, and atomic seat lock checkout.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/ticket-pass.png" alt="Digital Perforated QR Ticket Pass">
+      <p align="center"><sub><strong>Digital QR Ticket Pass</strong> — Perforated dark-mode pass with HMAC-SHA256 signed <code>TK1.*</code> QR code, <code>.ics</code> calendar invite, and print layout.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="./docs/assets/door-scanner.png" alt="Mobile Door QR Scanner with Live Check-In Result" width="760">
+      <p align="center"><sub><strong>Mobile Door QR Scanner</strong> — Portrait rear-camera scanner with zero-login 24-hour signed volunteer URL, instant emerald <code>ADMITTED</code> feedback, duplicate-scan guard, and Name Lookup fallback.</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Why TicketRS?
+
+Most ticketing platforms either take **3.5%–10% + per-ticket fees** on every community meetup or require a multi-container cluster (Python/PHP + Celery/Horizon + Redis + Postgres) just to sell 80 tickets. TicketRS compiles the backend, database migrations, and background Durable Workflow runner into **one self-contained Rust binary** that runs cleanly on SQLite WAL or PostgreSQL.
+
+| Capability | **TicketRS** | **Eventbrite / Luma (SaaS)** | **Pretix / Hi.Events (Self-Hosted)** |
+| :--- | :--- | :--- | :--- |
+| **Deployment footprint** | **Single Rust binary / 1 Docker container** (embedded worker + SQLite WAL) | Managed SaaS (no self-hosting) | Multi-container stack (App + Worker + Redis + Postgres/MySQL) |
+| **Zero-oversell seat holds** | Atomic SQL lock + **Durable Workflow** auto-expiry timer | Platform-managed | App-level locks + external worker/cron |
+| **Platform fees** | **0%** — BYO Stripe Checkout + local **DuitNow / PayNow / PromptPay** QR | ~3.7%–6.6% + fixed fee per ticket (or paid SaaS plan) | 0% (BYO gateway; manual local QR varies) |
+| **Mobile door QR check-in** | Built-in web camera scanner + **zero-login 24h signed volunteer link** | Native mobile app + organizer login | Separate scanner app or organizer login |
+| **Tech stack &amp; RAM** | **Laravel Rust** + Inertia v3 + SQLite WAL (**~25–40 MB RAM**) | Closed-source SaaS | Python/Django or PHP/Laravel + Redis (**~300–800+ MB RAM**) |
+
+---
+
+## Quick Start (60 Seconds)
+
+### Option A — Single-Container Docker (Fastest)
+
+Runs the web server, SQLite WAL migrations (`TICKET_AUTO_MIGRATE=true`), and background Durable Workflow hold expiry (`TICKET_EMBEDDED_WORKER=true`) inside **one container**:
+
+```bash
+docker run -d --name ticketrs \
+  -p 8000:8000 \
+  -v ticketrs_data:/app/storage/app \
+  -e APP_ENV=production \
+  -e APP_DEBUG=false \
+  -e APP_URL=http://localhost:8000 \
+  -e APP_KEY="base64:$(openssl rand -base64 32)" \
+  -e TICKET_SIGNING_SECRET="$(openssl rand -hex 32)" \
+  ghcr.io/l-howmun/ticketrs:latest
+```
+
+Open **`http://localhost:8000`**, register your organizer account, and promote yourself to admin:
+
+```bash
+docker exec ticketrs /app/ticketrs users:make-admin you@example.com
+```
+
+### Option B — Precompiled Release Binary
+
+Download the latest Linux or macOS archive from [GitHub Releases](https://github.com/l-howmun/ticketrs/releases) (`x86_64` and `arm64`, bundled with built frontend assets):
+
+```bash
+tar -xzf ticketrs-*.tar.gz
+cd ticketrs-*
+cp .env.example .env
+# Edit .env: set APP_KEY, TICKET_SIGNING_SECRET, and APP_URL
+./ticketrs migrate --force
+./ticketrs
+```
+
+Place behind **Caddy** or any TLS reverse proxy for automatic HTTPS (required by mobile browsers for rear-camera QR scanning).
+
+### Option C — Build From Source (Local Dev)
+
+Prerequisites: **Rust >= 1.99** and **Node.js >= 24**.
+
+```bash
+# 1. Install frontend dependencies & build assets
+npm ci
+npm run build
+
+# 2. Configure local environment
+cp .env.example .env
+cargo run -- key:generate
+
+# 3. Migrate SQLite WAL & seed demo organizer + 3 community events
+cargo run -- migrate
+cargo run -- db:seed
+
+# 4. Start the app (embedded worker & scheduler run by default; pass `--no-worker` or `TICKET_EMBEDDED_WORKER=false` to run `queue:work` separately)
+cargo run
+```
+
+Open **`http://127.0.0.1:8000`** — seeded demo organizer: **`organizer@ticketrs.my`** / **`password`**.
+
+---
+
+## One-Click Deploy Templates
+
+Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.md):
+
+* **VPS + Automatic HTTPS:** [`deploy/docker-caddy/`](./deploy/docker-caddy/) — Docker Compose + Caddy reverse proxy on a $5 VPS
+* **Fly.io:** [`deploy/fly/`](./deploy/fly/) — Single-container Firecracker MicroVM with persistent SQLite volume
+* **Coolify:** [`deploy/coolify/`](./deploy/coolify/) — Self-hosted PaaS Compose template
+* **Railway:** [`deploy/railway/`](./deploy/railway/) — Managed container template with volume mount
+* **Live Sandbox Demo:** [`deploy/demo/`](./deploy/demo/) — Pre-seeded staging sandbox with 1-click demo payments
+
+---
+
+## Live Sandbox Demo
+
+Want to try the full attendee + organizer + door-scanner flow without setting up Stripe or SMTP?
+
+Spin up a local or hosted sandbox in 30 seconds using [`deploy/demo/`](./deploy/demo/README.md):
+
+```bash
+cd deploy/demo
+docker compose up -d
+docker compose exec ticketrs /app/ticketrs db:seed
+```
+
+> **Hosted Demo:** If you deploy a public TicketRS sandbox (e.g. `https://demo.ticketrs.example`), point `APP_URL` to your HTTPS domain so visitors can test rear-camera QR scanning straight from their phones.
+
+What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAYMENTS=true`):
+
+1. **Instant Free RSVP:** Claim a seat on *Rust &amp; Laravel Malaysia Meetup #1* and receive a signed `TK1.*` QR pass + `.ics` calendar file immediately.
+2. **Atomic Seat Hold &amp; Sandbox Checkout:** Reserve a paid tier, watch the 10-minute Durable Workflow hold timer count down, and complete payment in 1 click (or approve a manual DuitNow QR transfer from `/dashboard`).
+3. **Zero-Login Mobile Door Scanner:** Copy the 24-hour signed Volunteer Scanner URL from `/dashboard`, scan a pass (or paste its `TK1.*` token), and see instant emerald `ADMITTED` verification plus duplicate-scan rejection (`ALREADY SCANNED`).
 
 ---
 
 ## Core Features
 
-* **Self-Hostable & Configurable via `.env`:** Customize `APP_NAME`, `TICKET_TAGLINE`, default currency (`MYR`, `USD`, `SGD`, `EUR`, `GBP`, `IDR`, ...), locale/timezone, single-club lockdown (`TICKET_ALLOW_REGISTRATION=false`), and demo sandbox toggle (`TICKET_ENABLE_SANDBOX_PAYMENTS=false`).
-* **Organizer Auth, Policies & Built-In Social Login:** Email/password auth with login rate limiting + built-in **Google, GitHub, and Microsoft OAuth** via `laravel::auth::social` (buttons auto-appear when credentials are set in `.env`), plus `#[policy]` ownership guards (`EventPolicy`).
-* **First-Class Free Events & BYO Payments:**
-  * **Free / RSVP Mode:** Skips payment setup completely and issues HMAC-signed QR passes instantly.
-  * **Manual QR / Bank Transfer Mode (DuitNow QR, PayNow, PromptPay):** Show custom transfer instructions + order reference; organizers approve payments in 1 tap from `/dashboard`.
-  * **Automated Gateway Webhooks (ToyyibPay, Billplz, Stripe):** Encrypted organizer secrets via `laravel::crypt::Encrypted<String>` and idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`).
-* **Zero-Oversell Atomic Reservations & Durable Workflows:** Inventory decrements run inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** (`run.wait_for(...).timeout(600.seconds())`) that auto-releases unpaid seats on timeout.
-* **Mobile-First Door QR Scanner + Signed Volunteer Links:**
-  * Organizers share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so door volunteers can scan on their phones with **zero login**.
-  * Portrait-first rear-camera scanner with haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** tab for dead phone batteries.
-* **Organizer Console (`/dashboard`):** Live revenue & check-in stats, pending manual payment approvals, **1-click Duplicate Event (+7 days)**, and **CSV Attendee Export**.
+* **First-Class Free Events &amp; BYO Payments:**
+  * **Free / RSVP Mode:** Skips payment steps completely and issues signed QR passes immediately.
+  * **Stripe Checkout:** End-to-end Stripe Checkout Session redirects and verified `Stripe-Signature` webhooks, with global or per-organizer encrypted keys (`laravel::crypt::Encrypted<String>`).
+  * **Manual QR / Bank Transfer (DuitNow QR, PayNow, PromptPay):** Upload a payment QR image + transfer instructions; organizers approve orders in 1 tap from `/dashboard`.
+  * **Automated Gateway Webhooks (ToyyibPay, Billplz, custom):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
+* **Zero-Oversell Atomic Reservations &amp; Durable Workflows:** Inventory decrements execute inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** that automatically returns unpaid seats to the pool when the hold expires.
+* **Event Lifecycle, Cover Banners &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with safe capacity guards, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
+* **Confirmation Emails, Calendar Invites &amp; Ticket Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment on order completion, plus a rate-limited `/tickets/recover` *"Find my ticket"* page.
+* **Mobile-First Door QR Scanner + Signed Volunteer Links:** Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
+* **Organizer Auth, Policies &amp; Social Login:** Email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, CSV attendee export, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
 
 ---
 
-## Quick Start (Local)
+## Configuration (`.env`)
 
-Prerequisites: **Rust >= 1.99** and **Node.js >= 22**.
-
-```bash
-# 1. Install frontend dependencies & build assets
-npm install
-npm run build
-
-# 2. Run migrations & seed demo organizer + 3 community events
-cargo run -- migrate
-cargo run -- db:seed
-
-# 3. Start the server (and optionally a queue worker for Durable Workflows)
-cargo run
-# Optional second terminal for background Durable Workflow expiry:
-cargo run -- queue:work
-```
-
-Open **`http://127.0.0.1:8000`**.
-Seeded demo organizer credentials: **`organizer@ticketrs.my`** / **`password`**.
-
----
-
-## Self-Hosting Configuration (`.env`)
+TicketRS is configured entirely through environment variables (see [`.env.example`](./.env.example)):
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `APP_NAME` | `TicketRS` | Brand name shown across header, titles, and footers |
-| `TICKET_TAGLINE` | `"Fast, self-hosted..."` | Homepage hero subtitle |
-| `TICKET_DEFAULT_CURRENCY` | `MYR` | Default currency for new paid events (`USD`, `SGD`, `EUR`, etc.) |
-| `TICKET_DEFAULT_LOCALE` | `en-MY` | Intl formatting locale for dates & currency |
-| `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-club self-hosting |
-| `TICKET_FIRST_USER_IS_ADMIN` | `false` | Make the first account an admin. Leave `false` on public instances and use `laravel users:make-admin <email>` |
-| `TICKET_ENABLE_SANDBOX_PAYMENTS` | `false` | Enable 1-click demo sandbox payments for `sandbox` events (never active when `APP_ENV=production`) |
-| `TICKET_HOLD_SECONDS` | `600` | Durable Workflow seat hold duration (seconds) |
-| `TICKET_SIGNING_SECRET` | *(dev fallback)* | HMAC-SHA256 secret for `TK1.*` QR pass tokens |
-| `TICKET_WEBHOOK_SECRET` | *(unset)* | Global payment webhook secret (min 32 chars). Organizers can also set their own on the dashboard |
-| `TICKET_WEBHOOK_REQUIRE_SIGNATURE` | `false` | Accept only `X-Webhook-Signature` HMAC-signed webhooks, never the plain `X-Webhook-Secret` header |
-| `TICKET_MAX_ACTIVE_HOLDS_PER_IP` | `4` | Unpaid holds one IP may keep open per event (`0` disables) |
-| `TICKET_MAX_FREE_ORDERS_PER_EMAIL` | `1` | Free orders one email may claim per event (`0` disables) |
-| `TICKET_MAX_FREE_ORDERS_PER_IP` | `5` | Free orders one IP may claim per event (`0` disables) |
-| `TRUSTED_PROXIES` | *(unset)* | Comma-separated proxy IPs/CIDRs (or `*`) whose `X-Forwarded-For` is trusted. Set this behind Caddy, nginx, or a load balancer so rate limits see real client IPs |
-| `GOOGLE_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with Google** (`/auth/google/callback`) |
-| `GITHUB_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with GitHub** (`/auth/github/callback`) |
-| `MICROSOFT_CLIENT_ID` / `_SECRET` | *(optional)* | Auto-enables **Continue with Microsoft** (`/auth/microsoft/callback`). Set `MICROSOFT_TENANT` to restrict sign-in to one organization |
+| `APP_NAME` | `TicketRS` | Brand name across headers, titles, OpenGraph, and emails |
+| `APP_URL` | `http://localhost:8000` | Public canonical HTTPS URL (used for signed links, OAuth, and `og:image`) |
+| `DB_CONNECTION` / `DATABASE_URL` | `sqlite` (`WAL`) | Built-in SQLite WAL or PostgreSQL (`DB_CONNECTION=postgres`) |
+| `TICKET_EMBEDDED_WORKER` | `true` | Supervise `queue:work` alongside `serve` (set `false` for multi-replica or dedicated worker setups) |
+| `TICKET_EMBEDDED_SCHEDULER` | `true` | Supervise `schedule:work` alongside `serve` when `TICKET_EMBEDDED_WORKER=true` |
+| `TICKET_AUTO_MIGRATE` | `true` *(Docker)* | Run `./ticketrs migrate --force` automatically in `docker-entrypoint.sh` before starting `serve` |
+| `TICKET_TAGLINE` | `"Fast, self-hosted..."` | Homepage hero subtitle &amp; default meta description |
+| `TICKET_DEFAULT_CURRENCY` / `_LOCALE` / `_TIMEZONE` | `MYR` / `en-MY` / `Asia/Kuala_Lumpur` | Default currency, Intl formatting locale, and timezone for new events |
+| `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-organization lockdown |
+| `TICKET_FIRST_USER_IS_ADMIN` | `false` | Keep `false` on public instances; promote admins via `users:make-admin <email>` |
+| `TICKET_ENABLE_SANDBOX_PAYMENTS` | `false` | Enables 1-click demo sandbox payments (blocked automatically when `APP_ENV=production`) |
+| `TICKET_HOLD_SECONDS` | `600` | Durable Workflow seat hold duration in seconds |
+| `TICKET_SIGNING_SECRET` | *(required in prod)* | HMAC-SHA256 secret (min 32 chars) for `TK1.*` QR pass tokens |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(optional)* | Global Stripe Checkout fallback (organizers can also save encrypted keys in `/dashboard`) |
+| `TICKET_WEBHOOK_SECRET` / `_REQUIRE_SIGNATURE` | *(optional)* / `false` | Global secret (min 32 chars) and strict `X-Webhook-Signature` HMAC enforcement for `/api/webhooks/{provider}` |
+| `MAIL_MAILER` / `RESEND_API_KEY` / `MAIL_FROM_ADDRESS` | `log` | Transactional email transport (`log`, `smtp`, `resend`, `ses`) for confirmation emails &amp; `.ics` invites |
+| `TICKET_MAX_ACTIVE_HOLDS_PER_IP` / `_FREE_ORDERS_*` | `4` / `1` / `5` | Anti-scalping per-event caps (`0` disables) |
+| `TRUSTED_PROXIES` | *(unset)* | Reverse proxy IPs/CIDRs (or `*`) so rate limiters see real client IPs behind Caddy/nginx |
+| `GOOGLE_*` / `GITHUB_*` / `MICROSOFT_*` | *(optional)* | OAuth client ID &amp; secret pairs; social sign-in buttons appear automatically when set |
 
-### Creating the admin account
+### White-Label Re-Branding
 
-Admins can manage every organizer's events, orders, and attendee exports. Register normally, then promote the account from the server:
-
-```bash
-laravel users:make-admin you@example.com          # grant
-laravel users:make-admin you@example.com --revoke # remove
-```
-
-### Payment webhooks
-
-`POST /api/webhooks/{provider}` accepts JSON with `idempotency_key`, `order_reference`, `status` (`paid`, `succeeded`, `1`, `failed`, `cancelled`, `3`), optional `provider_ref`, and — for successful payments — the charged `amount_sen` (must equal the order total) plus an optional `currency`.
-
-Authenticate each call with either:
-
-- `X-Webhook-Signature: sha256=<hex HMAC-SHA256 of the raw request body>` (preferred), or
-- `X-Webhook-Secret: <secret>` (disabled when `TICKET_WEBHOOK_REQUIRE_SIGNATURE=true`).
-
-A payment that arrives after its hold expired re-claims the seats if they are still available. If the tier has sold out meanwhile, the webhook answers `409 {"outcome": "needs_refund"}` and logs an error so you can refund the buyer.
+Override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets. The inline `BrandMark` icon, primary buttons, badges, and progress indicators inherit your accent automatically.
 
 ---
 
@@ -99,11 +219,13 @@ Tests run against an isolated SQLite database with zero external services requir
 cargo test
 ```
 
-Includes HTTP feature tests, concurrent anti-oversell tests, idempotent webhook replay tests, Google/GitHub `social::fake()` OAuth tests, `EventPolicy` isolation tests, signed volunteer scanner tests, and direct **Durable Workflow** timeout/resume tests using `app.travel(...)`.
+The test suite covers HTTP feature flows, concurrent anti-oversell transactions, Stripe Checkout &amp; webhook verification, idempotent webhook replay protection, `social::fake()` OAuth flows, `EventPolicy` tenant isolation, cover/QR upload security, signed volunteer scanner access, confirmation emails with `.ics` attachments, and direct Durable Workflow hold timeouts via `app.travel(...)`.
 
 ---
 
 ## Flash-Sale Load Test (`k6`)
+
+Verify zero-oversell guarantees under concurrent flash-sale contention using the bundled `k6` benchmark:
 
 ```bash
 k6 run benchmarks/flash_sale.js
@@ -111,38 +233,18 @@ k6 run benchmarks/flash_sale.js
 
 ---
 
-## Deployment: Bare-Metal $5 VPS vs. Docker / Fly.io MicroVM
+## Roadmap
 
-### Bare-Metal Single Binary (Fastest, ~25MB RAM)
-```bash
-cargo build --release
-npm run build
-./target/release/ticketrs migrate --force
-SERVER_HOST=0.0.0.0 SERVER_PORT=8000 ./target/release/ticketrs
-```
-Serve behind **Caddy** for automatic HTTPS (required by mobile browsers for rear-camera QR scanning).
-
-### Docker Compose / Fly.io Firecracker MicroVM
-Set unique `APP_KEY` and `TICKET_SIGNING_SECRET` (min 32 random chars) in your `.env`, then start:
-```bash
-docker compose up -d --build
-```
-
-### Switching to PostgreSQL
-Both `database-sqlite` and `database-postgres` are compiled in. Set in `.env`:
-```ini
-DB_CONNECTION=postgres
-DATABASE_URL=postgres://user:password@127.0.0.1/ticketrs
-```
+See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5 Weekend-Ready`, `v1.0 Public Launch`), post-`v1.0` ideas, and explicit non-goals.
 
 ---
 
-## Roadmap
+## Security
 
-See [ROADMAP.md](./ROADMAP.md) for upcoming milestones (`v0.5 Weekend-Ready` → `v1.0 Public Launch`) and project non-goals.
+Please review [`SECURITY.md`](./SECURITY.md) for our production hardening checklist and private vulnerability reporting process.
 
 ---
 
 ## License
 
-MIT
+MIT — see [`LICENSE.md`](./LICENSE.md).

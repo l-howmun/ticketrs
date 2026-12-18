@@ -1,7 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus, Ticket } from 'lucide-react';
+import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import BrandMark from '../components/BrandMark';
 import { Badge, Banner, ButtonLink } from '../components/ui';
 import type { SharedPageProps } from '../types/ticketing';
 
@@ -26,7 +27,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
                             className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight text-ink transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                         >
                             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/15 text-brand-text ring-1 ring-brand/30">
-                                <Ticket className="h-4 w-4" />
+                                <BrandMark className="h-5 w-5" />
                             </span>
                             <span className="text-lg">{siteName}</span>
                         </Link>

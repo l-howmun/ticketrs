@@ -1,0 +1,43 @@
+# TicketRS Live Sandbox Demo — Single-Container Compose
+#
+# Quick start:
+#   1. cp .env.demo .env.demo.local  (replace APP_KEY & TICKET_SIGNING_SECRET)
+#   2. docker compose --env-file .env.demo.local up -d
+#   3. docker compose exec ticketrs /app/ticketrs db:seed
+#
+# Open http://localhost:8080 (demo organizer: organizer@ticketrs.my / password)
+
+services:
+    ticketrs:
+        image: ghcr.io/l-howmun/ticketrs:latest
+        restart: unless-stopped
+        env_file:
+            - .env.demo
+        environment:
+            APP_ENV: staging
+            APP_DEBUG: 'false'
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: '8000'
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
+            TICKET_ENABLE_SANDBOX_PAYMENTS: 'true'
+            TICKET_EMBEDDED_WORKER: 'true'
+            TICKET_EMBEDDED_SCHEDULER: 'true'
+            TICKET_AUTO_MIGRATE: 'true'
+            TICKET_ALLOW_REGISTRATION: 'true'
+            TICKET_FIRST_USER_IS_ADMIN: 'false'
+            MAIL_MAILER: log
+        ports:
+            - '${DEMO_PORT:-8080}:8000'
+        volumes:
+            - ticketrs_demo_data:/app/storage/app
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8000/up >/dev/null || exit 1']
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
+        stop_grace_period: 30s
+
+volumes:
+    ticketrs_demo_data:

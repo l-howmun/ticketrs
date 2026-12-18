@@ -1,5 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::head::{Head, OgType, TwitterCard};
+use laravel::head::{Head, Icon, ImageType, OgImage, OgType, TwitterCard};
 use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
@@ -23,9 +23,16 @@ pub fn configure() -> ApplicationBuilder {
                 Head::new()
                     .description(&ticketing.tagline)
                     .canonical()
+                    .theme_color("#09090b")
+                    .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
                     .og_type(OgType::Website)
                     .og_site_name(&config.app.name)
-                    .twitter_card(TwitterCard::Summary),
+                    .og_image(
+                        OgImage::new("/brand/social-preview.png")
+                            .alt(format!("{} — {}", config.app.name, ticketing.tagline))
+                            .size(1280, 640),
+                    )
+                    .twitter_card(TwitterCard::SummaryLargeImage),
             );
         })
         .with_auth(|auth, _| {

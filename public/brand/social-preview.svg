@@ -1,0 +1,279 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" fill="none">
+    <defs>
+        <pattern id="dot-grid" width="28" height="28" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="1.1" fill="#27272a" fill-opacity="0.7" />
+        </pattern>
+        <radialGradient id="emerald-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(990 120) rotate(135) scale(520 380)">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.2" />
+            <stop offset="55%" stop-color="#10b981" stop-opacity="0.05" />
+            <stop offset="100%" stop-color="#09090b" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="left-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(180 560) rotate(-25) scale(420 260)">
+            <stop offset="0%" stop-color="#10b981" stop-opacity="0.1" />
+            <stop offset="100%" stop-color="#09090b" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id="card-bg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#18181b" />
+            <stop offset="100%" stop-color="#101013" />
+        </linearGradient>
+        <filter id="card-shadow" x="-10%" y="-10%" width="125%" height="125%">
+            <feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#000000" flood-opacity="0.65" />
+        </filter>
+    </defs>
+
+    <!-- Base Canvas -->
+    <rect width="1280" height="640" fill="#09090b" />
+    <rect width="1280" height="640" fill="url(#dot-grid)" />
+    <rect width="1280" height="640" fill="url(#emerald-glow)" />
+    <rect width="1280" height="640" fill="url(#left-glow)" />
+
+    <!-- Hairline Border -->
+    <rect x="20" y="20" width="1240" height="600" rx="24" stroke="#27272a" stroke-width="1.5" />
+
+    <!-- LEFT COLUMN: Brand + Headline + Spec Pills -->
+    <g transform="translate(72 68)">
+        <!-- Brand Lockup -->
+        <rect x="0" y="0" width="44" height="44" rx="11" fill="#121215" stroke="#27272a" stroke-width="1.5" />
+        <g transform="translate(6 6)">
+            <path
+                d="M6.5 7h19A3.5 3.5 0 0 1 29 10.5v3a2.5 2.5 0 0 0 0 5v3A3.5 3.5 0 0 1 25.5 25h-19A3.5 3.5 0 0 1 3 21.5v-3a2.5 2.5 0 0 0 0-5v-3A3.5 3.5 0 0 1 6.5 7Z"
+                fill="#10b981"
+                fill-opacity="0.16"
+                stroke="#10b981"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+            />
+            <rect x="7.75" y="11.75" width="8" height="8" rx="1.6" stroke="#34d399" stroke-width="1.75" />
+            <rect x="10.5" y="14.5" width="2.5" height="2.5" rx="0.6" fill="#34d399" />
+            <path d="M19.5 10.5v2M19.5 15v2M19.5 19.5v2" stroke="#10b981" stroke-opacity="0.65" stroke-width="1.6" stroke-linecap="round" />
+            <path d="M22.2 16.1l1.55 1.6 2.85-3.4" stroke="#34d399" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text
+            x="58"
+            y="32"
+            fill="#fafafa"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="30"
+            font-weight="700"
+            letter-spacing="-0.03em"
+        >Ticket</text>
+        <rect x="146" y="7" width="46" height="30" rx="8" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-opacity="0.4" stroke-width="1.2" />
+        <text
+            x="169"
+            y="28"
+            text-anchor="middle"
+            fill="#34d399"
+            font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="19"
+            font-weight="700"
+            letter-spacing="0.04em"
+        >RS</text>
+
+        <!-- Version / Open Source Tag -->
+        <rect x="208" y="10" width="160" height="24" rx="12" fill="#121215" stroke="#27272a" stroke-width="1" />
+        <circle cx="223" cy="22" r="3.5" fill="#10b981" />
+        <text
+            x="235"
+            y="26"
+            fill="#a1a1aa"
+            font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+            font-size="11.5"
+            font-weight="500"
+        >OPEN SOURCE · MIT</text>
+
+        <!-- Editorial Headline -->
+        <text
+            x="0"
+            y="148"
+            fill="#fafafa"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="52"
+            font-weight="700"
+            letter-spacing="-0.03em"
+        >Self-Hostable</text>
+        <text
+            x="0"
+            y="208"
+            fill="#fafafa"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="52"
+            font-weight="700"
+            letter-spacing="-0.03em"
+        >Event Ticketing &amp;</text>
+        <text
+            x="0"
+            y="268"
+            fill="#34d399"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="52"
+            font-weight="700"
+            letter-spacing="-0.03em"
+        >Mobile QR Check-In.</text>
+
+        <!-- Subheadline -->
+        <text
+            x="0"
+            y="322"
+            fill="#a1a1aa"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="21"
+            font-weight="400"
+        >Zero platform commission. Atomic Durable Workflow holds.</text>
+        <text
+            x="0"
+            y="352"
+            fill="#a1a1aa"
+            font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="21"
+            font-weight="400"
+        >Run on a $5 VPS in one container — built with Laravel Rust.</text>
+
+        <!-- Key Spec Pills (2 rows of 2) -->
+        <g transform="translate(0 390)">
+            <!-- Pill 1 -->
+            <rect x="0" y="0" width="218" height="40" rx="11" fill="#121215" stroke="#27272a" stroke-width="1.2" />
+            <circle cx="18" cy="20" r="4" fill="#10b981" />
+            <text x="32" y="25" fill="#e4e4e7" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Single Rust Binary</text>
+
+            <!-- Pill 2 -->
+            <rect x="232" y="0" width="234" height="40" rx="11" fill="#121215" stroke="#27272a" stroke-width="1.2" />
+            <circle cx="250" cy="20" r="4" fill="#10b981" />
+            <text x="264" y="25" fill="#e4e4e7" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">Zero-Oversell Holds</text>
+
+            <!-- Pill 3 -->
+            <rect x="0" y="52" width="218" height="40" rx="11" fill="#121215" stroke="#27272a" stroke-width="1.2" />
+            <circle cx="18" cy="72" r="4" fill="#34d399" />
+            <text x="32" y="77" fill="#e4e4e7" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">0% Platform Fees</text>
+
+            <!-- Pill 4 -->
+            <rect x="232" y="52" width="234" height="40" rx="11" fill="#121215" stroke="#27272a" stroke-width="1.2" />
+            <circle cx="250" cy="72" r="4" fill="#34d399" />
+            <text x="264" y="77" fill="#e4e4e7" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="500">SQLite WAL / Postgres</text>
+        </g>
+
+        <!-- Bottom subtle metadata -->
+        <text
+            x="0"
+            y="524"
+            fill="#71717a"
+            font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+            font-size="13"
+            font-weight="500"
+        >github.com/l-howmun/ticketrs  ·  Laravel Rust + Inertia v3 + Tailwind v4</text>
+    </g>
+
+    <!-- RIGHT COLUMN: Stylized Perforated TicketPass + Verified Badge -->
+    <g transform="translate(808 66)" filter="url(#card-shadow)">
+        <!-- Subtle outer ambient accent -->
+        <rect x="14" y="16" width="380" height="476" rx="28" fill="#10b981" fill-opacity="0.05" stroke="#10b981" stroke-opacity="0.18" stroke-width="1" />
+
+        <!-- Main Perforated TicketPass Card -->
+        <g transform="translate(0 0)">
+            <path
+                d="M24 0 H356 A24 24 0 0 1 380 24 V318 A16 16 0 0 0 380 350 V452 A24 24 0 0 1 356 476 H24 A24 24 0 0 1 0 452 V350 A16 16 0 0 0 0 318 V24 A24 24 0 0 1 24 0 Z"
+                fill="url(#card-bg)"
+                stroke="#3f3f46"
+                stroke-width="1.5"
+            />
+
+            <!-- Pass Header -->
+            <text
+                x="28"
+                y="40"
+                fill="#a1a1aa"
+                font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                font-size="13"
+                font-weight="500"
+            >PASS #1 · TKT-8A4F2C</text>
+
+            <!-- Valid Entry Pill -->
+            <rect x="248" y="21" width="104" height="26" rx="13" fill="#10b981" fill-opacity="0.16" stroke="#10b981" stroke-opacity="0.35" stroke-width="1" />
+            <circle cx="263" cy="34" r="3.5" fill="#34d399" />
+            <text
+                x="273"
+                y="38.5"
+                fill="#6ee7b7"
+                font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+                font-size="12"
+                font-weight="600"
+            >Valid Entry</text>
+
+            <!-- QR Quiet Zone + Emerald Scanner Frame -->
+            <rect x="78" y="68" width="224" height="224" rx="20" fill="#ffffff" />
+
+            <!-- Corner Scan Brackets (Emerald) -->
+            <path d="M68 96 V72 A14 14 0 0 1 82 58 H106" stroke="#34d399" stroke-width="3" stroke-linecap="round" />
+            <path d="M274 58 H298 A14 14 0 0 1 312 72 V96" stroke="#34d399" stroke-width="3" stroke-linecap="round" />
+            <path d="M68 264 V288 A14 14 0 0 0 82 302 H106" stroke="#34d399" stroke-width="3" stroke-linecap="round" />
+            <path d="M274 302 H298 A14 14 0 0 0 312 288 V264" stroke="#34d399" stroke-width="3" stroke-linecap="round" />
+
+            <!-- Authentic Scannable QR Matrix (TK1.8A4F2C.9E1B7D4C3A2F) -->
+            <g transform="translate(96 86) scale(7.52)" shape-rendering="crispEdges">
+                <path
+                    stroke="#09090b"
+                    stroke-width="1"
+                    d="M0 0.5h7m1 0h1m1 0h2m1 0h3m2 0h7M0 1.5h1m5 0h1m1 0h1m2 0h5m2 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h2m3 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m2 0h1m4 0h3m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h1m1 0h4m1 0h1m2 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m2 0h6m3 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M10 7.5h1m3 0h3M0 8.5h1m2 0h7m1 0h4m1 0h2m2 0h1m1 0h3M0 9.5h1m1 0h1m1 0h2m1 0h1m6 0h1m1 0h4m1 0h1M1 10.5h1m2 0h1m1 0h1m2 0h2m3 0h3m2 0h5M1 11.5h2m4 0h4m3 0h1m1 0h3m1 0h5M1 12.5h3m1 0h5m3 0h3m3 0h1m2 0h3M0 13.5h1m1 0h1m1 0h2m6 0h1m2 0h3m2 0h5M0 14.5h2m1 0h2m1 0h1m2 0h2m3 0h3m4 0h3M0 15.5h1m1 0h1m1 0h1m2 0h1m2 0h1m1 0h4m1 0h1m1 0h1M0 16.5h1m2 0h2m1 0h1m4 0h2m3 0h6m1 0h2M8 17.5h4m3 0h2m3 0h3m1 0h1M0 18.5h7m1 0h3m1 0h3m1 0h1m1 0h1m1 0h2M0 19.5h1m5 0h1m1 0h1m2 0h1m1 0h1m2 0h1m3 0h1m2 0h1M0 20.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h6m1 0h1M0 21.5h1m1 0h3m1 0h1m1 0h1m3 0h2m2 0h1m1 0h1m5 0h1M0 22.5h1m1 0h3m1 0h1m2 0h3m1 0h1m3 0h1m1 0h1m1 0h1m1 0h2M0 23.5h1m5 0h1m2 0h5m1 0h2m1 0h1m1 0h4M0 24.5h7m1 0h1m1 0h4m3 0h2m1 0h2m1 0h2"
+                />
+            </g>
+
+            <!-- Perforated Dashed Tear Line -->
+            <line x1="22" y1="334" x2="358" y2="334" stroke="#3f3f46" stroke-width="1.5" stroke-dasharray="6 6" />
+
+            <!-- Attendee Details -->
+            <text
+                x="190"
+                y="376"
+                text-anchor="middle"
+                fill="#fafafa"
+                font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+                font-size="22"
+                font-weight="600"
+            >Aiman Hakim</text>
+            <text
+                x="190"
+                y="400"
+                text-anchor="middle"
+                fill="#a1a1aa"
+                font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+                font-size="13.5"
+                font-weight="400"
+            >Early Bird Pass · Mont Kiara, KL</text>
+
+            <!-- Signed TK1 Token Chip -->
+            <rect x="28" y="420" width="324" height="36" rx="10" fill="#0c0c0f" stroke="#27272a" stroke-width="1" />
+            <text
+                x="190"
+                y="443"
+                text-anchor="middle"
+                fill="#34d399"
+                font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                font-size="12.5"
+                font-weight="500"
+            >TK1.8A4F2C.9E1B7D4C3A2F</text>
+        </g>
+
+        <!-- Floating Verified Check-in Pill -->
+        <g transform="translate(-44 468)">
+            <rect x="0" y="0" width="268" height="46" rx="14" fill="#121215" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.5" />
+            <circle cx="24" cy="23" r="11" fill="#10b981" fill-opacity="0.18" />
+            <path d="M19 23.2l3.2 3.2 6.2-6.8" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <text
+                x="44"
+                y="21"
+                fill="#a7f3d0"
+                font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+                font-size="12"
+                font-weight="700"
+                letter-spacing="0.04em"
+            >ADMITTED · DOOR SCANNER</text>
+            <text
+                x="44"
+                y="36"
+                fill="#a1a1aa"
+                font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+                font-size="10.5"
+                font-weight="400"
+            >HMAC-SHA256 · Single-entry lock</text>
+        </g>
+    </g>
+</svg>

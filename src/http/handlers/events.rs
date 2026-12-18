@@ -216,8 +216,7 @@ pub async fn index() -> laravel::Result<Page> {
             .exact_title(format!("{} — Self-Hosted Event Ticketing", config.app.name))
             .description(&ticketing.tagline)
             .og_type(OgType::Website)
-            .meta("og:url", media::absolute_app_url("/"))
-            .twitter_card(TwitterCard::Summary),
+            .meta("og:url", media::absolute_app_url("/")),
     );
 
     Ok(inertia::render(
@@ -409,8 +408,6 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         page_head = page_head
             .og_image(OgImage::new(media::absolute_app_url(cover_path)).alt(&event.title))
             .twitter_card(TwitterCard::SummaryLargeImage);
-    } else {
-        page_head = page_head.twitter_card(TwitterCard::Summary);
     }
 
     if !event.published {

@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 48" fill="none">
+    <rect x="2" y="4" width="40" height="40" rx="10" fill="#09090b" stroke="#27272a" stroke-width="1.5" />
+    <g transform="translate(6 8)">
+        <path
+            d="M6.5 7h19A3.5 3.5 0 0 1 29 10.5v3a2.5 2.5 0 0 0 0 5v3A3.5 3.5 0 0 1 25.5 25h-19A3.5 3.5 0 0 1 3 21.5v-3a2.5 2.5 0 0 0 0-5v-3A3.5 3.5 0 0 1 6.5 7Z"
+            fill="#10b981"
+            fill-opacity="0.18"
+            stroke="#10b981"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+        />
+        <rect
+            x="7.75"
+            y="11.75"
+            width="8"
+            height="8"
+            rx="1.6"
+            stroke="#34d399"
+            stroke-width="1.75"
+        />
+        <rect x="10.5" y="14.5" width="2.5" height="2.5" rx="0.6" fill="#34d399" />
+        <path
+            d="M19.5 10.5v2M19.5 15v2M19.5 19.5v2"
+            stroke="#10b981"
+            stroke-opacity="0.65"
+            stroke-width="1.6"
+            stroke-linecap="round"
+        />
+        <path
+            d="M22.2 16.1l1.55 1.6 2.85-3.4"
+            stroke="#34d399"
+            stroke-width="1.85"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+        />
+    </g>
+    <text
+        x="56"
+        y="33"
+        fill="#09090b"
+        font-family="'Instrument Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+        font-size="28"
+        font-weight="700"
+        letter-spacing="-0.03em"
+    >Ticket</text>
+    <rect x="140" y="10" width="42" height="28" rx="7" fill="#10b981" fill-opacity="0.14" stroke="#059669" stroke-opacity="0.4" stroke-width="1.2" />
+    <text
+        x="161"
+        y="29.5"
+        text-anchor="middle"
+        fill="#047857"
+        font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+        font-size="18"
+        font-weight="700"
+        letter-spacing="0.04em"
+    >RS</text>
+</svg>
