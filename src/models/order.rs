@@ -13,6 +13,7 @@ pub enum OrderStatus {
     Paid,
     Expired,
     Cancelled,
+    Voided,
 }
 
 #[model(route_key = "reference")]
@@ -30,6 +31,13 @@ pub struct Order {
     pub status: OrderStatus,
     pub hold_expires_at: Timestamp,
     pub paid_at: Option<Timestamp>,
+    pub voided_at: Option<Timestamp>,
+    pub void_reason: Option<String>,
+    #[default]
+    pub is_comp: bool,
+    pub receipt_note: Option<String>,
+    #[serde(skip)]
+    pub receipt_image_path: Option<String>,
     pub payment_provider: Option<String>,
     pub payment_ref: Option<String>,
     pub workflow_run_id: Option<RunId>,
@@ -54,6 +62,10 @@ impl Order {
     pub fn is_paid(&self) -> bool {
         self.status == OrderStatus::Paid
     }
+
+    pub fn is_voided(&self) -> bool {
+        self.status == OrderStatus::Voided
+    }
 }
 
 #[factory(Order)]
@@ -76,6 +88,11 @@ impl OrderFactory {
             status: OrderStatus::Pending,
             hold_expires_at: laravel::now().plus(10.minutes()).timestamp(),
             paid_at: None::<Timestamp>,
+            voided_at: None::<Timestamp>,
+            void_reason: None::<String>,
+            is_comp: false,
+            receipt_note: None::<String>,
+            receipt_image_path: None::<String>,
             payment_provider: None::<String>,
             payment_ref: None::<String>,
             workflow_run_id: None::<RunId>,

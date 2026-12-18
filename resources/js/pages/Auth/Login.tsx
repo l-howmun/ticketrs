@@ -73,7 +73,18 @@ export default function Login() {
                             />
                         </Field>
 
-                        <Field label="Password" error={errors.password}>
+                        <Field
+                            label="Password"
+                            error={errors.password}
+                            labelMeta={
+                                <Link
+                                    href="/forgot-password"
+                                    className="text-xs font-medium text-ink-muted transition-colors hover:text-brand-text"
+                                >
+                                    Forgot password?
+                                </Link>
+                            }
+                        >
                             <Input
                                 type="password"
                                 required

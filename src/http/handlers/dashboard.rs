@@ -44,6 +44,11 @@ struct OrderRow {
     quantity: i32,
     total_sen: i64,
     status: OrderStatus,
+    is_comp: bool,
+    voided_at: Option<String>,
+    void_reason: Option<String>,
+    receipt_note: Option<String>,
+    receipt_image_url: Option<String>,
     payment_provider: Option<String>,
     created_at: String,
 }
@@ -56,6 +61,7 @@ struct AttendeeRow {
     attendee_email: String,
     tier_name: String,
     checked_in_at: Option<String>,
+    is_voided: bool,
 }
 
 #[laravel::auth::page(home)]
@@ -176,22 +182,42 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .get()
         .await?;
 
+    let order_statuses: std::collections::HashMap<i64, OrderStatus> = Order::query()
+        .filter(Order::event_id.eq(event.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|o| (o.id, o.status))
+        .collect();
+
     let orders_list: Vec<OrderRow> = order_records
         .into_iter()
-        .map(|o| OrderRow {
-            id: o.id,
-            reference: o.reference,
-            buyer_name: o.buyer_name,
-            buyer_email: o.buyer_email,
-            tier_name: tier_names
-                .get(&o.ticket_tier_id)
-                .cloned()
-                .unwrap_or_else(|| "General".to_owned()),
-            quantity: o.quantity,
-            total_sen: o.total_sen,
-            status: o.status,
-            payment_provider: o.payment_provider,
-            created_at: o.created_at.to_string(),
+        .map(|o| {
+            let receipt_image_url = o
+                .receipt_image_path
+                .as_deref()
+                .map(|_| format!("/orders/{}/receipt-image", o.reference));
+
+            OrderRow {
+                id: o.id,
+                reference: o.reference,
+                buyer_name: o.buyer_name,
+                buyer_email: o.buyer_email,
+                tier_name: tier_names
+                    .get(&o.ticket_tier_id)
+                    .cloned()
+                    .unwrap_or_else(|| "General".to_owned()),
+                quantity: o.quantity,
+                total_sen: o.total_sen,
+                status: o.status,
+                is_comp: o.is_comp,
+                voided_at: o.voided_at.map(|ts| ts.to_string()),
+                void_reason: o.void_reason,
+                receipt_note: o.receipt_note,
+                receipt_image_url,
+                payment_provider: o.payment_provider,
+                created_at: o.created_at.to_string(),
+            }
         })
         .collect();
 
@@ -214,6 +240,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
                 .cloned()
                 .unwrap_or_else(|| "General".to_owned()),
             checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
+            is_voided: order_statuses.get(&t.order_id).copied() != Some(OrderStatus::Paid),
         })
         .collect();
 

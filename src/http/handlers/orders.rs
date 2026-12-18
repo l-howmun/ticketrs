@@ -7,7 +7,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::config::services::Stripe;
-use crate::http::handlers::{order_calendars, order_cancellations, order_payments, stripe_checkouts};
+use crate::http::handlers::{order_calendars, order_cancellations, order_payments, order_receipts, stripe_checkouts};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
 use crate::services::stripe;
 use crate::support::media;
@@ -135,6 +135,17 @@ pub async fn show(
         (None, false)
     };
 
+    let receipt_upload_url = if order.is_pending() && event.payment_provider == "manual_qr" {
+        Some(url::signed_route(order_receipts::store, &order)?)
+    } else {
+        None
+    };
+    let receipt_image_url = if order.receipt_image_path.is_some() {
+        Some(url::signed_route(order_receipts::show, &order)?)
+    } else {
+        None
+    };
+
     Ok(inertia::render(
         "Orders/Show",
         props! {
@@ -147,6 +158,8 @@ pub async fn show(
             cancelUrl => cancel_url,
             calendarUrl => calendar_url,
             paymentQrUrl => effective_payment_qr_url,
+            receiptUploadUrl => receipt_upload_url,
+            receiptImageUrl => receipt_image_url,
             stripeCheckoutUrl => stripe_checkout_url,
             stripeConfigured => stripe_configured,
         },

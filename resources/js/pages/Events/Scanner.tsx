@@ -334,7 +334,12 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                                             </div>
                                         </div>
 
-                                        {attendee.checked_in_at ? (
+                                        {attendee.is_voided ? (
+                                            <Badge tone="danger" size="md" className="shrink-0">
+                                                <ShieldAlert className="h-3.5 w-3.5" />
+                                                Voided
+                                            </Badge>
+                                        ) : attendee.checked_in_at ? (
                                             <Badge tone="success" size="md" className="shrink-0">
                                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                                 Admitted

@@ -54,6 +54,40 @@ pub enum Confirmation {
     Issued,
     AlreadyPaid,
     SoldOut,
+    Voided,
+}
+
+#[derive(Debug)]
+pub enum VoidOutcome {
+    Voided(Box<Order>),
+    NotPaid(OrderStatus),
+    WrongEvent,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CompOrderError {
+    #[error("The selected ticket tier does not belong to this event.")]
+    TierNotFound,
+    #[error("Quantity must be between 1 and 20 tickets.")]
+    InvalidQuantity,
+    #[error("Sold out — not enough tickets remaining in this tier.")]
+    SoldOut,
+    #[error("{0}")]
+    Unexpected(laravel::Error),
+}
+
+impl From<laravel::Error> for CompOrderError {
+    fn from(err: laravel::Error) -> Self {
+        Self::Unexpected(err)
+    }
+}
+
+pub struct CompOrderRequest {
+    pub event_id: i64,
+    pub ticket_tier_id: i64,
+    pub attendee_name: String,
+    pub attendee_email: String,
+    pub quantity: i32,
 }
 
 pub struct ReserveRequest {
@@ -215,6 +249,7 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
 
         match order.status {
             OrderStatus::Paid => return Ok(Confirmation::AlreadyPaid),
+            OrderStatus::Voided => return Ok(Confirmation::Voided),
             OrderStatus::Pending => {}
             OrderStatus::Expired | OrderStatus::Cancelled => {
                 let reclaimed = db::query!(
@@ -245,21 +280,7 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
         .update()
         .await?;
 
-        for _ in 0..order.quantity {
-            let code = generate_ticket_code();
-            let qr_payload = ticket_signer::sign(&code, order.event_id, order.ticket_tier_id);
-
-            create!(Ticket {
-                code,
-                order_id: order.id,
-                event_id: order.event_id,
-                ticket_tier_id: order.ticket_tier_id,
-                attendee_name: order.buyer_name.clone(),
-                attendee_email: order.buyer_email.clone(),
-                qr_payload,
-            })
-            .await?;
-        }
+        mint_tickets(&order).await?;
 
         Ok(Confirmation::Issued)
     })
@@ -272,6 +293,137 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
     }
 
     Ok(confirmation)
+}
+
+pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String>) -> laravel::Result<VoidOutcome> {
+    let now_ts = laravel::now().timestamp();
+    let trimmed_reason = reason
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty());
+
+    db::transaction_with_attempts(5, async |tx| {
+        let updated = db::query!(
+            tx,
+            "UPDATE orders
+             SET status = 'voided',
+                 voided_at = {now_ts},
+                 void_reason = {trimmed_reason},
+                 updated_at = {now_ts}
+             WHERE id = {order_id} AND event_id = {event_id} AND status = 'paid'"
+        )
+        .update()
+        .await?;
+
+        if updated == 0 {
+            let order = Order::find_or_fail(order_id).await?;
+            if order.event_id != event_id {
+                return Ok(VoidOutcome::WrongEvent);
+            }
+            return Ok(VoidOutcome::NotPaid(order.status));
+        }
+
+        let order = Order::find_or_fail(order_id).await?;
+
+        db::query!(
+            tx,
+            "UPDATE ticket_tiers
+             SET remaining = CASE
+                 WHEN remaining + {order.quantity} > capacity THEN capacity
+                 ELSE remaining + {order.quantity}
+             END,
+             updated_at = {now_ts}
+             WHERE id = {order.ticket_tier_id} AND event_id = {event_id}"
+        )
+        .update()
+        .await?;
+
+        Ok(VoidOutcome::Voided(Box::new(order)))
+    })
+    .await
+}
+
+pub async fn issue_comp_order(req: CompOrderRequest) -> Result<Order, CompOrderError> {
+    if !(1..=20).contains(&req.quantity) {
+        return Err(CompOrderError::InvalidQuantity);
+    }
+
+    let tier = TicketTier::query()
+        .filter(TicketTier::id.eq(req.ticket_tier_id) & TicketTier::event_id.eq(req.event_id))
+        .first()
+        .await?
+        .ok_or(CompOrderError::TierNotFound)?;
+
+    let now_ts = laravel::now().timestamp();
+    let reference = generate_order_reference();
+    let payment_ref = format!("COMP-{reference}");
+
+    let issued: Option<Order> = db::transaction_with_attempts(5, async |tx| {
+        let updated = db::query!(
+            tx,
+            "UPDATE ticket_tiers
+             SET remaining = remaining - {req.quantity}, updated_at = {now_ts}
+             WHERE id = {tier.id} AND event_id = {req.event_id} AND remaining >= {req.quantity}"
+        )
+        .update()
+        .await?;
+
+        if updated == 0 {
+            return Ok(None);
+        }
+
+        let order = create!(Order {
+            reference: reference.clone(),
+            event_id: req.event_id,
+            ticket_tier_id: tier.id,
+            buyer_name: req.attendee_name.clone(),
+            buyer_email: req.attendee_email.clone(),
+            quantity: req.quantity,
+            unit_price_sen: 0_i64,
+            total_sen: 0_i64,
+            status: OrderStatus::Paid,
+            hold_expires_at: now_ts,
+            paid_at: Some(now_ts),
+            is_comp: true,
+            payment_provider: Some("comp".to_owned()),
+            payment_ref: Some(payment_ref.clone()),
+        })
+        .await?;
+
+        mint_tickets(&order).await?;
+
+        Ok(Some(order))
+    })
+    .await?;
+
+    let Some(order) = issued else {
+        return Err(CompOrderError::SoldOut);
+    };
+
+    if let Err(error) = (OrderPaid { order_id: order.id }).dispatch().await {
+        tracing::error!(order_id = order.id, %error, "Failed to dispatch OrderPaid confirmation email for comp order");
+    }
+
+    Ok(order)
+}
+
+async fn mint_tickets(order: &Order) -> laravel::Result<()> {
+    for _ in 0..order.quantity {
+        let code = generate_ticket_code();
+        let qr_payload = ticket_signer::sign(&code, order.event_id, order.ticket_tier_id);
+
+        create!(Ticket {
+            code,
+            order_id: order.id,
+            event_id: order.event_id,
+            ticket_tier_id: order.ticket_tier_id,
+            attendee_name: order.buyer_name.clone(),
+            attendee_email: order.buyer_email.clone(),
+            qr_payload,
+        })
+        .await?;
+    }
+
+    Ok(())
 }
 
 pub async fn expire_and_release(order_id: i64) -> laravel::Result<bool> {
@@ -333,11 +485,12 @@ pub async fn process_payment_webhook(
         "paid" | "succeeded" | "1" => {
             let confirmation = confirm_paid(order.id, provider.to_owned(), provider_ref.to_owned()).await?;
 
-            if confirmation == Confirmation::SoldOut {
+            if confirmation == Confirmation::SoldOut || confirmation == Confirmation::Voided {
                 tracing::error!(
                     order.reference = order.reference.as_str(),
                     provider,
-                    "Payment arrived after the hold lapsed and the tier sold out; refund required"
+                    ?confirmation,
+                    "Payment arrived for a voided order or lapsed sold-out hold; refund required"
                 );
 
                 return Ok(WebhookOutcome::NeedsRefund);
