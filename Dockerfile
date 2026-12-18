@@ -29,7 +29,8 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=builder /app/target/release/ticketrs ./ticketrs
-COPY --from=frontend /app/public ./public
+COPY public ./public
+COPY --from=frontend /app/public/build ./public/build
 COPY resources/views ./resources/views
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod 0755 ./docker-entrypoint.sh \

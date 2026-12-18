@@ -1,0 +1,500 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: 'Release tag to build/publish (e.g. v1.0.0). Leave empty for a dry-run build of the selected ref.'
+                required: false
+                type: string
+                default: ''
+            dry_run:
+                description: 'Build Docker images and binary archives without pushing to GHCR or publishing a GitHub Release.'
+                required: false
+                type: boolean
+                default: true
+
+permissions: {}
+
+concurrency:
+    group: ${{ github.workflow }}-${{ inputs.tag || github.ref }}
+    cancel-in-progress: false
+
+env:
+    REGISTRY: ghcr.io
+
+jobs:
+    prepare:
+        name: Prepare Release Metadata
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        outputs:
+            tag: ${{ steps.meta.outputs.tag }}
+            ref: ${{ steps.meta.outputs.ref }}
+            sha: ${{ steps.meta.outputs.sha }}
+            image: ${{ steps.meta.outputs.image }}
+            publish: ${{ steps.meta.outputs.publish }}
+            prerelease: ${{ steps.meta.outputs.prerelease }}
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && inputs.tag || github.ref }}
+
+            - name: Resolve release parameters
+              id: meta
+              env:
+                  EVENT_NAME: ${{ github.event_name }}
+                  GITHUB_REF_NAME_VAL: ${{ github.ref_name }}
+                  GITHUB_REF_VAL: ${{ github.ref }}
+                  INPUT_TAG: ${{ inputs.tag }}
+                  INPUT_DRY_RUN: ${{ inputs.dry_run }}
+                  REPOSITORY: ${{ github.repository }}
+              run: |
+                  set -euo pipefail
+
+                  sha="$(git rev-parse HEAD)"
+                  short_sha="${sha:0:7}"
+                  image="${REGISTRY}/$(printf '%s' "${REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+
+                  if [[ "${EVENT_NAME}" == "push" ]]; then
+                      tag="${GITHUB_REF_NAME_VAL}"
+                      ref="${GITHUB_REF_VAL}"
+                      publish="true"
+                  else
+                      if [[ -n "${INPUT_TAG}" ]]; then
+                          tag="${INPUT_TAG}"
+                          ref="${INPUT_TAG}"
+                      elif [[ "${GITHUB_REF_VAL}" == refs/tags/v* ]]; then
+                          tag="${GITHUB_REF_NAME_VAL}"
+                          ref="${GITHUB_REF_VAL}"
+                      else
+                          tag="v0.0.0-dryrun-${short_sha}"
+                          ref="${GITHUB_REF_VAL}"
+                      fi
+
+                      if [[ "${INPUT_DRY_RUN}" == "false" ]]; then
+                          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                              echo "::error::Publishing via workflow_dispatch requires a valid semver tag like v1.0.0 (got: ${tag})."
+                              exit 1
+                          fi
+                          publish="true"
+                      else
+                          publish="false"
+                      fi
+                  fi
+
+                  if [[ "${tag}" == *-* ]]; then
+                      prerelease="true"
+                  else
+                      prerelease="false"
+                  fi
+
+                  {
+                      echo "tag=${tag}"
+                      echo "ref=${ref}"
+                      echo "sha=${sha}"
+                      echo "image=${image}"
+                      echo "publish=${publish}"
+                      echo "prerelease=${prerelease}"
+                  } >> "${GITHUB_OUTPUT}"
+
+                  echo "Resolved release metadata: tag=${tag}, ref=${ref}, sha=${short_sha}, image=${image}, publish=${publish}, prerelease=${prerelease}"
+
+    docker-build:
+        name: Docker (${{ matrix.platform }})
+        needs: prepare
+        runs-on: ${{ matrix.runner }}
+        permissions:
+            contents: read
+            packages: write
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - platform: linux/amd64
+                      arch: amd64
+                      runner: ubuntu-latest
+                    - platform: linux/arm64
+                      arch: arm64
+                      runner: ubuntu-24.04-arm
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.ref }}
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v3
+
+            - name: Log in to GHCR
+              if: needs.prepare.outputs.publish == 'true'
+              uses: docker/login-action@v3
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Extract OCI image labels
+              id: meta
+              uses: docker/metadata-action@v5
+              with:
+                  images: ${{ needs.prepare.outputs.image }}
+                  tags: |
+                      type=raw,value=${{ needs.prepare.outputs.tag }}
+                  labels: |
+                      org.opencontainers.image.title=TicketRS
+                      org.opencontainers.image.description=Fast, single-binary, self-hosted event ticketing & mobile QR check-in platform
+                      org.opencontainers.image.url=https://github.com/${{ github.repository }}
+                      org.opencontainers.image.source=https://github.com/${{ github.repository }}
+                      org.opencontainers.image.licenses=MIT
+                      org.opencontainers.image.version=${{ needs.prepare.outputs.tag }}
+                      org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+
+            - name: Build and push platform image by digest
+              id: build
+              uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  platforms: ${{ matrix.platform }}
+                  provenance: false
+                  labels: ${{ steps.meta.outputs.labels }}
+                  cache-from: type=gha,scope=docker-${{ matrix.arch }}
+                  cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
+                  outputs: >-
+                      ${{ needs.prepare.outputs.publish == 'true'
+                      && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', needs.prepare.outputs.image)
+                      || 'type=cacheonly' }}
+
+            - name: Export platform digest
+              if: needs.prepare.outputs.publish == 'true'
+              env:
+                  DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+                  set -euo pipefail
+                  mkdir -p "${RUNNER_TEMP}/digests"
+                  touch "${RUNNER_TEMP}/digests/${DIGEST#sha256:}"
+
+            - name: Upload platform digest
+              if: needs.prepare.outputs.publish == 'true'
+              uses: actions/upload-artifact@v4
+              with:
+                  name: docker-digest-${{ matrix.arch }}
+                  path: ${{ runner.temp }}/digests/*
+                  if-no-files-found: error
+                  retention-days: 1
+
+    docker-merge:
+        name: Docker Multi-Arch Manifest
+        needs: [prepare, docker-build]
+        if: needs.prepare.outputs.publish == 'true'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+            id-token: write
+            attestations: write
+        steps:
+            - name: Download platform digests
+              uses: actions/download-artifact@v4
+              with:
+                  path: ${{ runner.temp }}/digests
+                  pattern: docker-digest-*
+                  merge-multiple: true
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v3
+
+            - name: Log in to GHCR
+              uses: docker/login-action@v3
+              with:
+                  registry: ${{ env.REGISTRY }}
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Generate OCI tags and labels
+              id: meta
+              uses: docker/metadata-action@v5
+              with:
+                  images: ${{ needs.prepare.outputs.image }}
+                  flavor: |
+                      latest=false
+                  tags: |
+                      type=semver,pattern=v{{version}},value=${{ needs.prepare.outputs.tag }}
+                      type=semver,pattern={{version}},value=${{ needs.prepare.outputs.tag }}
+                      type=semver,pattern={{major}}.{{minor}},value=${{ needs.prepare.outputs.tag }}
+                      type=semver,pattern={{major}},value=${{ needs.prepare.outputs.tag }}
+                      type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease == 'false' }}
+                      type=sha,prefix=sha-
+                  labels: |
+                      org.opencontainers.image.title=TicketRS
+                      org.opencontainers.image.description=Fast, single-binary, self-hosted event ticketing & mobile QR check-in platform
+                      org.opencontainers.image.url=https://github.com/${{ github.repository }}
+                      org.opencontainers.image.source=https://github.com/${{ github.repository }}
+                      org.opencontainers.image.licenses=MIT
+                      org.opencontainers.image.version=${{ needs.prepare.outputs.tag }}
+                      org.opencontainers.image.revision=${{ needs.prepare.outputs.sha }}
+
+            - name: Create and push multi-arch manifest list
+              id: merge
+              env:
+                  IMAGE: ${{ needs.prepare.outputs.image }}
+                  RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+                  METADATA_JSON: ${{ steps.meta.outputs.json }}
+              run: |
+                  set -euo pipefail
+
+                  args=()
+                  while IFS= read -r tag; do
+                      args+=(-t "${tag}")
+                  done < <(jq -r '.tags[]' <<< "${METADATA_JSON}")
+
+                  if [[ "${#args[@]}" -eq 0 ]]; then
+                      echo "::error::docker/metadata-action produced no tags for ${RELEASE_TAG}"
+                      exit 1
+                  fi
+
+                  while IFS= read -r annotation; do
+                      args+=(--annotation "index:${annotation}")
+                  done < <(jq -r '.labels | to_entries[] | "\(.key)=\(.value)"' <<< "${METADATA_JSON}")
+
+                  digest_count=0
+                  for digest_file in "${RUNNER_TEMP}"/digests/*; do
+                      digest="$(basename "${digest_file}")"
+                      args+=("${IMAGE}@sha256:${digest}")
+                      digest_count=$((digest_count + 1))
+                  done
+
+                  if [[ "${digest_count}" -eq 0 ]]; then
+                      echo "::error::No platform digests found to merge"
+                      exit 1
+                  fi
+
+                  docker buildx imagetools create "${args[@]}"
+
+                  manifest_digest="$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "${IMAGE}:${RELEASE_TAG}" | jq -r '.')"
+                  echo "digest=${manifest_digest}" >> "${GITHUB_OUTPUT}"
+
+                  docker buildx imagetools inspect "${IMAGE}:${RELEASE_TAG}"
+
+            - name: Attest multi-arch container image
+              uses: actions/attest-build-provenance@v2
+              with:
+                  subject-name: ${{ needs.prepare.outputs.image }}
+                  subject-digest: ${{ steps.merge.outputs.digest }}
+                  push-to-registry: true
+
+    binaries:
+        name: Binary (${{ matrix.target }})
+        needs: prepare
+        runs-on: ${{ matrix.runner }}
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - target: x86_64-unknown-linux-gnu
+                      runner: ubuntu-latest
+                    - target: aarch64-unknown-linux-gnu
+                      runner: ubuntu-24.04-arm
+                    - target: aarch64-apple-darwin
+                      runner: macos-14
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Override .cargo/config.toml's shared local build-dir for rust-cache.
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            CARGO_PROFILE_RELEASE_STRIP: symbols
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.ref }}
+
+            - name: Set up Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: ${{ matrix.target }}
+
+            - name: Cache Cargo artifacts
+              uses: Swatinem/rust-cache@v2
+              with:
+                  key: release-${{ matrix.target }}
+                  cache-on-failure: true
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+
+            - name: Build frontend assets
+              run: |
+                  npm ci
+                  npm run build
+
+            - name: Build release binary
+              run: cargo build --release --locked --target "${{ matrix.target }}"
+
+            - name: Package self-contained release archive
+              env:
+                  RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+                  TARGET: ${{ matrix.target }}
+              run: |
+                  set -euo pipefail
+
+                  package="ticketrs-${RELEASE_TAG}-${TARGET}"
+                  stage_dir="${RUNNER_TEMP}/stage/${package}"
+                  out_dir="${RUNNER_TEMP}/dist"
+
+                  mkdir -p "${stage_dir}/resources" "${out_dir}"
+
+                  cp "target/${TARGET}/release/ticketrs" "${stage_dir}/ticketrs"
+                  chmod +x "${stage_dir}/ticketrs"
+
+                  test -f public/build/manifest.json
+                  cp -R public "${stage_dir}/public"
+                  cp -R resources/views "${stage_dir}/resources/views"
+                  cp .env.example LICENSE.md README.md "${stage_dir}/"
+
+                  # Avoid macOS AppleDouble (._*) metadata entries in release tarballs.
+                  COPYFILE_DISABLE=1 tar -czf "${out_dir}/${package}.tar.gz" -C "${RUNNER_TEMP}/stage" "${package}"
+
+                  tar -tzf "${out_dir}/${package}.tar.gz" | head -n 30
+
+            - name: Upload release archive
+              uses: actions/upload-artifact@v4
+              with:
+                  name: binary-${{ matrix.target }}
+                  path: ${{ runner.temp }}/dist/ticketrs-*.tar.gz
+                  if-no-files-found: error
+                  retention-days: 7
+
+    release:
+        name: Publish GitHub Release
+        needs: [prepare, docker-merge, binaries]
+        if: >-
+            needs.prepare.outputs.publish == 'true'
+            && (startsWith(github.ref, 'refs/tags/v')
+                || (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'v')))
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            id-token: write
+            attestations: write
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.ref }}
+
+            - name: Download binary archives
+              uses: actions/download-artifact@v4
+              with:
+                  path: release-assets
+                  pattern: binary-*
+                  merge-multiple: true
+
+            - name: Generate SHA256SUMS.txt
+              working-directory: release-assets
+              run: |
+                  set -euo pipefail
+                  LC_ALL=C sha256sum ticketrs-*.tar.gz > SHA256SUMS.txt
+                  cat SHA256SUMS.txt
+
+            - name: Attest release archives
+              uses: actions/attest-build-provenance@v2
+              with:
+                  subject-path: release-assets/ticketrs-*.tar.gz
+
+            - name: Build release notes
+              id: notes
+              env:
+                  RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+                  IMAGE: ${{ needs.prepare.outputs.image }}
+                  REPOSITORY: ${{ github.repository }}
+              run: |
+                  set -euo pipefail
+
+                  python3 - <<'PY'
+                  import os
+                  import re
+                  from pathlib import Path
+
+                  tag = os.environ["RELEASE_TAG"]
+                  version = tag.lstrip("v")
+                  image = os.environ["IMAGE"]
+                  repo = os.environ["REPOSITORY"]
+                  changelog_path = Path("CHANGELOG.md")
+                  out_path = Path(os.environ["RUNNER_TEMP"]) / "release-notes.md"
+                  gh_output = Path(os.environ["GITHUB_OUTPUT"])
+
+                  section = ""
+                  if changelog_path.is_file():
+                      content = changelog_path.read_text(encoding="utf-8")
+                      header_re = re.compile(
+                          rf"^##\s+\[?v?{re.escape(version)}\]?(?:\s|$).*$",
+                          re.MULTILINE,
+                      )
+                      match = header_re.search(content)
+                      if match:
+                          rest = content[match.end():]
+                          next_header = re.search(r"^##\s+", rest, re.MULTILINE)
+                          raw_section = rest[: next_header.start()] if next_header else rest
+                          section = raw_section.strip()
+
+                  snippet = f"""### Docker Image
+
+                  Multi-arch OCI images (`linux/amd64`, `linux/arm64`) are published to GitHub Container Registry:
+
+                  ```bash
+                  docker pull {image}:{tag}
+                  ```
+
+                  ### Prebuilt Binaries
+
+                  Download the archive for your platform (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, or `aarch64-apple-darwin`), verify its checksum, and run:
+
+                  ```bash
+                  curl -fsSLO https://github.com/{repo}/releases/download/{tag}/ticketrs-{tag}-x86_64-unknown-linux-gnu.tar.gz
+                  curl -fsSLO https://github.com/{repo}/releases/download/{tag}/SHA256SUMS.txt
+                  sha256sum -c --ignore-missing SHA256SUMS.txt
+
+                  tar -xzf ticketrs-{tag}-x86_64-unknown-linux-gnu.tar.gz
+                  cd ticketrs-{tag}-x86_64-unknown-linux-gnu
+                  cp .env.example .env
+                  ./ticketrs migrate --force
+                  ./ticketrs
+                  ```""".strip()
+
+                  if section:
+                      body = f"{section}\n\n---\n\n{snippet}\n"
+                      has_changelog = "true"
+                  else:
+                      body = f"{snippet}\n"
+                      has_changelog = "false"
+
+                  out_path.write_text(body, encoding="utf-8")
+                  with gh_output.open("a", encoding="utf-8") as fh:
+                      fh.write(f"has_changelog={has_changelog}\n")
+                  PY
+
+                  cat "${RUNNER_TEMP}/release-notes.md"
+
+            - name: Publish GitHub Release
+              uses: softprops/action-gh-release@v2
+              with:
+                  tag_name: ${{ needs.prepare.outputs.tag }}
+                  name: TicketRS ${{ needs.prepare.outputs.tag }}
+                  body_path: ${{ runner.temp }}/release-notes.md
+                  generate_release_notes: ${{ steps.notes.outputs.has_changelog != 'true' }}
+                  prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+                  make_latest: ${{ needs.prepare.outputs.prerelease == 'true' && 'false' || 'true' }}
+                  files: |
+                      release-assets/ticketrs-*.tar.gz
+                      release-assets/SHA256SUMS.txt

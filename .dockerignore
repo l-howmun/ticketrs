@@ -1,0 +1,44 @@
+# Version control & CI/editor metadata
+.git
+.github
+.agents
+.codex
+.cursor
+.idea
+.nova
+.vite
+.vscode
+.zed
+.DS_Store
+Thumbs.db
+.gitleaksignore
+
+# Local Cargo & Node build outputs / caches
+target
+node_modules
+bootstrap/ssr
+public/build
+public/hot
+.cargo/config.local.toml
+
+# Runtime storage, local databases, logs & secrets
+storage
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Non-runtime repository directories
+benchmarks
+deploy
+tests
+docker-compose.yml
+docker-compose.*.yml
