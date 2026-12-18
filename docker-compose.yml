@@ -1,5 +1,11 @@
+# Single-container default: `docker compose up -d` starts `app` with the embedded queue worker
+# and scheduler enabled (`TICKET_EMBEDDED_WORKER=true`, `TICKET_EMBEDDED_SCHEDULER=true`).
+#
+# To scale out to dedicated worker/scheduler containers (or multiple web replicas):
+#   TICKET_EMBEDDED_WORKER=false docker compose --profile separate-worker up -d
+
 services:
-    web:
+    app:
         build: .
         ports:
             - '8000:8000'
@@ -11,31 +17,73 @@ services:
             APP_URL: ${APP_URL:-http://localhost:8000}
             TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
             TICKET_HOLD_SECONDS: ${TICKET_HOLD_SECONDS:-600}
-            DB_CONNECTION: sqlite
-            DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
-            QUEUE_CONNECTION: database
-            SESSION_DRIVER: database
-            CACHE_STORE: database
+            TICKET_EMBEDDED_WORKER: ${TICKET_EMBEDDED_WORKER:-true}
+            TICKET_EMBEDDED_SCHEDULER: ${TICKET_EMBEDDED_SCHEDULER:-true}
+            TICKET_AUTO_MIGRATE: ${TICKET_AUTO_MIGRATE:-true}
+            DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+            DATABASE_URL: ${DATABASE_URL:-sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+            SESSION_DRIVER: ${SESSION_DRIVER:-database}
+            CACHE_STORE: ${CACHE_STORE:-database}
         volumes:
             - ticketrs_data:/app/storage/app
+        healthcheck:
+            test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:8000/up >/dev/null || exit 1']
+            interval: 30s
+            timeout: 5s
+            retries: 3
+            start_period: 15s
+        stop_grace_period: 30s
         restart: unless-stopped
 
     worker:
         build: .
-        command: ['./ticketrs', 'queue:work']
+        profiles: ['separate-worker']
+        command: ['queue:work']
         environment:
             APP_NAME: ${APP_NAME:-TicketRS}
             APP_ENV: production
             APP_DEBUG: 'false'
             APP_KEY: ${APP_KEY:?Set APP_KEY in .env before starting}
+            APP_URL: ${APP_URL:-http://localhost:8000}
             TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
-            DB_CONNECTION: sqlite
-            DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
-            QUEUE_CONNECTION: database
+            TICKET_EMBEDDED_WORKER: 'false'
+            TICKET_EMBEDDED_SCHEDULER: 'false'
+            DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+            DATABASE_URL: ${DATABASE_URL:-sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+            CACHE_STORE: ${CACHE_STORE:-database}
         volumes:
             - ticketrs_data:/app/storage/app
         depends_on:
-            - web
+            app:
+                condition: service_healthy
+        stop_grace_period: 30s
+        restart: unless-stopped
+
+    scheduler:
+        build: .
+        profiles: ['separate-worker']
+        command: ['schedule:work']
+        environment:
+            APP_NAME: ${APP_NAME:-TicketRS}
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: ${APP_KEY:?Set APP_KEY in .env before starting}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Set TICKET_SIGNING_SECRET in .env (min 32 random chars)}
+            TICKET_EMBEDDED_WORKER: 'false'
+            TICKET_EMBEDDED_SCHEDULER: 'false'
+            DB_CONNECTION: ${DB_CONNECTION:-sqlite}
+            DATABASE_URL: ${DATABASE_URL:-sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000}
+            QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+            CACHE_STORE: ${CACHE_STORE:-database}
+        volumes:
+            - ticketrs_data:/app/storage/app
+        depends_on:
+            app:
+                condition: service_healthy
+        stop_grace_period: 30s
         restart: unless-stopped
 
 volumes:

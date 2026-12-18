@@ -60,6 +60,24 @@ pub struct Ticketing {
     /// Reverse proxies or load balancers allowed to set `X-Forwarded-*` (IPs, CIDRs, or `*`).
     #[env("TRUSTED_PROXIES", separator = ",")]
     pub trusted_proxies: Vec<String>,
+
+    /// Supervise an embedded `queue:work` process inside `serve` for zero-config single-container hosting.
+    /// Set to `false` when running dedicated worker replicas or multiple web instances.
+    #[env("TICKET_EMBEDDED_WORKER", default = true)]
+    pub embedded_worker: bool,
+
+    /// Supervise `schedule:work` alongside the embedded worker (only active when `embedded_worker` is `true`).
+    /// Set to `false` when an external cron invokes `schedule:run`.
+    #[env("TICKET_EMBEDDED_SCHEDULER", default = true)]
+    pub embedded_scheduler: bool,
+
+    /// Seconds the embedded queue worker sleeps when the queue is empty (`queue:work --sleep`).
+    #[env("TICKET_WORKER_SLEEP", default = 3)]
+    pub worker_sleep: u64,
+
+    /// Concurrent jobs processed by the embedded queue worker (`queue:work --concurrency`, minimum 1).
+    #[env("TICKET_WORKER_CONCURRENCY", default = 1)]
+    pub worker_concurrency: u16,
 }
 
 /// Shortest webhook secret accepted, so secrets can't be guessed through the webhook endpoint.
@@ -74,6 +92,14 @@ impl Ticketing {
     pub fn has_production_safe_signing_secret(&self) -> bool {
         let secret = self.signing_secret.trim();
         !secret.is_empty() && secret != DEV_SIGNING_SECRET && secret.len() >= 32
+    }
+
+    pub fn embedded_scheduler_enabled(&self) -> bool {
+        self.embedded_worker && self.embedded_scheduler
+    }
+
+    pub fn effective_worker_concurrency(&self) -> u16 {
+        self.worker_concurrency.max(1)
     }
 }
 
