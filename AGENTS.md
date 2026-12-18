@@ -49,4 +49,5 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `ticketrs-design-system` — Applying TicketRS's `DESIGN.md` tokens, typography rules, action hierarchy, and `resources/js/components/ui/` primitives.
 - `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.

@@ -11,11 +11,9 @@ Consult `<docs>/inertia.md` (via `node .agents/skills/writing-laravel-rust-apps/
 
 - `resources/js/app.tsx` — Inertia client entry point.
 - `resources/js/pages/` — Page components matching `inertia::render("Posts/Index", ...)` → `resources/js/pages/Posts/Index.tsx`.
-- `resources/js/components/ui/` — TicketRS micro design system primitives (`Button`, `ButtonLink`, `ButtonAnchor`, `Card`, `SectionLabel`, `Badge`, `Banner`, `Field`, `Input`, `Textarea`, `Select`, `StatCard`, `EmptyState`).
 - `resources/js/pages/Error.tsx` — Custom Inertia error page.
 - `resources/views/app.html` — Root HTML template.
-- `resources/css/app.css` — Tailwind CSS v4 entry point and `@theme` semantic design tokens.
-- `DESIGN.md` — Canonical TicketRS design system reference.
+- `resources/css/app.css` — Tailwind CSS v4 entry point.
 - `src/http/middleware/handle_inertia_requests.rs` — Shared props, root view, error page, and asset versioning.
 
 Put reusable components in `resources/js/components/`, layouts in `resources/js/layouts/`, and shared types in `resources/js/types/`. Keep types used by only one page in the page file.
@@ -35,7 +33,6 @@ Put reusable components in `resources/js/components/`, layouts in `resources/js/
 - Always use Inertia's `<Link>` component (not `<a>` tags) for internal links so navigation stays client-side.
 - Prefer Inertia's `<Form>` component from `@inertiajs/react` for form submissions (it handles CSRF, validation errors, `processing`, and resets cleanly). Use `useForm` only when you need programmatic control, and never submit raw `<form>` elements without Inertia.
 - Always handle the initial `undefined` state with a loading or skeleton state when rendering deferred props.
-- Follow `DESIGN.md` for all UI changes: use the semantic `@theme` tokens in `resources/css/app.css` (`canvas`, `surface*`, `line*`, `ink*`, `brand*`, `success*`, `warning*`, `danger*`, `info*`) and reuse `resources/js/components/ui/` primitives instead of raw `zinc-*`/`emerald-*` classes or duplicated form/button/card markup.
 - Configure Tailwind CSS v4 theme tokens in `resources/css/app.css` with `@import "tailwindcss";` and `@theme` (do not create a `tailwind.config.js`). Avoid deprecated v3 utilities (`bg-opacity-*` → `bg-blue-500/50`, `flex-shrink-*` → `shrink-*`, `flex-grow-*` → `grow-*`), prefer `gap-*` over margins for spacing between siblings, and match existing `dark:` variants if the app supports dark mode.
 - If SSR is enabled, keep initial server and client renders identical—pass timestamps, locale, or random values from Rust props, or initialize browser-only state inside `useEffect`.
 - If frontend changes aren't appearing or you hit a Vite manifest error, run `npm run build` (or ensure `npm run dev` is running).
