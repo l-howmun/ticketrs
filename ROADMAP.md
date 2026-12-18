@@ -27,14 +27,14 @@ Everything an organizer needs to confidently run a real event this weekend:
 
 ---
 
-## Public Launch — `v1.0` (Zero-Friction Self-Hosting)
+## Shipped — `v1.0` (Public Launch — Zero-Friction Self-Hosting)
 
 Making TicketRS effortless to evaluate, deploy, and share:
 
-- [ ] **Pre-Built Container Images & Releases** ([#12](https://github.com/l-howmun/ticketrs/issues/12)): Multi-arch GHCR Docker images (`ghcr.io/l-howmun/ticketrs`) and precompiled release binaries so a $5 VPS starts in seconds without compiling Rust.
-- [ ] **Single-Container Default** ([#13](https://github.com/l-howmun/ticketrs/issues/13)): Optional in-process background hold/queue runner so hobbyist self-hosters can run one container cleanly.
-- [ ] **Brand Identity & Docs Refresh** ([#14](https://github.com/l-howmun/ticketrs/issues/14)): SVG logo, GitHub social preview card, live public demo instance, screenshots & QR scanner GIF, and a clear comparison guide in `README.md`.
-- [ ] **One-Click Deploy Templates** ([#15](https://github.com/l-howmun/ticketrs/issues/15)): Ready-to-use templates for Docker Compose, Coolify, Fly.io, and Railway.
+- [x] **Pre-Built Container Images & Releases** ([#12](https://github.com/l-howmun/ticketrs/issues/12)): Multi-arch GHCR Docker images (`ghcr.io/l-howmun/ticketrs`) and precompiled release binaries so a $5 VPS starts in seconds without compiling Rust.
+- [x] **Single-Container Default** ([#13](https://github.com/l-howmun/ticketrs/issues/13)): Optional in-process background hold/queue runner so hobbyist self-hosters can run one container cleanly.
+- [x] **Brand Identity & Docs Refresh** ([#14](https://github.com/l-howmun/ticketrs/issues/14)): SVG logo, GitHub social preview card, live public demo instance, screenshots & QR scanner GIF, and a clear comparison guide in `README.md`.
+- [x] **One-Click Deploy Templates** ([#15](https://github.com/l-howmun/ticketrs/issues/15)): Ready-to-use templates for Docker Compose, Coolify, Fly.io, and Railway.
 
 ---
 

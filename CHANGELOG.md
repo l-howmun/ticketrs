@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-19
+
+### Added
+- **Single-Container Default & Embedded Background Worker ([#13](https://github.com/l-howmun/ticketrs/issues/13)):**
+  - Overridden `serve` command supervising `queue:work` and `schedule:work` via `TICKET_EMBEDDED_WORKER` / `TICKET_EMBEDDED_SCHEDULER` (default `true`, opt-out via `--no-worker` / `false`), with bounded exponential crash backoff and graceful `SIGTERM` shutdown.
+  - Added `docker-entrypoint.sh` (`exec` PID 1 + `TICKET_AUTO_MIGRATE`), pinned `rust:1.100-trixie` / `debian:trixie-slim` `Dockerfile` with `/up` `HEALTHCHECK`, and simplified `docker-compose.yml` to a single-container default (with optional `separate-worker` profile).
+- **Multi-Arch GHCR Container Images & Precompiled Release Binaries ([#12](https://github.com/l-howmun/ticketrs/issues/12)):**
+  - Added `.github/workflows/release.yml` building native `linux/amd64` + `linux/arm64` OCI images to `ghcr.io/l-howmun/ticketrs` with Sigstore build provenance attestations.
+  - Added self-contained `tar.gz` release archives (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`) bundling built frontend assets, views, `.env.example`, and `SHA256SUMS.txt`.
+- **One-Click Deploy Templates ([#15](https://github.com/l-howmun/ticketrs/issues/15)):**
+  - Added ready-to-deploy configs and guides under `deploy/` for Docker Compose + Caddy (with optional PostgreSQL 18 + separate worker/scheduler override), Fly.io, Coolify, and Railway.
+- **Brand Identity, Screenshots, Sandbox Demo & README Refresh ([#14](https://github.com/l-howmun/ticketrs/issues/14)):**
+  - Added TicketRS geometric SVG logo lockups, `favicon.svg`, white-label-aware `<BrandMark />`, and a `1280×640` dark-mode OpenGraph social preview card (`public/brand/social-preview.{svg,png}`).
+  - Added live dark-mode UI screenshots (`docs/assets/`), a `deploy/demo/` live sandbox Compose setup, and a refreshed `README.md` with comparison table and 60-second quick start.
+
 ## [0.5.0] - 2026-12-18
 
 ### Added
