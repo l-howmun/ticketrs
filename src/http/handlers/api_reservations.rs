@@ -21,6 +21,8 @@ pub struct ApiReserveInput {
     pub buyer_email: String,
     #[validate(min_value(1), max_value(20))]
     pub quantity: i32,
+    #[validate(max_length(40))]
+    pub promo_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
 }
@@ -37,6 +39,7 @@ pub async fn store(
         buyer_email: input.buyer_email,
         quantity: input.quantity,
         client_ip: request.ip().to_string(),
+        promo_code: input.promo_code,
         answers: input.answers,
     })
     .await;
@@ -52,6 +55,8 @@ pub async fn store(
                     "order_url": order_url,
                     "status": order.status,
                     "quantity": order.quantity,
+                    "promo_code": order.promo_code,
+                    "discount_sen": order.discount_sen,
                     "total_sen": order.total_sen,
                     "hold_expires_at": order.hold_expires_at.to_string(),
                 })),
@@ -104,6 +109,13 @@ pub async fn store(
             Json(json!({
                 "error": "tier_not_found",
                 "message": "Ticket tier not found for this event.",
+            })),
+        )),
+        Err(ReserveError::InvalidPromoCode(message)) => Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({
+                "error": "invalid_promo_code",
+                "message": message,
             })),
         )),
         Err(ReserveError::InvalidAnswers(errors)) => Err(errors.into()),

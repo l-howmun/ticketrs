@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -10,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::ticketing::Ticketing;
 use crate::events::OrderPaid;
-use crate::models::{Event, EventQuestion, Order, OrderAnswer, OrderStatus, QuestionFieldType, Ticket, TicketTier};
+use crate::models::{
+    Event, EventQuestion, Order, OrderAnswer, OrderStatus, PromoCode, QuestionFieldType, Ticket, TicketTier,
+};
 use crate::services::ticket_signer;
 use crate::workflows::{HoldReservation, PaymentSignal, payment_token};
 
@@ -33,6 +36,8 @@ pub enum ReserveError {
     FreeOrderLimitReached,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
+    #[error("{0}")]
+    InvalidPromoCode(String),
     #[error("Registration answers failed validation.")]
     InvalidAnswers(InvalidInput),
     #[error("{0}")]
@@ -103,7 +108,65 @@ pub struct ReserveRequest {
     pub buyer_email: String,
     pub quantity: i32,
     pub client_ip: String,
+    pub promo_code: Option<String>,
     pub answers: BTreeMap<String, Option<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PromoValidationError {
+    NotFound,
+    Inactive,
+    Expired,
+    TierMismatch,
+    Exhausted,
+}
+
+impl PromoValidationError {
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::NotFound => "Promo code not found for this event.",
+            Self::Inactive => "This promo code is no longer active.",
+            Self::Expired => "This promo code has expired.",
+            Self::TierMismatch => "This promo code does not apply to the selected ticket tier.",
+            Self::Exhausted => "This promo code has reached its maximum number of redemptions.",
+        }
+    }
+}
+
+pub async fn validate_promo_code(
+    event_id: i64,
+    ticket_tier_id: i64,
+    raw_code: &str,
+    subtotal_sen: i64,
+    now: laravel::time::Timestamp,
+) -> laravel::Result<Result<(PromoCode, i64), PromoValidationError>> {
+    let normalized = PromoCode::normalize_code(raw_code);
+    let Some(promo) = PromoCode::query()
+        .filter(PromoCode::event_id.eq(event_id) & PromoCode::code.eq(&normalized))
+        .first()
+        .await?
+    else {
+        return Ok(Err(PromoValidationError::NotFound));
+    };
+
+    if !promo.is_active {
+        return Ok(Err(PromoValidationError::Inactive));
+    }
+
+    if promo.is_expired_at(now) {
+        return Ok(Err(PromoValidationError::Expired));
+    }
+
+    if !promo.applies_to_tier(ticket_tier_id) {
+        return Ok(Err(PromoValidationError::TierMismatch));
+    }
+
+    if promo.is_exhausted() {
+        return Ok(Err(PromoValidationError::Exhausted));
+    }
+
+    let discount_sen = promo.compute_discount_sen(subtotal_sen);
+    Ok(Ok((promo, discount_sen)))
 }
 
 struct NormalizedAnswer {
@@ -136,7 +199,28 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     let now_ts = now.timestamp();
     let hold_expires_at = now.plus(hold_seconds.seconds()).timestamp();
     let reference = generate_order_reference();
-    let total_sen = tier.price_sen * i64::from(req.quantity);
+    let subtotal_sen = tier.price_sen * i64::from(req.quantity);
+
+    let normalized_promo_code = req
+        .promo_code
+        .as_deref()
+        .map(PromoCode::normalize_code)
+        .filter(|code| !code.is_empty());
+
+    let (applied_promo, discount_sen) = match normalized_promo_code.as_deref() {
+        Some(_) if subtotal_sen == 0 => {
+            return Err(ReserveError::InvalidPromoCode(
+                "Promo codes cannot be applied to free tickets.".to_owned(),
+            ));
+        }
+        Some(code) => match validate_promo_code(event.id, tier.id, code, subtotal_sen, now_ts).await? {
+            Ok((promo, discount)) => (Some(promo), discount),
+            Err(err) => return Err(ReserveError::InvalidPromoCode(err.message().to_owned())),
+        },
+        None => (None, 0_i64),
+    };
+
+    let total_sen = (subtotal_sen - discount_sen).max(0);
 
     if total_sen > 0 {
         let active_holds = Order::query().filter(
@@ -159,9 +243,37 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         if exceeds(by_ip, ticketing.max_active_holds_per_ip) {
             return Err(ReserveError::TooManyHoldsFromNetwork);
         }
+    } else if let Some(ref promo) = applied_promo {
+        // Capped comp codes enforce their own max_redemptions atomically; uncapped promo comps
+        // still apply both per-email and per-IP anti-scalping caps for this code on the event.
+        if promo.max_redemptions.is_none() {
+            let promo_claims = Order::query().filter(
+                Order::event_id.eq(event.id)
+                    & Order::promo_code_id.eq(Some(promo.id))
+                    & Order::status.eq(OrderStatus::Paid),
+            );
+            let by_email = promo_claims
+                .clone()
+                .filter(Order::buyer_email.eq(&req.buyer_email))
+                .count()
+                .await?;
+            let by_ip = promo_claims
+                .filter(Order::client_ip.eq(req.client_ip.as_str()))
+                .count()
+                .await?;
+            if exceeds(by_email, ticketing.max_free_orders_per_email)
+                || exceeds(by_ip, ticketing.max_free_orders_per_ip)
+            {
+                return Err(ReserveError::FreeOrderLimitReached);
+            }
+        }
     } else {
-        let free_claims = Order::query()
-            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid) & Order::total_sen.eq(0));
+        let free_claims = Order::query().filter(
+            Order::event_id.eq(event.id)
+                & Order::status.eq(OrderStatus::Paid)
+                & Order::total_sen.eq(0)
+                & Order::is_comp.eq(false),
+        );
 
         let by_email = free_claims
             .clone()
@@ -178,7 +290,13 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         }
     }
 
-    let reserved: Option<Order> = db::transaction_with_attempts(5, async |tx| {
+    let promo_unavailable = AtomicBool::new(false);
+    let promo_code_id = applied_promo.as_ref().map(|p| p.id);
+    let promo_code_snapshot = applied_promo.as_ref().map(|p| p.code.clone());
+
+    let reserved_result: laravel::Result<Option<Order>> = db::transaction_with_attempts(5, async |tx| {
+        promo_unavailable.store(false, Ordering::SeqCst);
+
         let updated = db::query!(
             tx,
             "UPDATE ticket_tiers
@@ -192,6 +310,34 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             return Ok(None);
         }
 
+        if let Some(promo_id) = promo_code_id {
+            let is_active = true;
+            let promo_updated = db::query!(
+                tx,
+                "UPDATE promo_codes
+                 SET redeemed_count = redeemed_count + 1, updated_at = {now_ts}
+                 WHERE id = {promo_id}
+                   AND event_id = {req.event_id}
+                   AND (ticket_tier_id IS NULL OR ticket_tier_id = {tier.id})
+                   AND is_active = {is_active}
+                   AND (max_redemptions IS NULL OR redeemed_count < max_redemptions)
+                   AND (expires_at IS NULL OR expires_at > {now_ts})"
+            )
+            .update()
+            .await?;
+
+            if promo_updated == 0 {
+                // Roll back the tier decrement atomically by aborting the transaction.
+                promo_unavailable.store(true, Ordering::SeqCst);
+                let mut error = InvalidInput::new();
+                error.add(
+                    "promo_code",
+                    "This promo code is no longer available or has reached its maximum number of redemptions.",
+                );
+                return Err(error.into());
+            }
+        }
+
         let order = create!(Order {
             reference: reference.clone(),
             event_id: req.event_id,
@@ -200,6 +346,9 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             buyer_email: req.buyer_email.clone(),
             quantity: req.quantity,
             unit_price_sen: tier.price_sen,
+            promo_code_id,
+            promo_code: promo_code_snapshot.clone(),
+            discount_sen,
             total_sen,
             status: OrderStatus::Pending,
             hold_expires_at,
@@ -219,7 +368,17 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
 
         Ok(Some(order))
     })
-    .await?;
+    .await;
+
+    let reserved = match reserved_result {
+        Ok(value) => value,
+        Err(_err) if promo_unavailable.load(Ordering::SeqCst) => {
+            return Err(ReserveError::InvalidPromoCode(
+                "This promo code is no longer available or has reached its maximum number of redemptions.".to_owned(),
+            ));
+        }
+        Err(err) => return Err(err.into()),
+    };
 
     let Some(mut order) = reserved else {
         return Err(ReserveError::SoldOut);
@@ -241,14 +400,20 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     })
     .await;
 
-    // Free tickets confirm immediately without waiting for an external payment gateway.
+    // Free and 100%-discounted comp orders confirm immediately without an external payment gateway.
     if total_sen == 0 {
-        confirm_paid(order.id, "free".to_owned(), format!("FREE-{}", order.reference)).await?;
+        let (provider, prefix) = if applied_promo.is_some() {
+            ("promo_comp", "PROMO")
+        } else {
+            ("free", "FREE")
+        };
+        let payment_ref = format!("{prefix}-{}", order.reference);
+        confirm_paid(order.id, provider.to_owned(), payment_ref.clone()).await?;
         let _ = workflow::resume(
             payment_token(order.id),
             PaymentSignal::Paid {
-                provider: "free".to_owned(),
-                provider_ref: format!("FREE-{}", order.reference),
+                provider: provider.to_owned(),
+                provider_ref: payment_ref,
             },
         )
         .await;
@@ -288,6 +453,17 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
 
                 if reclaimed == 0 {
                     return Ok(Confirmation::SoldOut);
+                }
+
+                if let Some(promo_id) = order.promo_code_id {
+                    db::query!(
+                        tx,
+                        "UPDATE promo_codes
+                         SET redeemed_count = redeemed_count + 1, updated_at = {now_ts}
+                         WHERE id = {promo_id}"
+                    )
+                    .update()
+                    .await?;
                 }
             }
         }
@@ -361,6 +537,10 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
         )
         .update()
         .await?;
+
+        if let Some(promo_id) = order.promo_code_id {
+            release_promo_redemption(tx, promo_id, now_ts).await?;
+        }
 
         Ok(VoidOutcome::Voided(Box::new(order)))
     })
@@ -590,9 +770,31 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
         .update()
         .await?;
 
+        if let Some(promo_id) = order.promo_code_id {
+            release_promo_redemption(tx, promo_id, now_ts).await?;
+        }
+
         Ok(true)
     })
     .await
+}
+
+async fn release_promo_redemption(
+    tx: &mut db::Transaction<'_>,
+    promo_id: i64,
+    now_ts: laravel::time::Timestamp,
+) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "UPDATE promo_codes
+         SET redeemed_count = CASE WHEN redeemed_count > 0 THEN redeemed_count - 1 ELSE 0 END,
+             updated_at = {now_ts}
+         WHERE id = {promo_id}"
+    )
+    .update()
+    .await?;
+
+    Ok(())
 }
 
 fn exceeds(count: u64, cap: u64) -> bool {

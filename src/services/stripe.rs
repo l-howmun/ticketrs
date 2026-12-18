@@ -161,9 +161,23 @@ pub async fn create_checkout_session(
     signed_order_url: &str,
 ) -> Result<CheckoutSession, CheckoutError> {
     let currency = event.currency.to_lowercase();
-    let unit_amount = order.unit_price_sen.to_string();
-    let quantity = order.quantity.to_string();
-    let product_name = format!("{} — {}", event.title, tier.name);
+    let (unit_amount, quantity, product_name) = if order.discount_sen > 0 {
+        let promo_label = order.promo_code.as_deref().unwrap_or("DISCOUNT");
+        (
+            order.total_sen.to_string(),
+            "1".to_owned(),
+            format!(
+                "{} — {} × {} (Promo: {})",
+                event.title, tier.name, order.quantity, promo_label
+            ),
+        )
+    } else {
+        (
+            order.unit_price_sen.to_string(),
+            order.quantity.to_string(),
+            format!("{} — {}", event.title, tier.name),
+        )
+    };
     let idempotency_key = format!("ticketrs-checkout-{}", order.reference);
 
     let response = client::post(CHECKOUT_SESSIONS_URL)

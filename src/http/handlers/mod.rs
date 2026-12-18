@@ -22,6 +22,7 @@ pub mod orders;
 pub mod passwords;
 pub mod payment_qr_images;
 pub mod payment_settings;
+pub mod promo_codes;
 pub mod social;
 pub mod stripe_checkouts;
 pub mod stripe_webhooks;

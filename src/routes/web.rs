@@ -7,7 +7,7 @@ use crate::http::handlers::{
     attendee_exports, auth, check_ins, comp_orders, dashboard, event_broadcasts, event_cover_images,
     event_duplications, event_payment_qrs, event_questions, events, media, order_approvals, order_calendars,
     order_cancellations, order_payments, order_receipts, order_voids, orders, passwords, payment_qr_images,
-    payment_settings, social, stripe_checkouts, ticket_recoveries, waitlists,
+    payment_settings, promo_codes, social, stripe_checkouts, ticket_recoveries, waitlists,
 };
 
 pub fn routes(route: &mut Router) {
@@ -21,6 +21,9 @@ pub fn routes(route: &mut Router) {
     route
         .post("/events/{event}/waitlist", waitlists::store)
         .middleware(Throttle::per_minute(5).and(Limit::per_hour(15)).bucket("waitlist"));
+    route
+        .post("/events/{event}/promo-codes/preview", promo_codes::preview)
+        .middleware(Throttle::per_minute(20).bucket("promo_preview"));
     route.get("/orders/{order}", orders::show);
     route.get("/orders/{order}/calendar.ics", order_calendars::show);
     route.get("/tickets/recover", ticket_recoveries::create);
@@ -98,6 +101,15 @@ pub fn routes(route: &mut Router) {
         route.delete(
             "/dashboard/events/{event}/questions/{question}",
             event_questions::destroy,
+        );
+        route.post("/dashboard/events/{event}/promo-codes", promo_codes::store);
+        route.put(
+            "/dashboard/events/{event}/promo-codes/{promo_code}",
+            promo_codes::update,
+        );
+        route.delete(
+            "/dashboard/events/{event}/promo-codes/{promo_code}",
+            promo_codes::destroy,
         );
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);
         route.post("/dashboard/orders/{order}/void", order_voids::store);

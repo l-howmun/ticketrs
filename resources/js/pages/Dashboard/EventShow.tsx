@@ -17,6 +17,7 @@ import { useState } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
+import PromoCodesPanel from '../../components/PromoCodesPanel';
 import RegistrationQuestionsEditor from '../../components/RegistrationQuestionsEditor';
 import WaitlistAndBroadcastPanel from '../../components/WaitlistAndBroadcastPanel';
 import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, Input, SectionLabel } from '../../components/ui';
@@ -29,6 +30,7 @@ import {
     type EventRecord,
     type OrderAnswer,
     type OrderStatus,
+    type PromoCodeRecord,
     type SharedPageProps,
     type TicketTier,
     type WaitlistEntry,
@@ -41,6 +43,8 @@ interface OrderRow {
     buyer_email: string;
     tier_name: string;
     quantity: number;
+    promo_code: string | null;
+    discount_sen: number;
     total_sen: number;
     status: OrderStatus;
     is_comp: boolean;
@@ -69,6 +73,7 @@ interface Props {
     event: EventRecord;
     tiers: TicketTier[];
     questions: EventQuestion[];
+    promoCodes: PromoCodeRecord[];
     orders: OrderRow[];
     attendees: AttendeeRow[];
     waitlistEntries: WaitlistEntry[];
@@ -93,6 +98,7 @@ export default function EventShow({
     event,
     tiers,
     questions,
+    promoCodes,
     orders,
     attendees,
     waitlistEntries,
@@ -369,6 +375,12 @@ export default function EventShow({
                                                     </span>
                                                     <span className="font-medium text-ink">{order.buyer_name}</span>
                                                     {order.is_comp && <Badge tone="info">Comp</Badge>}
+                                                    {order.promo_code && order.discount_sen > 0 && (
+                                                        <Badge tone="brand" mono>
+                                                            {order.promo_code} −
+                                                            {formatMoney(order.discount_sen, event.currency, locale)}
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                                 <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
                                                     {order.tier_name} × {order.quantity} ·{' '}
@@ -517,6 +529,10 @@ export default function EventShow({
                         )}
                     </Card>
                 </div>
+            </div>
+
+            <div className="mt-6">
+                <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
             </div>
 
             <div className="mt-6">
