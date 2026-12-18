@@ -10,5 +10,81 @@
     --font-sans:
         'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Surface & border ladder */
+    --color-canvas: #09090b;
+    --color-surface: #121215;
+    --color-surface-elevated: #18181b;
+    --color-surface-inset: #0c0c0f;
+    --color-line: #27272a;
+    --color-line-strong: #3f3f46;
+
+    /* Ink hierarchy */
+    --color-ink: #fafafa;
+    --color-ink-secondary: #d4d4d8;
+    --color-ink-muted: #a1a1aa;
+    --color-ink-subtle: #71717a;
+
+    /* Brand accent (override these 5 tokens to re-skin a self-hosted instance) */
+    --color-brand: #10b981;
+    --color-brand-hover: #34d399;
+    --color-brand-text: #34d399;
+    --color-brand-soft: #6ee7b7;
+    --color-brand-ink: #09090b;
+
+    /* Semantic feedback states */
+    --color-success: #10b981;
+    --color-success-soft: #6ee7b7;
+    --color-success-text: #a7f3d0;
+
+    --color-warning: #f59e0b;
+    --color-warning-soft: #fcd34d;
+    --color-warning-text: #fde68a;
+
+    --color-danger: #f43f5e;
+    --color-danger-soft: #fda4af;
+    --color-danger-text: #fecdd3;
+
+    --color-info: #0ea5e9;
+    --color-info-soft: #7dd3fc;
+}
+
+@layer base {
+    :root {
+        color-scheme: dark;
+    }
+
+    body {
+        background-color: var(--color-canvas);
+        color: var(--color-ink);
+    }
+
+    ::selection {
+        background-color: color-mix(in srgb, var(--color-brand) 30%, transparent);
+        color: var(--color-brand-soft);
+    }
+}
+
+@media print {
+    :root {
+        color-scheme: light;
+    }
+
+    body {
+        background: #ffffff !important;
+        color: #09090b !important;
+    }
+
+    .print-hide {
+        display: none !important;
+    }
+
+    .ticket-pass {
+        break-inside: avoid;
+        border-color: #d4d4d8 !important;
+        background: #ffffff !important;
+        color: #09090b !important;
+        box-shadow: none !important;
+    }
 }

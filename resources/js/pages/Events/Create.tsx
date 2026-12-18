@@ -2,6 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, CreditCard, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
+import { Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select, Textarea } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -84,340 +85,327 @@ export default function Create({ defaults }: Props) {
             <div className="mx-auto max-w-2xl">
                 <Link
                     href="/dashboard"
-                    className="inline-flex items-center gap-1.5 text-sm text-zinc-400 transition-colors hover:text-white"
+                    className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                 >
                     <ArrowLeft className="h-4 w-4" />
                     <span>Back to Organizer Dashboard</span>
                 </Link>
 
                 <div className="mt-4">
-                    <h1 className="text-2xl font-semibold text-white">Launch a New Event</h1>
-                    <p className="mt-1 text-sm text-zinc-400">
+                    <h1 className="text-2xl font-semibold tracking-tight text-ink">Launch a New Event</h1>
+                    <p className="mt-1 text-sm text-ink-muted">
                         Choose a free instant-RSVP event or paid tickets with your own payment method.
                     </p>
                 </div>
 
-                <form
-                    onSubmit={handleSubmit}
-                    className="mt-6 space-y-6 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-6"
-                >
-                    <div>
-                        <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                            Event Pricing Mode
-                        </span>
-                        <div className="grid grid-cols-2 gap-3">
-                            <button
-                                type="button"
-                                onClick={() => setData('is_free', true)}
-                                className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-all ${
-                                    data.is_free
-                                        ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40'
-                                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
-                                }`}
-                            >
-                                <Sparkles className="h-5 w-5 text-emerald-400" />
-                                <span className="mt-2 text-sm font-semibold text-white">Free / RSVP Event</span>
-                                <span className="mt-0.5 text-xs text-zinc-400">
-                                    No payment setup. Instant signed QR passes.
-                                </span>
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={() => setData('is_free', false)}
-                                className={`flex flex-col items-start rounded-2xl border p-4 text-left transition-all ${
-                                    !data.is_free
-                                        ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40'
-                                        : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'
-                                }`}
-                            >
-                                <CreditCard className="h-5 w-5 text-emerald-400" />
-                                <span className="mt-2 text-sm font-semibold text-white">Paid Tickets</span>
-                                <span className="mt-0.5 text-xs text-zinc-400">
-                                    Manual DuitNow/Bank QR or BYO webhook gateway.
-                                </span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div className="space-y-4 border-t border-zinc-800 pt-5">
-                        <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">Event Details</h2>
-
-                        <Field label="Event Title" error={errors.title}>
-                            <input
-                                type="text"
-                                required
-                                value={data.title}
-                                onChange={(e) => setData('title', e.target.value)}
-                                placeholder="e.g. Saturday Pickleball Social or Tech Meetup #5"
-                                className={inputClass}
-                            />
-                        </Field>
-
-                        <Field label="Description" error={errors.description}>
-                            <textarea
-                                required
-                                rows={3}
-                                value={data.description}
-                                onChange={(e) => setData('description', e.target.value)}
-                                placeholder="What's included, dress code, parking info..."
-                                className={inputClass}
-                            />
-                        </Field>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Venue" error={errors.venue}>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.venue}
-                                    onChange={(e) => setData('venue', e.target.value)}
-                                    placeholder="e.g. PJ Arena Hall B"
-                                    className={inputClass}
-                                />
-                            </Field>
-
-                            <Field label="City" error={errors.city}>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.city}
-                                    onChange={(e) => setData('city', e.target.value)}
-                                    placeholder="Kuala Lumpur"
-                                    className={inputClass}
-                                />
-                            </Field>
-                        </div>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <Field label="Organizer / Club Name" error={errors.organizer_name}>
-                                <input
-                                    type="text"
-                                    required
-                                    value={data.organizer_name}
-                                    onChange={(e) => setData('organizer_name', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
-
-                            <Field label="Starts In (Days from today)" error={errors.starts_in_days}>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    max={365}
-                                    required
-                                    value={data.starts_in_days}
-                                    onChange={(e) => setData('starts_in_days', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
-                        </div>
-                    </div>
-
-                    {!data.is_free && (
-                        <div className="space-y-4 border-t border-zinc-800 pt-5">
-                            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                                Payment Setup
-                            </h2>
-
-                            <div className="grid gap-4 sm:grid-cols-3">
-                                <Field label="Currency" error={errors.currency}>
-                                    <select
-                                        value={data.currency}
-                                        onChange={(e) => setData('currency', e.target.value)}
-                                        className={inputClass}
-                                    >
-                                        <option value="MYR">MYR (RM)</option>
-                                        <option value="USD">USD ($)</option>
-                                        <option value="SGD">SGD (S$)</option>
-                                        <option value="EUR">EUR (€)</option>
-                                        <option value="GBP">GBP (£)</option>
-                                        <option value="IDR">IDR (Rp)</option>
-                                    </select>
-                                </Field>
-
-                                <Field label="Payment Rail" error={errors.payment_provider}>
-                                    <select
-                                        value={data.payment_provider}
-                                        onChange={(e) => setData('payment_provider', e.target.value)}
-                                        className={inputClass}
-                                    >
-                                        <option value="manual_qr">Manual QR / Bank Transfer</option>
-                                        <option value="toyyibpay">ToyyibPay (FPX)</option>
-                                        <option value="billplz">Billplz (FPX)</option>
-                                        <option value="stripe">Stripe</option>
-                                        <option value="sandbox">Sandbox Demo</option>
-                                    </select>
-                                </Field>
-
-                                <Field label="Reference / ID (Optional)" error={errors.payment_reference}>
-                                    <input
-                                        type="text"
-                                        value={data.payment_reference}
-                                        onChange={(e) => setData('payment_reference', e.target.value)}
-                                        placeholder="e.g. DUITNOW-01"
-                                        className={inputClass}
-                                    />
-                                </Field>
-                            </div>
-
-                            <Field
-                                label="Transfer / Payment Instructions shown to buyers"
-                                error={errors.payment_instructions}
-                            >
-                                <textarea
-                                    rows={2}
-                                    value={data.payment_instructions}
-                                    onChange={(e) => setData('payment_instructions', e.target.value)}
-                                    placeholder="e.g. Transfer via DuitNow QR and put your TK-XXXXXX code in reference. Organizer approves in 1 tap."
-                                    className={inputClass}
-                                />
-                            </Field>
-                        </div>
-                    )}
-
-                    <div className="space-y-4 border-t border-zinc-800 pt-5">
-                        <div className="flex items-center justify-between">
-                            <h2 className="text-sm font-semibold uppercase tracking-wider text-zinc-400">
-                                Ticket Tiers
-                            </h2>
-                            {!showSecondTier && (
+                <Card padding="md" className="mt-6">
+                    <form onSubmit={handleSubmit} className="space-y-6">
+                        <div>
+                            <SectionLabel className="mb-2.5">Event Pricing Mode</SectionLabel>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
-                                    onClick={() => setShowSecondTier(true)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:border-zinc-600 hover:text-white"
+                                    onClick={() => setData('is_free', true)}
+                                    className={cn(
+                                        'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        data.is_free
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
                                 >
-                                    <Plus className="h-3.5 w-3.5" />
-                                    Add 2nd Tier
+                                    <Sparkles className="h-5 w-5 text-brand-text" />
+                                    <span className="mt-2 text-sm font-semibold text-ink">Free / RSVP Event</span>
+                                    <span className="mt-0.5 text-xs text-ink-muted">
+                                        No payment setup. Instant signed QR passes.
+                                    </span>
                                 </button>
-                            )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => setData('is_free', false)}
+                                    className={cn(
+                                        'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
+                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                        !data.is_free
+                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                    )}
+                                >
+                                    <CreditCard className="h-5 w-5 text-brand-text" />
+                                    <span className="mt-2 text-sm font-semibold text-ink">Paid Tickets</span>
+                                    <span className="mt-0.5 text-xs text-ink-muted">
+                                        Manual DuitNow/Bank QR or BYO webhook gateway.
+                                    </span>
+                                </button>
+                            </div>
                         </div>
 
-                        <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-                            <div className={`grid gap-3 ${data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-                                <Field label="Tier Name" error={errors.tier_name}>
-                                    <input
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <SectionLabel>Event Details</SectionLabel>
+
+                            <Field label="Event Title" error={errors.title}>
+                                <Input
+                                    type="text"
+                                    required
+                                    value={data.title}
+                                    invalid={Boolean(errors.title)}
+                                    onChange={(e) => setData('title', e.target.value)}
+                                    placeholder="e.g. Saturday Pickleball Social or Tech Meetup #5"
+                                />
+                            </Field>
+
+                            <Field label="Description" error={errors.description}>
+                                <Textarea
+                                    required
+                                    rows={3}
+                                    value={data.description}
+                                    invalid={Boolean(errors.description)}
+                                    onChange={(e) => setData('description', e.target.value)}
+                                    placeholder="What's included, dress code, parking info..."
+                                />
+                            </Field>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Venue" error={errors.venue}>
+                                    <Input
                                         type="text"
                                         required
-                                        value={data.tier_name}
-                                        onChange={(e) => setData('tier_name', e.target.value)}
-                                        className={inputClass}
+                                        value={data.venue}
+                                        invalid={Boolean(errors.venue)}
+                                        onChange={(e) => setData('venue', e.target.value)}
+                                        placeholder="e.g. PJ Arena Hall B"
                                     />
                                 </Field>
-                                {!data.is_free && (
-                                    <Field label={`Price (${data.currency})`} error={errors.tier_price_sen}>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            step="0.50"
-                                            required
-                                            value={data.tier_price_major}
-                                            onChange={(e) => setData('tier_price_major', e.target.value)}
-                                            className={inputClass}
-                                        />
-                                    </Field>
-                                )}
-                                <Field label="Capacity" error={errors.tier_capacity}>
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        max={100000}
+
+                                <Field label="City" error={errors.city}>
+                                    <Input
+                                        type="text"
                                         required
-                                        value={data.tier_capacity}
-                                        onChange={(e) => setData('tier_capacity', e.target.value)}
-                                        className={inputClass}
+                                        value={data.city}
+                                        invalid={Boolean(errors.city)}
+                                        onChange={(e) => setData('city', e.target.value)}
+                                        placeholder="Kuala Lumpur"
                                     />
                                 </Field>
                             </div>
-                            <Field label="Tier Perks (Optional)" error={errors.tier_description}>
-                                <input
-                                    type="text"
-                                    value={data.tier_description}
-                                    onChange={(e) => setData('tier_description', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
+
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <Field label="Organizer / Club Name" error={errors.organizer_name}>
+                                    <Input
+                                        type="text"
+                                        required
+                                        value={data.organizer_name}
+                                        invalid={Boolean(errors.organizer_name)}
+                                        onChange={(e) => setData('organizer_name', e.target.value)}
+                                    />
+                                </Field>
+
+                                <Field label="Starts In (Days from today)" error={errors.starts_in_days}>
+                                    <Input
+                                        type="number"
+                                        mono
+                                        min={1}
+                                        max={365}
+                                        required
+                                        value={data.starts_in_days}
+                                        invalid={Boolean(errors.starts_in_days)}
+                                        onChange={(e) => setData('starts_in_days', e.target.value)}
+                                    />
+                                </Field>
+                            </div>
                         </div>
 
-                        {showSecondTier && (
-                            <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/60 p-4">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-xs font-medium text-zinc-400">Second Tier</span>
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowSecondTier(false)}
-                                        className="inline-flex items-center gap-1 text-xs text-rose-400 hover:text-rose-300"
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                        Remove
-                                    </button>
+                        {!data.is_free && (
+                            <div className="space-y-4 border-t border-line pt-5">
+                                <SectionLabel>Payment Setup</SectionLabel>
+
+                                <div className="grid gap-4 sm:grid-cols-3">
+                                    <Field label="Currency" error={errors.currency}>
+                                        <Select
+                                            value={data.currency}
+                                            invalid={Boolean(errors.currency)}
+                                            onChange={(e) => setData('currency', e.target.value)}
+                                        >
+                                            <option value="MYR">MYR (RM)</option>
+                                            <option value="USD">USD ($)</option>
+                                            <option value="SGD">SGD (S$)</option>
+                                            <option value="EUR">EUR (€)</option>
+                                            <option value="GBP">GBP (£)</option>
+                                            <option value="IDR">IDR (Rp)</option>
+                                        </Select>
+                                    </Field>
+
+                                    <Field label="Payment Rail" error={errors.payment_provider}>
+                                        <Select
+                                            value={data.payment_provider}
+                                            invalid={Boolean(errors.payment_provider)}
+                                            onChange={(e) => setData('payment_provider', e.target.value)}
+                                        >
+                                            <option value="manual_qr">Manual QR / Bank Transfer</option>
+                                            <option value="toyyibpay">ToyyibPay (FPX)</option>
+                                            <option value="billplz">Billplz (FPX)</option>
+                                            <option value="stripe">Stripe</option>
+                                            <option value="sandbox">Sandbox Demo</option>
+                                        </Select>
+                                    </Field>
+
+                                    <Field label="Reference / ID (Optional)" error={errors.payment_reference}>
+                                        <Input
+                                            type="text"
+                                            mono
+                                            value={data.payment_reference}
+                                            invalid={Boolean(errors.payment_reference)}
+                                            onChange={(e) => setData('payment_reference', e.target.value)}
+                                            placeholder="e.g. DUITNOW-01"
+                                        />
+                                    </Field>
                                 </div>
-                                <div className={`grid gap-3 ${data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-                                    <Field label="Tier Name" error={errors.second_tier_name}>
-                                        <input
+
+                                <Field
+                                    label="Transfer / Payment Instructions shown to buyers"
+                                    error={errors.payment_instructions}
+                                >
+                                    <Textarea
+                                        rows={2}
+                                        value={data.payment_instructions}
+                                        invalid={Boolean(errors.payment_instructions)}
+                                        onChange={(e) => setData('payment_instructions', e.target.value)}
+                                        placeholder="e.g. Transfer via DuitNow QR and put your TK-XXXXXX code in reference. Organizer approves in 1 tap."
+                                    />
+                                </Field>
+                            </div>
+                        )}
+
+                        <div className="space-y-4 border-t border-line pt-5">
+                            <div className="flex items-center justify-between">
+                                <SectionLabel>Ticket Tiers</SectionLabel>
+                                {!showSecondTier && (
+                                    <Button variant="subtle" size="xs" onClick={() => setShowSecondTier(true)}>
+                                        <Plus className="h-3.5 w-3.5" />
+                                        <span>Add 2nd Tier</span>
+                                    </Button>
+                                )}
+                            </div>
+
+                            <Card variant="inset" padding="sm" className="space-y-3">
+                                <div className={cn('grid gap-3', data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}>
+                                    <Field label="Tier Name" error={errors.tier_name}>
+                                        <Input
                                             type="text"
                                             required
-                                            value={data.second_tier_name}
-                                            onChange={(e) => setData('second_tier_name', e.target.value)}
-                                            className={inputClass}
+                                            value={data.tier_name}
+                                            invalid={Boolean(errors.tier_name)}
+                                            onChange={(e) => setData('tier_name', e.target.value)}
                                         />
                                     </Field>
                                     {!data.is_free && (
-                                        <Field label={`Price (${data.currency})`} error={errors.second_tier_price_sen}>
-                                            <input
+                                        <Field label={`Price (${data.currency})`} error={errors.tier_price_sen}>
+                                            <Input
                                                 type="number"
+                                                mono
                                                 min={0}
                                                 step="0.50"
                                                 required
-                                                value={data.second_tier_price_major}
-                                                onChange={(e) => setData('second_tier_price_major', e.target.value)}
-                                                className={inputClass}
+                                                value={data.tier_price_major}
+                                                invalid={Boolean(errors.tier_price_sen)}
+                                                onChange={(e) => setData('tier_price_major', e.target.value)}
                                             />
                                         </Field>
                                     )}
-                                    <Field label="Capacity" error={errors.second_tier_capacity}>
-                                        <input
+                                    <Field label="Capacity" error={errors.tier_capacity}>
+                                        <Input
                                             type="number"
+                                            mono
                                             min={1}
                                             max={100000}
                                             required
-                                            value={data.second_tier_capacity}
-                                            onChange={(e) => setData('second_tier_capacity', e.target.value)}
-                                            className={inputClass}
+                                            value={data.tier_capacity}
+                                            invalid={Boolean(errors.tier_capacity)}
+                                            onChange={(e) => setData('tier_capacity', e.target.value)}
                                         />
                                     </Field>
                                 </div>
-                            </div>
-                        )}
-                    </div>
+                                <Field label="Tier Perks (Optional)" error={errors.tier_description}>
+                                    <Input
+                                        type="text"
+                                        value={data.tier_description}
+                                        invalid={Boolean(errors.tier_description)}
+                                        onChange={(e) => setData('tier_description', e.target.value)}
+                                    />
+                                </Field>
+                            </Card>
 
-                    <div className="flex items-center justify-end gap-3 border-t border-zinc-800 pt-5">
-                        <Link href="/dashboard" className="rounded-xl px-4 py-2 text-sm text-zinc-400 hover:text-white">
-                            Cancel
-                        </Link>
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
-                        >
-                            {processing ? 'Publishing...' : 'Publish Event'}
-                        </button>
-                    </div>
-                </form>
+                            {showSecondTier && (
+                                <Card variant="inset" padding="sm" className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-medium text-ink-muted">Second Tier</span>
+                                        <Button
+                                            variant="danger-ghost"
+                                            size="xs"
+                                            onClick={() => setShowSecondTier(false)}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            <span>Remove</span>
+                                        </Button>
+                                    </div>
+                                    <div
+                                        className={cn('grid gap-3', data.is_free ? 'sm:grid-cols-2' : 'sm:grid-cols-3')}
+                                    >
+                                        <Field label="Tier Name" error={errors.second_tier_name}>
+                                            <Input
+                                                type="text"
+                                                required
+                                                value={data.second_tier_name}
+                                                invalid={Boolean(errors.second_tier_name)}
+                                                onChange={(e) => setData('second_tier_name', e.target.value)}
+                                            />
+                                        </Field>
+                                        {!data.is_free && (
+                                            <Field
+                                                label={`Price (${data.currency})`}
+                                                error={errors.second_tier_price_sen}
+                                            >
+                                                <Input
+                                                    type="number"
+                                                    mono
+                                                    min={0}
+                                                    step="0.50"
+                                                    required
+                                                    value={data.second_tier_price_major}
+                                                    invalid={Boolean(errors.second_tier_price_sen)}
+                                                    onChange={(e) => setData('second_tier_price_major', e.target.value)}
+                                                />
+                                            </Field>
+                                        )}
+                                        <Field label="Capacity" error={errors.second_tier_capacity}>
+                                            <Input
+                                                type="number"
+                                                mono
+                                                min={1}
+                                                max={100000}
+                                                required
+                                                value={data.second_tier_capacity}
+                                                invalid={Boolean(errors.second_tier_capacity)}
+                                                onChange={(e) => setData('second_tier_capacity', e.target.value)}
+                                            />
+                                        </Field>
+                                    </div>
+                                </Card>
+                            )}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-3 border-t border-line pt-5">
+                            <ButtonLink href="/dashboard" variant="ghost" size="md">
+                                Cancel
+                            </ButtonLink>
+                            <Button type="submit" disabled={processing} size="md">
+                                {processing ? 'Publishing...' : 'Publish Event'}
+                            </Button>
+                        </div>
+                    </form>
+                </Card>
             </div>
         </AppLayout>
-    );
-}
-
-const inputClass =
-    'w-full rounded-xl border border-zinc-700/80 bg-zinc-950 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500';
-
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
-    return (
-        <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-zinc-300">{label}</span>
-            {children}
-            {error && <span className="mt-1 block text-xs text-rose-400">{error}</span>}
-        </label>
     );
 }

@@ -1,6 +1,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Calendar, MapPin, ShieldCheck, Ticket, Zap } from 'lucide-react';
 
+import { Badge, ButtonAnchor, ButtonLink, Card, EmptyState, StatCard } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { formatEventDate, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
 
@@ -26,70 +27,61 @@ export default function Index({ events, stats }: Props) {
         <AppLayout>
             <Head title={`${siteName} — Self-Hosted Event Ticketing in Laravel Rust`} />
 
-            <section className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-950 to-emerald-950/30 p-6 sm:p-10">
+            <Card variant="hero" padding="lg" className="sm:p-10">
                 <div className="max-w-3xl">
-                    <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+                    <Badge tone="brand" size="md" className="mb-4">
                         <Zap className="h-3.5 w-3.5" />
                         <span>Laravel Rust v{stats.laravelVersion} · Single Binary · Zero Oversells</span>
-                    </div>
+                    </Badge>
 
-                    <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-5xl">
-                        {siteName} — <span className="text-emerald-400">zero-bloat</span> event ticketing.
+                    <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
+                        {siteName} — <span className="text-brand-text">zero-bloat</span> event ticketing.
                     </h1>
 
-                    <p className="mt-4 max-w-2xl text-base leading-relaxed text-zinc-400">
+                    <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-muted">
                         {site?.tagline ??
                             'Self-hosted, single-binary ticketing with atomic seat holds, Durable Workflows, BYO payments, and mobile signed QR check-in.'}
                     </p>
 
                     <div className="mt-6 flex flex-wrap gap-3">
-                        <Link
-                            href={props.auth?.user ? '/events/create' : '/login'}
-                            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400"
-                        >
+                        <ButtonLink href={props.auth?.user ? '/events/create' : '/login'} variant="primary" size="md">
                             {props.auth?.user ? 'Launch an Event' : 'Organizer Sign In'}
-                        </Link>
-                        <a
-                            href="#events-grid"
-                            className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900/80 px-5 py-2.5 text-sm font-medium text-zinc-200 transition-colors hover:border-zinc-600 hover:bg-zinc-900"
-                        >
+                        </ButtonLink>
+                        <ButtonAnchor href="#events-grid" variant="secondary" size="md">
                             Browse Live Events
-                        </a>
+                        </ButtonAnchor>
                     </div>
                 </div>
 
-                <div className="mt-8 grid grid-cols-2 gap-3 border-t border-zinc-800/80 pt-6 sm:grid-cols-4">
-                    <StatBox label="Live Events" value={String(stats.eventsCount)} />
-                    <StatBox label="QR Passes Issued" value={String(stats.ticketsIssued)} />
-                    <StatBox label="Checked In" value={String(stats.ticketsCheckedIn)} />
-                    <StatBox label="Oversell Tolerance" value="0.00%" accent />
+                <div className="mt-8 grid grid-cols-2 gap-3 border-t border-line/80 pt-6 sm:grid-cols-4">
+                    <StatCard variant="inset" label="Live Events" value={String(stats.eventsCount)} />
+                    <StatCard variant="inset" label="QR Passes Issued" value={String(stats.ticketsIssued)} />
+                    <StatCard variant="inset" label="Checked In" value={String(stats.ticketsCheckedIn)} />
+                    <StatCard variant="inset" label="Oversell Tolerance" value="0.00%" accent />
                 </div>
-            </section>
+            </Card>
 
             <section id="events-grid" className="mt-10">
                 <div className="mb-6 flex items-end justify-between gap-4">
                     <div>
-                        <h2 className="text-xl font-semibold text-white">Upcoming Events</h2>
-                        <p className="mt-1 text-sm text-zinc-400">
+                        <h2 className="text-xl font-semibold tracking-tight text-ink">Upcoming Events</h2>
+                        <p className="mt-1 text-sm text-ink-muted">
                             Free instant RSVPs and paid events with atomic seat locks and HMAC-signed QR passes.
                         </p>
                     </div>
                 </div>
 
                 {events.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 p-12 text-center">
-                        <Ticket className="mx-auto h-10 w-10 text-zinc-600" />
-                        <h3 className="mt-3 text-base font-medium text-white">No events published yet</h3>
-                        <p className="mt-1 text-sm text-zinc-400">
-                            Sign in as an organizer to publish your first event.
-                        </p>
-                        <Link
-                            href="/events/create"
-                            className="mt-4 inline-flex rounded-xl bg-emerald-500 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-emerald-400"
-                        >
-                            Create Event
-                        </Link>
-                    </div>
+                    <EmptyState
+                        icon={<Ticket className="h-10 w-10" />}
+                        title="No events published yet"
+                        description="Sign in as an organizer to publish your first event."
+                        action={
+                            <ButtonLink href="/events/create" variant="primary" size="sm">
+                                Create Event
+                            </ButtonLink>
+                        }
+                    />
                 ) : (
                     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                         {events.map((event) => {
@@ -101,16 +93,16 @@ export default function Index({ events, stats }: Props) {
                             const isSoldOut = event.total_remaining === 0;
 
                             return (
-                                <article
+                                <Card
                                     key={event.id}
-                                    className="flex flex-col justify-between rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 transition-colors hover:border-zinc-700"
+                                    interactive
+                                    padding="md"
+                                    className="flex flex-col justify-between p-5"
                                 >
                                     <div>
                                         <div className="flex items-center justify-between gap-2">
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-300">
-                                                {event.city}
-                                            </span>
-                                            <span className="font-mono text-xs font-semibold text-emerald-400">
+                                            <Badge tone="neutral">{event.city}</Badge>
+                                            <span className="font-mono text-xs font-semibold text-brand-text tabular-nums">
                                                 {event.is_free || event.min_price_sen === 0
                                                     ? 'FREE RSVP'
                                                     : `From ${formatMoney(event.min_price_sen, event.currency, locale)}`}
@@ -120,74 +112,70 @@ export default function Index({ events, stats }: Props) {
                                         <Link
                                             href={`/events/${event.slug}`}
                                             prefetch
-                                            className="mt-3 block text-lg font-semibold leading-snug text-white transition-colors hover:text-emerald-400"
+                                            className="mt-3 block text-lg font-semibold leading-snug text-ink transition-colors hover:text-brand-text"
                                         >
                                             {event.title}
                                         </Link>
 
-                                        <p className="mt-2 line-clamp-2 text-sm text-zinc-400">{event.description}</p>
+                                        <p className="mt-2 line-clamp-2 text-sm text-ink-muted">{event.description}</p>
 
-                                        <div className="mt-4 space-y-1.5 text-xs text-zinc-400">
+                                        <div className="mt-4 space-y-1.5 text-xs text-ink-muted">
                                             <div className="flex items-center gap-2">
-                                                <Calendar className="h-3.5 w-3.5 text-zinc-500" />
+                                                <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                                                 <span>{formatEventDate(event.starts_at, locale)}</span>
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                <MapPin className="h-3.5 w-3.5 text-zinc-500" />
+                                                <MapPin className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                                                 <span>{event.venue}</span>
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                <ShieldCheck className="h-3.5 w-3.5 text-zinc-500" />
+                                                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                                                 <span>By {event.organizer_name}</span>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="mt-5 border-t border-zinc-800/80 pt-4">
-                                        <div className="mb-1.5 flex items-center justify-between text-xs">
-                                            <span className={isSoldOut ? 'font-medium text-rose-400' : 'text-zinc-400'}>
+                                    <div className="mt-5 border-t border-line/80 pt-4">
+                                        <div className="mb-1.5 flex items-center justify-between text-xs tabular-nums">
+                                            <span
+                                                className={
+                                                    isSoldOut ? 'font-medium text-danger-soft' : 'text-ink-muted'
+                                                }
+                                            >
                                                 {isSoldOut
                                                     ? 'Sold out'
                                                     : `${event.total_remaining} / ${event.total_capacity} left`}
                                             </span>
-                                            <span className="font-mono text-zinc-500">{pct}% claimed</span>
+                                            <span className="font-mono text-ink-subtle">{pct}% claimed</span>
                                         </div>
-                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
                                             <div
                                                 className={`h-full rounded-full transition-all ${
-                                                    isSoldOut ? 'bg-rose-500' : 'bg-emerald-500'
+                                                    isSoldOut ? 'bg-danger' : 'bg-brand'
                                                 }`}
                                                 style={{ width: `${pct}%` }}
                                             />
                                         </div>
 
                                         <div className="mt-4">
-                                            <Link
+                                            <ButtonLink
                                                 href={`/events/${event.slug}`}
                                                 prefetch
-                                                className="block w-full rounded-xl bg-white px-3.5 py-2 text-center text-xs font-semibold text-zinc-950 transition-colors hover:bg-zinc-200"
+                                                variant={isSoldOut ? 'subtle' : 'secondary'}
+                                                size="sm"
+                                                fullWidth
+                                                className="font-semibold"
                                             >
                                                 {isSoldOut ? 'View Event' : event.is_free ? 'RSVP Free' : 'Get Tickets'}
-                                            </Link>
+                                            </ButtonLink>
                                         </div>
                                     </div>
-                                </article>
+                                </Card>
                             );
                         })}
                     </div>
                 )}
             </section>
         </AppLayout>
-    );
-}
-
-function StatBox({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
-    return (
-        <div className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 px-4 py-3">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">{label}</div>
-            <div className={`mt-1 font-mono text-2xl font-semibold ${accent ? 'text-emerald-400' : 'text-white'}`}>
-                {value}
-            </div>
-        </div>
     );
 }

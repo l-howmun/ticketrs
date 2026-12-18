@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus, Ticket } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { Badge, Banner, ButtonLink } from '../components/ui';
 import type { SharedPageProps } from '../types/ticketing';
 
 interface AppLayoutProps {
@@ -16,79 +17,74 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const siteName = page.props.site?.name ?? page.props.name ?? 'TicketRS';
 
     return (
-        <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">
-            <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur-md">
+        <div className="min-h-screen bg-canvas text-ink">
+            <header className="print-hide sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur-md">
                 <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
                     <div className="flex items-center gap-3">
                         <Link
                             href="/"
-                            className="flex items-center gap-2.5 font-semibold tracking-tight text-white transition-colors hover:text-emerald-400"
+                            className="flex items-center gap-2.5 rounded-lg font-semibold tracking-tight text-ink transition-colors hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                         >
-                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand/15 text-brand-text ring-1 ring-brand/30">
                                 <Ticket className="h-4 w-4" />
                             </span>
                             <span className="text-lg">{siteName}</span>
                         </Link>
-                        <span className="hidden rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-0.5 text-[11px] font-medium text-zinc-400 md:inline-flex">
+                        <Badge tone="neutral" className="hidden text-ink-muted md:inline-flex">
                             Laravel Rust · Open Source
-                        </span>
+                        </Badge>
                     </div>
 
-                    <nav className="flex items-center gap-2 sm:gap-3">
-                        <Link
-                            href="/"
-                            prefetch
-                            className="rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-zinc-900 hover:text-white"
-                        >
+                    <nav className="flex items-center gap-2 sm:gap-2.5">
+                        <ButtonLink href="/" prefetch variant="ghost" size="sm" className="text-sm text-ink-secondary">
                             Events
-                        </Link>
+                        </ButtonLink>
 
                         {user ? (
                             <>
-                                <Link
+                                <ButtonLink
                                     href="/dashboard"
                                     prefetch
-                                    className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 transition-colors hover:bg-zinc-900 hover:text-white"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-sm text-ink-secondary"
                                 >
-                                    <LayoutDashboard className="h-4 w-4 text-emerald-400" />
+                                    <LayoutDashboard className="h-4 w-4 text-brand-text" />
                                     <span className="hidden sm:inline">Organizer</span>
-                                </Link>
+                                </ButtonLink>
 
-                                <Link
-                                    href="/events/create"
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-emerald-400"
-                                >
+                                <ButtonLink href="/events/create" variant="primary" size="sm" className="text-sm">
                                     <Plus className="h-4 w-4" />
                                     <span className="hidden sm:inline">Host Event</span>
-                                </Link>
+                                </ButtonLink>
 
-                                <Link
+                                <ButtonLink
                                     href="/logout"
                                     method="post"
                                     as="button"
                                     title={`Sign out (${user.email})`}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-zinc-700 hover:text-white"
+                                    variant="subtle"
+                                    size="sm"
                                 >
                                     <LogOut className="h-3.5 w-3.5" />
                                     <span className="hidden md:inline">Sign Out</span>
-                                </Link>
+                                </ButtonLink>
                             </>
                         ) : (
                             <>
-                                <Link
-                                    href="/login"
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200 transition-colors hover:border-zinc-700 hover:text-white"
-                                >
+                                <ButtonLink href="/login" variant="secondary" size="sm" className="text-sm">
                                     <LogIn className="h-4 w-4" />
                                     <span>Sign In</span>
-                                </Link>
-                                <Link
+                                </ButtonLink>
+                                <ButtonLink
                                     href="/events/create"
-                                    className="hidden items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-1.5 text-sm font-medium text-zinc-950 transition-colors hover:bg-emerald-400 sm:inline-flex"
+                                    variant="primary"
+                                    size="sm"
+                                    className="hidden text-sm sm:inline-flex"
                                 >
                                     <Plus className="h-4 w-4" />
                                     <span>Host Event</span>
-                                </Link>
+                                </ButtonLink>
                             </>
                         )}
                     </nav>
@@ -96,34 +92,30 @@ export default function AppLayout({ children }: AppLayoutProps) {
             </header>
 
             {typeof toast === 'string' && (
-                <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-                    <div
-                        role="status"
-                        className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
-                    >
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                <div className="print-hide mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+                    <Banner tone="success" role="status" className="flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-text" />
                         <span>{toast}</span>
-                    </div>
+                    </Banner>
                 </div>
             )}
 
             {typeof status === 'string' && status.length > 0 && (
-                <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-                    <div
-                        role="status"
-                        className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
-                    >
+                <div className="print-hide mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+                    <Banner tone="warning" role="status">
                         {status}
-                    </div>
+                    </Banner>
                 </div>
             )}
 
             <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
 
-            <footer className="mt-16 border-t border-zinc-900 py-8 text-center text-xs text-zinc-500">
+            <footer className="print-hide mt-16 border-t border-line/60 py-8 text-center text-xs text-ink-subtle">
                 <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
                     <p>{siteName} — Self-hosted, single-binary event ticketing built with Laravel Rust.</p>
-                    <p className="font-mono text-zinc-600">Atomic Locks · Durable Hold Workflows · Signed QR Passes</p>
+                    <p className="font-mono text-ink-subtle/80">
+                        Atomic Locks · Durable Hold Workflows · Signed QR Passes
+                    </p>
                 </div>
             </footer>
         </div>

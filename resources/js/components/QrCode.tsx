@@ -35,7 +35,7 @@ export default function QrCode({ value, size = 196 }: QrCodeProps) {
         return (
             <div
                 style={{ width: size, height: size }}
-                className="flex items-center justify-center rounded-xl bg-zinc-900 text-xs text-zinc-500"
+                className="flex items-center justify-center rounded-xl border border-line bg-surface-elevated text-xs text-ink-subtle"
             >
                 Generating QR…
             </div>

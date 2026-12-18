@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import jsQR from 'jsqr';
 import {
     AlertTriangle,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
+import { Badge, Banner, Button, ButtonLink, Card, cn, Input } from '../../components/ui';
 import type { CheckInResponse, EventRecord, ScannerAttendee } from '../../types/ticketing';
 
 interface Props {
@@ -168,42 +169,46 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
     const pct = stats.issued > 0 ? Math.round((stats.checkedIn / stats.issued) * 100) : 0;
 
     return (
-        <div className="flex min-h-[100dvh] flex-col bg-zinc-950 text-zinc-100">
+        <div className="flex min-h-[100dvh] flex-col bg-canvas text-ink">
             <Head title={`Door Scanner · ${event.title}`} />
 
-            <header className="sticky top-0 z-20 border-b border-zinc-800 bg-zinc-950/95 px-4 py-3 backdrop-blur-md">
+            <header className="sticky top-0 z-20 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur-md">
                 <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
                     <div className="min-w-0">
                         <div className="flex items-center gap-2">
                             {!isSignedVolunteer && (
-                                <Link
+                                <ButtonLink
                                     href={`/dashboard/events/${event.slug}`}
-                                    className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 hover:text-white"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label="Back to event"
                                 >
                                     <ArrowLeft className="h-4 w-4" />
-                                </Link>
+                                </ButtonLink>
                             )}
-                            <span className="truncate text-sm font-semibold text-white">{event.title}</span>
+                            <span className="truncate text-sm font-semibold text-ink">{event.title}</span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-zinc-400">
+                        <div className="mt-0.5 text-[11px] text-ink-muted">
                             {isSignedVolunteer ? 'Volunteer Signed Scanner Pass' : 'Organizer Mobile Scanner'}
                         </div>
                     </div>
 
-                    <div className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-300">
+                    <Badge tone="brand" size="md" mono className="shrink-0 font-semibold">
                         {stats.checkedIn}/{stats.issued} ({pct}%)
-                    </div>
+                    </Badge>
                 </div>
             </header>
 
             <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4">
-                <div className="grid grid-cols-2 gap-1 rounded-2xl border border-zinc-800 bg-zinc-900 p-1">
+                <div className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1">
                     <button
                         type="button"
                         onClick={() => setTab('camera')}
-                        className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                            tab === 'camera' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-400 hover:text-white'
-                        }`}
+                        className={cn(
+                            'flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                            tab === 'camera' ? 'bg-brand text-brand-ink' : 'text-ink-muted hover:text-ink',
+                        )}
                     >
                         <QrCode className="h-4 w-4" />
                         <span>QR Camera</span>
@@ -214,12 +219,14 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                             stopCamera();
                             setTab('lookup');
                         }}
-                        className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors ${
-                            tab === 'lookup' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-400 hover:text-white'
-                        }`}
+                        className={cn(
+                            'flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
+                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                            tab === 'lookup' ? 'bg-brand text-brand-ink' : 'text-ink-muted hover:text-ink',
+                        )}
                     >
                         <Users className="h-4 w-4" />
-                        <span>Name Lookup ({attendees.length})</span>
+                        <span className="tabular-nums">Name Lookup ({attendees.length})</span>
                     </button>
                 </div>
 
@@ -227,119 +234,123 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
 
                 {tab === 'camera' ? (
                     <div className="flex flex-1 flex-col gap-4">
-                        <div className="relative overflow-hidden rounded-3xl border border-zinc-800 bg-black">
+                        <div className="relative overflow-hidden rounded-3xl border border-line bg-black">
                             <video
                                 ref={videoRef}
                                 muted
                                 playsInline
-                                className={`aspect-[3/4] w-full object-cover sm:aspect-video ${
-                                    cameraActive ? 'block' : 'hidden'
-                                }`}
+                                className={cn(
+                                    'aspect-[3/4] w-full object-cover sm:aspect-video',
+                                    cameraActive ? 'block' : 'hidden',
+                                )}
                             />
                             <canvas ref={canvasRef} className="hidden" />
 
                             {cameraActive && (
                                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                                    <div className="h-52 w-52 rounded-3xl border-2 border-emerald-400/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                                    <div className="h-52 w-52 rounded-3xl border-2 border-brand-hover/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
                                 </div>
                             )}
 
                             {!cameraActive && (
                                 <div className="flex aspect-[4/3] flex-col items-center justify-center p-6 text-center">
-                                    <Camera className="h-10 w-10 text-zinc-700" />
-                                    <p className="mt-3 max-w-xs text-xs text-zinc-400">
+                                    <Camera className="h-10 w-10 text-ink-subtle" />
+                                    <p className="mt-3 max-w-xs text-xs text-ink-muted">
                                         Point your phone&apos;s rear camera at an attendee&apos;s QR ticket for instant
                                         cryptographic check-in with vibration &amp; sound.
                                     </p>
-                                    <button
-                                        type="button"
+                                    <Button
+                                        variant="primary"
+                                        size="lg"
                                         onClick={() => void startCamera()}
-                                        className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-emerald-500 px-6 py-3 text-sm font-semibold text-zinc-950 hover:bg-emerald-400"
+                                        className="mt-5 rounded-2xl px-6"
                                     >
                                         <Camera className="h-4 w-4" />
                                         <span>Start Rear Camera</span>
-                                    </button>
+                                    </Button>
                                 </div>
                             )}
                         </div>
 
                         {cameraActive && (
-                            <button
-                                type="button"
-                                onClick={stopCamera}
-                                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 py-2.5 text-xs font-semibold text-rose-300"
-                            >
+                            <Button variant="danger" size="md" onClick={stopCamera} className="rounded-2xl">
                                 <CameraOff className="h-4 w-4" />
                                 <span>Pause Camera</span>
-                            </button>
+                            </Button>
                         )}
 
-                        {cameraError && <p className="text-xs text-amber-300">{cameraError}</p>}
+                        {cameraError && <p className="text-xs text-warning-soft">{cameraError}</p>}
 
                         <form onSubmit={handleManualSubmit} className="flex gap-2">
-                            <input
+                            <Input
                                 type="text"
+                                mono
                                 value={manualPayload}
                                 onChange={(e) => setManualPayload(e.target.value)}
                                 placeholder="Paste TK1... token or TKT-... code"
-                                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 font-mono text-xs text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                                className="flex-1 text-xs"
                             />
-                            <button
+                            <Button
                                 type="submit"
+                                variant="secondary"
+                                size="md"
                                 disabled={submitting || !manualPayload.trim()}
-                                className="rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-zinc-950 hover:bg-zinc-200 disabled:opacity-50"
                             >
                                 {submitting ? '...' : 'Verify'}
-                            </button>
+                            </Button>
                         </form>
                     </div>
                 ) : (
                     <div className="space-y-3">
                         <div className="relative">
-                            <Search className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-zinc-500" />
-                            <input
+                            <Search className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-ink-subtle" />
+                            <Input
                                 type="search"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Search attendee name, email, or ticket code..."
-                                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 py-2.5 pr-4 pl-10 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                                className="pl-10"
                             />
                         </div>
 
                         <div className="space-y-2">
                             {filteredAttendees.length === 0 ? (
-                                <p className="py-12 text-center text-xs text-zinc-500">No matching attendees found.</p>
+                                <p className="py-12 text-center text-xs text-ink-subtle">
+                                    No matching attendees found.
+                                </p>
                             ) : (
                                 filteredAttendees.map((attendee) => (
-                                    <div
+                                    <Card
                                         key={attendee.code}
-                                        className="flex items-center justify-between gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3.5"
+                                        padding="none"
+                                        className="flex items-center justify-between gap-3 p-3.5"
                                     >
                                         <div className="min-w-0">
-                                            <div className="truncate text-sm font-semibold text-white">
+                                            <div className="truncate text-sm font-semibold text-ink">
                                                 {attendee.attendee_name}
                                             </div>
-                                            <div className="truncate font-mono text-[11px] text-zinc-400">
+                                            <div className="truncate font-mono text-[11px] text-ink-muted">
                                                 {attendee.code} · {attendee.tier_name}
                                             </div>
                                         </div>
 
                                         {attendee.checked_in_at ? (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-300">
+                                            <Badge tone="success" size="md" className="shrink-0">
                                                 <CheckCircle2 className="h-3.5 w-3.5" />
                                                 Admitted
-                                            </span>
+                                            </Badge>
                                         ) : (
-                                            <button
-                                                type="button"
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
                                                 disabled={submitting}
                                                 onClick={() => void submitPayload(attendee.code)}
-                                                className="shrink-0 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+                                                className="min-h-10 shrink-0 rounded-xl px-4"
                                             >
                                                 Check In
-                                            </button>
+                                            </Button>
                                         )}
-                                    </div>
+                                    </Card>
                                 ))
                             )}
                         </div>
@@ -378,49 +389,49 @@ function triggerFeedback(success: boolean) {
 function ScanResultBanner({ result }: { result: CheckInResponse }) {
     if (result.outcome === 'admitted') {
         return (
-            <div className="rounded-2xl border-2 border-emerald-400 bg-emerald-500/20 p-4 shadow-lg">
+            <Banner tone="success" emphasis="strong" role="status" className="p-4">
                 <div className="flex items-start gap-3">
-                    <CheckCircle2 className="h-7 w-7 shrink-0 text-emerald-400" />
+                    <CheckCircle2 className="h-7 w-7 shrink-0 text-brand-text" />
                     <div>
-                        <div className="text-base font-bold text-emerald-200">ADMITTED</div>
-                        <div className="text-sm font-medium text-white">
+                        <div className="text-base font-bold text-success-text">ADMITTED</div>
+                        <div className="text-sm font-medium text-ink">
                             {result.attendee_name} · {result.tier_name}
                         </div>
-                        <div className="font-mono text-xs text-emerald-200/80">{result.code}</div>
+                        <div className="font-mono text-xs text-success-text/80">{result.code}</div>
                     </div>
                 </div>
-            </div>
+            </Banner>
         );
     }
 
     if (result.outcome === 'already_checked_in') {
         return (
-            <div className="rounded-2xl border-2 border-amber-400 bg-amber-500/20 p-4 shadow-lg">
+            <Banner tone="warning" emphasis="strong" role="alert" className="p-4">
                 <div className="flex items-start gap-3">
-                    <AlertTriangle className="h-7 w-7 shrink-0 text-amber-400" />
+                    <AlertTriangle className="h-7 w-7 shrink-0 text-warning" />
                     <div>
-                        <div className="text-base font-bold text-amber-200">ALREADY SCANNED</div>
-                        <div className="text-sm font-medium text-white">
+                        <div className="text-base font-bold text-warning-text">ALREADY SCANNED</div>
+                        <div className="text-sm font-medium text-ink">
                             {result.attendee_name} ({result.tier_name})
                         </div>
-                        <div className="font-mono text-xs text-amber-200/80">{result.code}</div>
+                        <div className="font-mono text-xs text-warning-text/80">{result.code}</div>
                     </div>
                 </div>
-            </div>
+            </Banner>
         );
     }
 
     return (
-        <div className="rounded-2xl border-2 border-rose-500 bg-rose-500/20 p-4 shadow-lg">
+        <Banner tone="danger" emphasis="strong" role="alert" className="p-4">
             <div className="flex items-start gap-3">
-                <ShieldAlert className="h-7 w-7 shrink-0 text-rose-400" />
+                <ShieldAlert className="h-7 w-7 shrink-0 text-danger" />
                 <div>
-                    <div className="text-base font-bold text-rose-200">
+                    <div className="text-base font-bold text-danger-text">
                         DENIED · {result.outcome.replaceAll('_', ' ').toUpperCase()}
                     </div>
-                    <div className="text-xs text-rose-100">{result.reason}</div>
+                    <div className="text-xs text-danger-text/90">{result.reason}</div>
                 </div>
             </div>
-        </div>
+        </Banner>
     );
 }

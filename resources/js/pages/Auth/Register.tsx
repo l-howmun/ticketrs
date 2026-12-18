@@ -2,6 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { UserPlus } from 'lucide-react';
 import type { FormEvent } from 'react';
 
+import { Button, ButtonLink, Card, Field, Input } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -27,105 +28,99 @@ export default function Register() {
             <Head title={`Create Organizer Account — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-md py-6">
-                <div className="rounded-3xl border border-zinc-800 bg-zinc-900/70 p-6 sm:p-8">
-                    <div className="flex items-center gap-2 text-emerald-400">
+                <Card variant="elevated" padding="lg">
+                    <div className="flex items-center gap-2 text-brand-text">
                         <UserPlus className="h-5 w-5" />
                         <span className="text-xs font-semibold uppercase tracking-wider">Get Started</span>
                     </div>
 
-                    <h1 className="mt-2 text-2xl font-semibold text-white">Create an organizer account</h1>
-                    <p className="mt-1 text-sm text-zinc-400">
+                    <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">Create an organizer account</h1>
+                    <p className="mt-1 text-sm text-ink-muted">
                         Host free RSVPs or paid ticketed events with zero platform commission.
                     </p>
 
                     {socialProviders.length > 0 && (
                         <div className="mt-6 space-y-2.5">
                             {socialProviders.map((provider) => (
-                                <Link
+                                <ButtonLink
                                     key={provider}
                                     href={`/auth/${provider}/redirect`}
-                                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-zinc-500 hover:bg-zinc-900"
+                                    variant="secondary"
+                                    fullWidth
                                 >
                                     <span>Continue with {provider.charAt(0).toUpperCase() + provider.slice(1)}</span>
-                                </Link>
+                                </ButtonLink>
                             ))}
 
-                            <div className="relative py-2 text-center text-xs text-zinc-500">
-                                <span className="bg-zinc-900 px-2">or register with email</span>
+                            <div className="relative flex items-center py-2 text-xs text-ink-subtle">
+                                <div className="grow border-t border-line" />
+                                <span className="px-3">or register with email</span>
+                                <div className="grow border-t border-line" />
                             </div>
                         </div>
                     )}
 
                     <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                        <label className="block">
-                            <span className="mb-1.5 block text-xs font-medium text-zinc-300">
-                                Your Name or Club Name
-                            </span>
-                            <input
+                        <Field label="Your Name or Club Name" error={errors.name}>
+                            <Input
                                 type="text"
                                 required
                                 value={data.name}
+                                invalid={Boolean(errors.name)}
                                 onChange={(e) => setData('name', e.target.value)}
                                 placeholder="e.g. KL Smash Collective"
-                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
                             />
-                            {errors.name && <span className="mt-1 block text-xs text-rose-400">{errors.name}</span>}
-                        </label>
+                        </Field>
 
-                        <label className="block">
-                            <span className="mb-1.5 block text-xs font-medium text-zinc-300">Email</span>
-                            <input
+                        <Field label="Email" error={errors.email}>
+                            <Input
                                 type="email"
                                 required
+                                autoComplete="email"
                                 value={data.email}
+                                invalid={Boolean(errors.email)}
                                 onChange={(e) => setData('email', e.target.value)}
                                 placeholder="you@club.my"
-                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
                             />
-                            {errors.email && <span className="mt-1 block text-xs text-rose-400">{errors.email}</span>}
-                        </label>
+                        </Field>
 
-                        <label className="block">
-                            <span className="mb-1.5 block text-xs font-medium text-zinc-300">Password</span>
-                            <input
+                        <Field
+                            label="Password"
+                            hint="At least 12 characters with upper, lower, number, and symbol."
+                            error={errors.password}
+                        >
+                            <Input
                                 type="password"
                                 required
+                                autoComplete="new-password"
                                 value={data.password}
+                                invalid={Boolean(errors.password)}
                                 onChange={(e) => setData('password', e.target.value)}
-                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
                             />
-                            {errors.password && (
-                                <span className="mt-1 block text-xs text-rose-400">{errors.password}</span>
-                            )}
-                        </label>
+                        </Field>
 
-                        <label className="block">
-                            <span className="mb-1.5 block text-xs font-medium text-zinc-300">Confirm Password</span>
-                            <input
+                        <Field label="Confirm Password">
+                            <Input
                                 type="password"
                                 required
+                                autoComplete="new-password"
                                 value={data.password_confirmation}
                                 onChange={(e) => setData('password_confirmation', e.target.value)}
-                                className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
                             />
-                        </label>
+                        </Field>
 
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
-                        >
+                        <Button type="submit" disabled={processing} fullWidth>
                             {processing ? 'Creating account...' : 'Create Organizer Account'}
-                        </button>
+                        </Button>
                     </form>
 
-                    <p className="mt-5 text-center text-xs text-zinc-400">
+                    <p className="mt-5 text-center text-xs text-ink-muted">
                         Already have an account?{' '}
-                        <Link href="/login" className="font-medium text-emerald-400 hover:text-emerald-300">
+                        <Link href="/login" className="font-medium text-brand-text hover:text-brand-soft">
                             Sign in
                         </Link>
                     </p>
-                </div>
+                </Card>
             </div>
         </AppLayout>
     );
