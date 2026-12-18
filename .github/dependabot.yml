@@ -11,6 +11,11 @@ updates:
       schedule:
           interval: weekly
       open-pull-requests-limit: 5
+      ignore:
+          # @types/node must match the Node runtime (24 in CI and Docker), not the newest Node.
+          # Bump its major version by hand together with the runtime and package.json engines.
+          - dependency-name: '@types/node'
+            update-types: ['version-update:semver-major']
 
     - package-ecosystem: github-actions
       directory: /
