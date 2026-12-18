@@ -21,4 +21,3 @@ pub mod stripe_checkouts;
 pub mod stripe_webhooks;
 pub mod ticket_recoveries;
 pub mod webhook_events;
-pub mod welcome;

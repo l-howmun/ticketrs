@@ -129,11 +129,11 @@ jobs:
                   ref: ${{ needs.prepare.outputs.ref }}
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v3
+              uses: docker/setup-buildx-action@v4
 
             - name: Log in to GHCR
               if: needs.prepare.outputs.publish == 'true'
-              uses: docker/login-action@v3
+              uses: docker/login-action@v4
               with:
                   registry: ${{ env.REGISTRY }}
                   username: ${{ github.actor }}
@@ -157,7 +157,7 @@ jobs:
 
             - name: Build and push platform image by digest
               id: build
-              uses: docker/build-push-action@v6
+              uses: docker/build-push-action@v7
               with:
                   context: .
                   platforms: ${{ matrix.platform }}
@@ -200,17 +200,17 @@ jobs:
             attestations: write
         steps:
             - name: Download platform digests
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8
               with:
                   path: ${{ runner.temp }}/digests
                   pattern: docker-digest-*
                   merge-multiple: true
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v3
+              uses: docker/setup-buildx-action@v4
 
             - name: Log in to GHCR
-              uses: docker/login-action@v3
+              uses: docker/login-action@v4
               with:
                   registry: ${{ env.REGISTRY }}
                   username: ${{ github.actor }}
@@ -394,7 +394,7 @@ jobs:
                   ref: ${{ needs.prepare.outputs.ref }}
 
             - name: Download binary archives
-              uses: actions/download-artifact@v4
+              uses: actions/download-artifact@v8
               with:
                   path: release-assets
                   pattern: binary-*
@@ -487,7 +487,7 @@ jobs:
                   cat "${RUNNER_TEMP}/release-notes.md"
 
             - name: Publish GitHub Release
-              uses: softprops/action-gh-release@v2
+              uses: softprops/action-gh-release@v3
               with:
                   tag_name: ${{ needs.prepare.outputs.tag }}
                   name: TicketRS ${{ needs.prepare.outputs.tag }}
