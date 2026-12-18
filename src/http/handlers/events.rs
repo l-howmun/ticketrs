@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::dashboard;
-use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+use crate::models::{Event, EventPolicy, EventQuestion, EventQuestionView, Order, Ticket, TicketTier, User};
 use crate::support::media;
 
 const DEFAULT_MAX_PER_ORDER: i32 = 5;
@@ -386,6 +386,16 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let questions: Vec<EventQuestionView> = EventQuestion::query()
+        .filter(EventQuestion::event_id.eq(event.id))
+        .order_by(EventQuestion::sort_order.asc())
+        .order_by(EventQuestion::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(EventQuestionView::from)
+        .collect();
+
     let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
     let tickets_checked_in = Ticket::query()
         .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
@@ -421,6 +431,7 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         props! {
             event,
             tiers,
+            questions,
             coverImageUrl => cover_image_url,
             canManage => can_manage,
             attendance => json!({

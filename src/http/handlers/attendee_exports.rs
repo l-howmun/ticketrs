@@ -1,8 +1,10 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Authenticated;
 use laravel::http::header;
 use laravel::prelude::*;
 
-use crate::models::{Event, EventPolicy, Ticket, TicketTier, User};
+use crate::models::{Event, EventPolicy, EventQuestion, Order, OrderAnswer, Ticket, TicketTier, User};
 
 pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<impl IntoResponse> {
     user.authorize(EventPolicy::manage, &event).await?;
@@ -11,7 +13,14 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .filter(TicketTier::event_id.eq(event.id))
         .get()
         .await?;
-    let tier_names: std::collections::HashMap<i64, String> = tiers.into_iter().map(|t| (t.id, t.name)).collect();
+    let tier_names: HashMap<i64, String> = tiers.into_iter().map(|t| (t.id, t.name)).collect();
+
+    let questions = EventQuestion::query()
+        .filter(EventQuestion::event_id.eq(event.id))
+        .order_by(EventQuestion::sort_order.asc())
+        .order_by(EventQuestion::id.asc())
+        .get()
+        .await?;
 
     let tickets = Ticket::query()
         .filter(Ticket::event_id.eq(event.id))
@@ -19,7 +28,36 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .get()
         .await?;
 
-    let mut csv = String::from("code,attendee_name,attendee_email,tier,checked_in_at\n");
+    let order_ids: Vec<i64> = Order::query()
+        .filter(Order::event_id.eq(event.id))
+        .pluck(Order::id)
+        .await?;
+
+    let answers = if order_ids.is_empty() {
+        Vec::new()
+    } else {
+        OrderAnswer::query()
+            .filter(OrderAnswer::order_id.is_in(order_ids))
+            .order_by(OrderAnswer::id.asc())
+            .get()
+            .await?
+    };
+
+    let (question_headers, answers_by_order) = build_answer_columns(&questions, &answers);
+
+    let mut headers: Vec<String> = vec![
+        "code".to_owned(),
+        "attendee_name".to_owned(),
+        "attendee_email".to_owned(),
+        "tier".to_owned(),
+        "checked_in_at".to_owned(),
+    ];
+    headers.extend(question_headers);
+
+    let mut csv = headers.iter().map(|h| escape_csv(h)).collect::<Vec<_>>().join(",");
+    csv.push('\n');
+
+    let question_col_count = headers.len() - 5;
 
     for ticket in tickets {
         let tier = tier_names
@@ -28,14 +66,25 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             .unwrap_or("General");
         let checked_in = ticket.checked_in_at.map(|ts| ts.to_string()).unwrap_or_default();
 
-        csv.push_str(&format!(
-            "{},{},{},{},{}\n",
+        let mut row = vec![
             escape_csv(&ticket.code),
             escape_csv(&ticket.attendee_name),
             escape_csv(&ticket.attendee_email),
             escape_csv(tier),
             escape_csv(&checked_in),
-        ));
+        ];
+
+        let order_answers = answers_by_order.get(&ticket.order_id);
+        for col_index in 0..question_col_count {
+            let value = order_answers
+                .and_then(|cols| cols.get(&col_index))
+                .map(String::as_str)
+                .unwrap_or("");
+            row.push(escape_csv(value));
+        }
+
+        csv.push_str(&row.join(","));
+        csv.push('\n');
     }
 
     let safe_slug: String = event
@@ -53,6 +102,53 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         ],
         csv,
     ))
+}
+
+type AnswerColumns = (Vec<String>, HashMap<i64, HashMap<usize, String>>);
+
+fn build_answer_columns(questions: &[EventQuestion], answers: &[OrderAnswer]) -> AnswerColumns {
+    let mut headers = Vec::with_capacity(questions.len());
+    let mut col_by_question_id = HashMap::new();
+    let mut col_by_label = HashMap::new();
+
+    for question in questions {
+        let index = headers.len();
+        headers.push(question.label.clone());
+        col_by_question_id.insert(question.id, index);
+        col_by_label.entry(question.label.clone()).or_insert(index);
+    }
+
+    // Track explicit question_id matches so deleted-label fallbacks never overwrite renamed live answers.
+    let mut direct_matches: HashSet<(i64, usize)> = HashSet::new();
+    let mut answers_by_order: HashMap<i64, HashMap<usize, String>> = HashMap::new();
+
+    for answer in answers {
+        if let Some(question_id) = answer.event_question_id
+            && let Some(&col_index) = col_by_question_id.get(&question_id)
+        {
+            direct_matches.insert((answer.order_id, col_index));
+            answers_by_order
+                .entry(answer.order_id)
+                .or_default()
+                .insert(col_index, answer.answer_value.clone());
+            continue;
+        }
+
+        let col_index = *col_by_label.entry(answer.question_label.clone()).or_insert_with(|| {
+            let index = headers.len();
+            headers.push(answer.question_label.clone());
+            index
+        });
+
+        if !direct_matches.contains(&(answer.order_id, col_index)) {
+            answers_by_order
+                .entry(answer.order_id)
+                .or_default()
+                .insert(col_index, answer.answer_value.clone());
+        }
+    }
+
+    (headers, answers_by_order)
 }
 
 fn escape_csv(value: &str) -> String {

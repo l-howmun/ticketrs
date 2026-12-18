@@ -80,6 +80,24 @@ export interface TicketTier {
     sort_order: number;
 }
 
+export type QuestionFieldType = 'text' | 'select' | 'checkbox';
+
+export interface EventQuestion {
+    id: number;
+    label: string;
+    field_type: QuestionFieldType;
+    options: string[];
+    is_required: boolean;
+    sort_order: number;
+}
+
+export interface OrderAnswer {
+    id: number;
+    event_question_id: number | null;
+    question_label: string;
+    answer_value: string;
+}
+
 export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'voided';
 
 export interface OrderRecord {

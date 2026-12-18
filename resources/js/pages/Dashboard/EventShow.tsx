@@ -17,12 +17,15 @@ import { useState } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
+import RegistrationQuestionsEditor from '../../components/RegistrationQuestionsEditor';
 import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, Input, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
     formatMoney,
+    type EventQuestion,
     type EventRecord,
+    type OrderAnswer,
     type OrderStatus,
     type SharedPageProps,
     type TicketTier,
@@ -44,21 +47,25 @@ interface OrderRow {
     receipt_image_url: string | null;
     payment_provider: string | null;
     created_at: string;
+    answers: OrderAnswer[];
 }
 
 interface AttendeeRow {
     id: number;
+    order_id: number;
     code: string;
     attendee_name: string;
     attendee_email: string;
     tier_name: string;
     checked_in_at: string | null;
     is_voided: boolean;
+    answers: OrderAnswer[];
 }
 
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    questions: EventQuestion[];
     orders: OrderRow[];
     attendees: AttendeeRow[];
     stats: {
@@ -74,7 +81,7 @@ interface Props {
     };
 }
 
-export default function EventShow({ event, tiers, orders, attendees, stats, links }: Props) {
+export default function EventShow({ event, tiers, questions, orders, attendees, stats, links }: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -268,6 +275,19 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                                             )}
                                         </div>
                                     )}
+                                    {order.answers.length > 0 && (
+                                        <div className="mt-2 flex flex-wrap gap-1.5">
+                                            {order.answers.map((answer) => (
+                                                <span
+                                                    key={answer.id}
+                                                    className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
+                                                >
+                                                    <span className="text-ink-subtle">{answer.question_label}:</span>{' '}
+                                                    {answer.answer_value}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <Button variant="primary" size="sm" onClick={() => approveOrder(order.reference)}>
@@ -341,6 +361,21 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                                                 {order.void_reason && (
                                                     <div className="mt-1 text-xs text-danger-text">
                                                         Void reason: {order.void_reason}
+                                                    </div>
+                                                )}
+                                                {order.answers.length > 0 && (
+                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                        {order.answers.map((answer) => (
+                                                            <span
+                                                                key={answer.id}
+                                                                className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
+                                                            >
+                                                                <span className="text-ink-subtle">
+                                                                    {answer.question_label}:
+                                                                </span>{' '}
+                                                                {answer.answer_value}
+                                                            </span>
+                                                        ))}
                                                     </div>
                                                 )}
                                             </div>
@@ -424,11 +459,26 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                                         key={attendee.id}
                                         className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
                                     >
-                                        <div>
+                                        <div className="min-w-0 flex-1">
                                             <div className="font-medium text-ink">{attendee.attendee_name}</div>
                                             <div className="font-mono text-xs text-ink-subtle">
                                                 {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
                                             </div>
+                                            {attendee.answers.length > 0 && (
+                                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                    {attendee.answers.map((answer) => (
+                                                        <span
+                                                            key={answer.id}
+                                                            className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
+                                                        >
+                                                            <span className="text-ink-subtle">
+                                                                {answer.question_label}:
+                                                            </span>{' '}
+                                                            {answer.answer_value}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
                                         {attendee.is_voided ? (
                                             <Badge tone="danger">Voided</Badge>
@@ -445,6 +495,10 @@ export default function EventShow({ event, tiers, orders, attendees, stats, link
                         )}
                     </Card>
                 </div>
+            </div>
+
+            <div className="mt-6">
+                <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
             </div>
         </AppLayout>
     );

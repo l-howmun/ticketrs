@@ -5,7 +5,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::http::handlers::dashboard;
-use crate::models::{Event, EventPolicy, TicketTier, User};
+use crate::models::{Event, EventPolicy, EventQuestion, TicketTier, User};
 use crate::support::media;
 
 pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Redirect> {
@@ -14,6 +14,13 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
     let tiers = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))
         .order_by(TicketTier::sort_order.asc())
+        .get()
+        .await?;
+
+    let questions = EventQuestion::query()
+        .filter(EventQuestion::event_id.eq(event.id))
+        .order_by(EventQuestion::sort_order.asc())
+        .order_by(EventQuestion::id.asc())
         .get()
         .await?;
 
@@ -69,6 +76,18 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
                 remaining: tier.capacity,
                 max_per_order: tier.max_per_order,
                 sort_order: tier.sort_order,
+            })
+            .await?;
+        }
+
+        for question in &questions {
+            create!(EventQuestion {
+                event_id: cloned.id,
+                label: question.label.clone(),
+                field_type: question.field_type,
+                options_json: question.options_json.clone(),
+                is_required: question.is_required,
+                sort_order: question.sort_order,
             })
             .await?;
         }

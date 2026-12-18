@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod event_cover_images;
 pub mod event_duplications;
 pub mod event_payment_qrs;
+pub mod event_questions;
 pub mod events;
 pub mod media;
 pub mod order_approvals;

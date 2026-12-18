@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use laravel::workflow::RunId;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Event, Ticket, TicketTier};
+use crate::models::{Event, OrderAnswer, Ticket, TicketTier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +52,8 @@ pub struct Order {
     pub ticket_tier: BelongsTo<TicketTier>,
     #[has_many]
     pub tickets: HasMany<Ticket>,
+    #[has_many]
+    pub answers: HasMany<OrderAnswer>,
 }
 
 impl Order {

@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
@@ -9,7 +11,10 @@ use serde_json::json;
 use crate::actions::orders;
 use crate::config::services::Stripe;
 use crate::http::handlers::check_ins;
-use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
+use crate::models::{
+    Event, EventPolicy, EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, Ticket,
+    TicketTier, User,
+};
 use crate::support::media;
 
 #[derive(Serialize)]
@@ -51,17 +56,20 @@ struct OrderRow {
     receipt_image_url: Option<String>,
     payment_provider: Option<String>,
     created_at: String,
+    answers: Vec<OrderAnswerView>,
 }
 
 #[derive(Serialize)]
 struct AttendeeRow {
     id: i64,
+    order_id: i64,
     code: String,
     attendee_name: String,
     attendee_email: String,
     tier_name: String,
     checked_in_at: Option<String>,
     is_voided: bool,
+    answers: Vec<OrderAnswerView>,
 }
 
 #[laravel::auth::page(home)]
@@ -175,6 +183,16 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
 
     let tier_names: std::collections::HashMap<i64, String> = tiers.iter().map(|t| (t.id, t.name.clone())).collect();
 
+    let questions: Vec<EventQuestionView> = EventQuestion::query()
+        .filter(EventQuestion::event_id.eq(event.id))
+        .order_by(EventQuestion::sort_order.asc())
+        .order_by(EventQuestion::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(EventQuestionView::from)
+        .collect();
+
     let order_records = Order::query()
         .filter(Order::event_id.eq(event.id))
         .order_by(Order::created_at.desc())
@@ -182,13 +200,42 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .get()
         .await?;
 
-    let order_statuses: std::collections::HashMap<i64, OrderStatus> = Order::query()
+    let order_statuses: HashMap<i64, OrderStatus> = Order::query()
         .filter(Order::event_id.eq(event.id))
         .get()
         .await?
         .into_iter()
         .map(|o| (o.id, o.status))
         .collect();
+
+    let ticket_records = Ticket::query()
+        .filter(Ticket::event_id.eq(event.id))
+        .order_by(Ticket::id.desc())
+        .limit(200)
+        .get()
+        .await?;
+
+    let mut relevant_order_ids: HashSet<i64> = order_records.iter().map(|o| o.id).collect();
+    for ticket in &ticket_records {
+        relevant_order_ids.insert(ticket.order_id);
+    }
+
+    let mut answers_by_order: HashMap<i64, Vec<OrderAnswerView>> = HashMap::new();
+    if !relevant_order_ids.is_empty() {
+        let ids: Vec<i64> = relevant_order_ids.into_iter().collect();
+        let answer_records = OrderAnswer::query()
+            .filter(OrderAnswer::order_id.is_in(ids))
+            .order_by(OrderAnswer::id.asc())
+            .get()
+            .await?;
+
+        for answer in &answer_records {
+            answers_by_order
+                .entry(answer.order_id)
+                .or_default()
+                .push(OrderAnswerView::from(answer));
+        }
+    }
 
     let orders_list: Vec<OrderRow> = order_records
         .into_iter()
@@ -197,6 +244,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
                 .receipt_image_path
                 .as_deref()
                 .map(|_| format!("/orders/{}/receipt-image", o.reference));
+            let answers = answers_by_order.get(&o.id).cloned().unwrap_or_default();
 
             OrderRow {
                 id: o.id,
@@ -217,30 +265,29 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
                 receipt_image_url,
                 payment_provider: o.payment_provider,
                 created_at: o.created_at.to_string(),
+                answers,
             }
         })
         .collect();
 
-    let ticket_records = Ticket::query()
-        .filter(Ticket::event_id.eq(event.id))
-        .order_by(Ticket::id.desc())
-        .limit(200)
-        .get()
-        .await?;
-
     let attendees: Vec<AttendeeRow> = ticket_records
         .into_iter()
-        .map(|t| AttendeeRow {
-            id: t.id,
-            code: t.code,
-            attendee_name: t.attendee_name,
-            attendee_email: t.attendee_email,
-            tier_name: tier_names
-                .get(&t.ticket_tier_id)
-                .cloned()
-                .unwrap_or_else(|| "General".to_owned()),
-            checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
-            is_voided: order_statuses.get(&t.order_id).copied() != Some(OrderStatus::Paid),
+        .map(|t| {
+            let answers = answers_by_order.get(&t.order_id).cloned().unwrap_or_default();
+            AttendeeRow {
+                id: t.id,
+                order_id: t.order_id,
+                code: t.code,
+                attendee_name: t.attendee_name,
+                attendee_email: t.attendee_email,
+                tier_name: tier_names
+                    .get(&t.ticket_tier_id)
+                    .cloned()
+                    .unwrap_or_else(|| "General".to_owned()),
+                checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
+                is_voided: order_statuses.get(&t.order_id).copied() != Some(OrderStatus::Paid),
+                answers,
+            }
         })
         .collect();
 
@@ -270,6 +317,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         props! {
             event,
             tiers,
+            questions,
             orders => orders_list,
             attendees,
             stats => json!({

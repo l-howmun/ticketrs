@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use laravel::auth::Auth;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
@@ -24,6 +26,8 @@ pub struct StoreOrder {
     pub buyer_email: String,
     #[validate(min_value(1), max_value(20))]
     pub quantity: i32,
+    #[serde(default)]
+    pub answers: BTreeMap<String, Option<String>>,
 }
 
 pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Result<Redirect> {
@@ -35,6 +39,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         buyer_email: form.buyer_email,
         quantity: form.quantity,
         client_ip: request.ip().to_string(),
+        answers: form.answers,
     })
     .await;
 
@@ -59,6 +64,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         Err(ReserveError::TierNotFound) => {
             invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");
         }
+        Err(ReserveError::InvalidAnswers(errors)) => return Err(errors.into()),
         Err(ReserveError::Unexpected(err)) => return Err(err),
     };
 

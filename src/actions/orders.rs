@@ -1,17 +1,21 @@
+use std::collections::BTreeMap;
+
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
+use laravel::validation::InvalidInput;
 use laravel::workflow;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ticketing::Ticketing;
 use crate::events::OrderPaid;
-use crate::models::{Event, Order, OrderStatus, Ticket, TicketTier};
+use crate::models::{Event, EventQuestion, Order, OrderAnswer, OrderStatus, QuestionFieldType, Ticket, TicketTier};
 use crate::services::ticket_signer;
 use crate::workflows::{HoldReservation, PaymentSignal, payment_token};
 
 const MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT: u64 = 2;
+const MAX_TEXT_ANSWER_CHARS: usize = 500;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError {
@@ -29,6 +33,8 @@ pub enum ReserveError {
     FreeOrderLimitReached,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
+    #[error("Registration answers failed validation.")]
+    InvalidAnswers(InvalidInput),
     #[error("{0}")]
     Unexpected(laravel::Error),
 }
@@ -97,6 +103,13 @@ pub struct ReserveRequest {
     pub buyer_email: String,
     pub quantity: i32,
     pub client_ip: String,
+    pub answers: BTreeMap<String, Option<String>>,
+}
+
+struct NormalizedAnswer {
+    event_question_id: i64,
+    question_label: String,
+    answer_value: String,
 }
 
 pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
@@ -114,6 +127,8 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     if req.quantity < 1 || req.quantity > tier.max_per_order {
         return Err(ReserveError::ExceedsOrderLimit(tier.max_per_order));
     }
+
+    let normalized_answers = validate_and_normalize_answers(event.id, &req.answers).await?;
 
     let ticketing = laravel::config().section::<Ticketing>().clone();
     let hold_seconds = ticketing.hold_seconds;
@@ -191,6 +206,16 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             client_ip: Some(req.client_ip.clone()),
         })
         .await?;
+
+        for answer in &normalized_answers {
+            create!(OrderAnswer {
+                order_id: order.id,
+                event_question_id: Some(answer.event_question_id),
+                question_label: answer.question_label.clone(),
+                answer_value: answer.answer_value.clone(),
+            })
+            .await?;
+        }
 
         Ok(Some(order))
     })
@@ -564,6 +589,102 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
 
 fn exceeds(count: u64, cap: u64) -> bool {
     cap > 0 && count >= cap
+}
+
+async fn validate_and_normalize_answers(
+    event_id: i64,
+    raw_answers: &BTreeMap<String, Option<String>>,
+) -> Result<Vec<NormalizedAnswer>, ReserveError> {
+    let questions = EventQuestion::query()
+        .filter(EventQuestion::event_id.eq(event_id))
+        .order_by(EventQuestion::sort_order.asc())
+        .order_by(EventQuestion::id.asc())
+        .get()
+        .await?;
+
+    let mut errors = InvalidInput::new();
+    let mut normalized = Vec::with_capacity(questions.len());
+
+    for question in questions {
+        let raw = raw_answers
+            .get(&question.id.to_string())
+            .and_then(|value| value.as_deref())
+            .unwrap_or("")
+            .trim();
+        let field = format!("answers.{}", question.id);
+
+        match question.field_type {
+            QuestionFieldType::Text => {
+                if raw.is_empty() {
+                    if question.is_required {
+                        errors.add(field, "This field is required.");
+                    }
+                    continue;
+                }
+
+                if raw.chars().count() > MAX_TEXT_ANSWER_CHARS {
+                    errors.add(
+                        field,
+                        format!("Answer must be {MAX_TEXT_ANSWER_CHARS} characters or fewer."),
+                    );
+                    continue;
+                }
+
+                normalized.push(NormalizedAnswer {
+                    event_question_id: question.id,
+                    question_label: question.label,
+                    answer_value: raw.to_owned(),
+                });
+            }
+            QuestionFieldType::Select => {
+                if raw.is_empty() {
+                    if question.is_required {
+                        errors.add(field, "Please select an option.");
+                    }
+                    continue;
+                }
+
+                let options = question.options();
+                if !options.iter().any(|option| option == raw) {
+                    errors.add(field, "Please select a valid option.");
+                    continue;
+                }
+
+                normalized.push(NormalizedAnswer {
+                    event_question_id: question.id,
+                    question_label: question.label,
+                    answer_value: raw.to_owned(),
+                });
+            }
+            QuestionFieldType::Checkbox => {
+                let checked = match raw.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "yes" | "on" => true,
+                    "" | "false" | "0" | "no" | "off" => false,
+                    _ => {
+                        errors.add(field, "Invalid checkbox selection.");
+                        continue;
+                    }
+                };
+
+                if question.is_required && !checked {
+                    errors.add(field, "Please check this box to continue.");
+                    continue;
+                }
+
+                normalized.push(NormalizedAnswer {
+                    event_question_id: question.id,
+                    question_label: question.label,
+                    answer_value: if checked { "Yes" } else { "No" }.to_owned(),
+                });
+            }
+        }
+    }
+
+    if !errors.is_empty() {
+        return Err(ReserveError::InvalidAnswers(errors));
+    }
+
+    Ok(normalized)
 }
 
 fn generate_order_reference() -> String {

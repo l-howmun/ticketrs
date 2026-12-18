@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import type { ComponentType, FormEvent } from 'react';
 
+import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
 import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
     formatMoney,
+    type EventQuestion,
     type EventRecord,
     type SharedPageProps,
     type TicketTier,
@@ -25,6 +27,7 @@ import {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    questions: EventQuestion[];
     coverImageUrl: string | null;
     canManage: boolean;
     attendance: {
@@ -33,17 +36,37 @@ interface Props {
     };
 }
 
-export default function Show({ event, tiers, coverImageUrl, canManage, attendance }: Props) {
+export default function Show({ event, tiers, questions, coverImageUrl, canManage, attendance }: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
     const firstAvailable = tiers.find((t) => t.remaining > 0) ?? tiers[0];
 
-    const { data, setData, post, processing, errors } = useForm({
+    const initialAnswers: Record<string, string> = {};
+    for (const question of questions) {
+        initialAnswers[String(question.id)] = question.field_type === 'checkbox' ? 'false' : '';
+    }
+
+    const { data, setData, post, processing, errors } = useForm<{
+        ticket_tier_id: number;
+        buyer_name: string;
+        buyer_email: string;
+        quantity: number;
+        answers: Record<string, string>;
+    }>({
         ticket_tier_id: firstAvailable ? firstAvailable.id : 0,
         buyer_name: '',
         buyer_email: '',
         quantity: 1,
+        answers: initialAnswers,
     });
+    const formErrors = errors as Record<string, string | undefined>;
+
+    function handleAnswerChange(questionId: number, value: string) {
+        setData('answers', {
+            ...data.answers,
+            [String(questionId)]: value,
+        });
+    }
 
     const selectedTier = tiers.find((t) => t.id === data.ticket_tier_id) ?? firstAvailable;
     const maxQty = selectedTier ? Math.min(selectedTier.max_per_order, selectedTier.remaining) : 1;
@@ -242,6 +265,13 @@ export default function Show({ event, tiers, coverImageUrl, canManage, attendanc
                                         }
                                     />
                                 </Field>
+
+                                <RegistrationQuestionsFields
+                                    questions={questions}
+                                    answers={data.answers}
+                                    errors={formErrors}
+                                    onChange={handleAnswerChange}
+                                />
                             </div>
 
                             <Card variant="inset" padding="sm" className="mt-6">
