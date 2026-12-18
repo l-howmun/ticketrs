@@ -1,0 +1,35 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You're going to {{ event_title }}</h1>
+    <p>Hi {{ buyer_name }}, your order <strong>{{ order_reference }}</strong> is confirmed and your signed QR passes are ready.</p>
+
+    {% call mail.panel() %}
+        <strong>{{ event_title }}</strong><br>
+        <strong>When:</strong> {{ event_date }}<br>
+        <strong>Where:</strong> {{ venue_location }}<br>
+        <strong>Tickets:</strong> {{ tier_name }} &times; {{ quantity }} ({{ total_display }})<br>
+        <strong>Order Ref:</strong> {{ order_reference }}
+    {% endcall %}
+
+    {{ mail.button("Open Your QR Passes", pass_url) }}
+
+    {% if ticket_codes %}
+        <p><strong>Ticket Codes</strong></p>
+        <ul>
+            {% for code in ticket_codes %}
+                <li><code>{{ code }}</code></li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+
+    <p>We've attached a calendar invite (<code>.ics</code>) to this email so you can save the event directly to your calendar, or download it any time from your pass page.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser: <a href="{{ pass_url }}">{{ pass_url }}</a><br>
+        Calendar invite: <a href="{{ calendar_url }}">{{ calendar_url }}</a>
+    {% endcall %}
+{% endblock %}

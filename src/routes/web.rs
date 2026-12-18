@@ -5,7 +5,8 @@ use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
     attendee_exports, auth, check_ins, dashboard, event_cover_images, event_duplications, event_payment_qrs, events,
-    media, order_approvals, order_cancellations, order_payments, orders, payment_qr_images, payment_settings, social,
+    media, order_approvals, order_calendars, order_cancellations, order_payments, orders, payment_qr_images,
+    payment_settings, social, ticket_recoveries,
 };
 
 pub fn routes(route: &mut Router) {
@@ -17,6 +18,13 @@ pub fn routes(route: &mut Router) {
         .post("/events/{event}/orders", orders::store)
         .middleware(Throttle::per_minute(15).bucket("reserve"));
     route.get("/orders/{order}", orders::show);
+    route.get("/orders/{order}/calendar.ics", order_calendars::show);
+    route.get("/tickets/recover", ticket_recoveries::create);
+    route.post("/tickets/recover", ticket_recoveries::store).middleware(
+        Throttle::per_minute(3)
+            .and(Limit::per_hour(15))
+            .bucket("ticket_recovery"),
+    );
     route
         .post("/orders/{order}/payments", order_payments::store)
         .middleware(ValidateSignature)

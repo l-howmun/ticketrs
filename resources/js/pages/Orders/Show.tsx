@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    CalendarPlus,
     Check,
     Clock,
     Copy,
@@ -34,6 +35,7 @@ interface Props {
     remainingHoldSeconds: number;
     paymentUrl: string;
     cancelUrl: string;
+    calendarUrl: string | null;
     paymentQrUrl: string | null;
 }
 
@@ -45,6 +47,7 @@ export default function Show({
     remainingHoldSeconds,
     paymentUrl,
     cancelUrl,
+    calendarUrl,
     paymentQrUrl,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
@@ -135,6 +138,12 @@ export default function Show({
                     </Link>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {order.status === 'paid' && calendarUrl && (
+                            <ButtonAnchor href={calendarUrl} download variant="secondary" size="sm">
+                                <CalendarPlus className="h-3.5 w-3.5" />
+                                <span>Add to Calendar (.ics)</span>
+                            </ButtonAnchor>
+                        )}
                         {order.status === 'paid' && (
                             <Button variant="secondary" size="sm" onClick={() => window.print()}>
                                 <Printer className="h-3.5 w-3.5" />

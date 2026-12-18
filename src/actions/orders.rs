@@ -6,6 +6,7 @@ use laravel::workflow;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ticketing::Ticketing;
+use crate::events::OrderPaid;
 use crate::models::{Event, Order, OrderStatus, Ticket, TicketTier};
 use crate::services::ticket_signer;
 use crate::workflows::{HoldReservation, PaymentSignal, payment_token};
@@ -204,7 +205,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
 pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String) -> laravel::Result<Confirmation> {
     let now_ts = laravel::now().timestamp();
 
-    db::transaction_with_attempts(5, async |tx| {
+    let confirmation = db::transaction_with_attempts(5, async |tx| {
         // Lock the order row first so concurrent confirmations and hold releases serialize.
         db::query!(tx, "UPDATE orders SET updated_at = {now_ts} WHERE id = {order_id}")
             .update()
@@ -262,7 +263,15 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
 
         Ok(Confirmation::Issued)
     })
-    .await
+    .await?;
+
+    if confirmation == Confirmation::Issued
+        && let Err(error) = (OrderPaid { order_id }).dispatch().await
+    {
+        tracing::error!(order_id, %error, "Failed to dispatch OrderPaid confirmation email");
+    }
+
+    Ok(confirmation)
 }
 
 pub async fn expire_and_release(order_id: i64) -> laravel::Result<bool> {

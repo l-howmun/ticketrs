@@ -5,7 +5,7 @@ use laravel::url;
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
-use crate::http::handlers::{order_cancellations, order_payments};
+use crate::http::handlers::{order_calendars, order_cancellations, order_payments};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
 use crate::support::media;
 
@@ -114,6 +114,11 @@ pub async fn show(auth: Auth<User>, order: Order, request: Request) -> laravel::
 
     let payment_url = url::signed_route(order_payments::store, &order)?;
     let cancel_url = url::signed_route(order_cancellations::store, &order)?;
+    let calendar_url = if order.is_paid() {
+        Some(url::signed_route(order_calendars::show, &order)?)
+    } else {
+        None
+    };
 
     Ok(inertia::render(
         "Orders/Show",
@@ -125,6 +130,7 @@ pub async fn show(auth: Auth<User>, order: Order, request: Request) -> laravel::
             remainingHoldSeconds => remaining_hold_seconds,
             paymentUrl => payment_url,
             cancelUrl => cancel_url,
+            calendarUrl => calendar_url,
             paymentQrUrl => effective_payment_qr_url,
         },
     ))

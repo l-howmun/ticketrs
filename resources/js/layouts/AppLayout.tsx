@@ -39,6 +39,15 @@ export default function AppLayout({ children }: AppLayoutProps) {
                         <ButtonLink href="/" prefetch variant="ghost" size="sm" className="text-sm text-ink-secondary">
                             Events
                         </ButtonLink>
+                        <ButtonLink
+                            href="/tickets/recover"
+                            prefetch
+                            variant="ghost"
+                            size="sm"
+                            className="text-sm text-ink-secondary"
+                        >
+                            Find my ticket
+                        </ButtonLink>
 
                         {user ? (
                             <>
@@ -113,9 +122,14 @@ export default function AppLayout({ children }: AppLayoutProps) {
             <footer className="print-hide mt-16 border-t border-line/60 py-8 text-center text-xs text-ink-subtle">
                 <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
                     <p>{siteName} — Self-hosted, single-binary event ticketing built with Laravel Rust.</p>
-                    <p className="font-mono text-ink-subtle/80">
-                        Atomic Locks · Durable Hold Workflows · Signed QR Passes
-                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-4">
+                        <Link href="/tickets/recover" className="text-ink-muted transition-colors hover:text-ink">
+                            Find my ticket
+                        </Link>
+                        <span className="font-mono text-ink-subtle/80">
+                            Atomic Locks · Durable Hold Workflows · Signed QR Passes
+                        </span>
+                    </div>
                 </div>
             </footer>
         </div>
