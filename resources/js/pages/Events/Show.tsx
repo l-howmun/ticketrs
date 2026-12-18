@@ -25,6 +25,7 @@ import {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    coverImageUrl: string | null;
     canManage: boolean;
     attendance: {
         issued: number;
@@ -32,7 +33,7 @@ interface Props {
     };
 }
 
-export default function Show({ event, tiers, canManage, attendance }: Props) {
+export default function Show({ event, tiers, coverImageUrl, canManage, attendance }: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
     const firstAvailable = tiers.find((t) => t.remaining > 0) ?? tiers[0];
@@ -95,33 +96,41 @@ export default function Show({ event, tiers, canManage, attendance }: Props) {
 
             <div className="grid gap-8 lg:grid-cols-5">
                 <div className="space-y-6 lg:col-span-3">
-                    <Card variant="default" padding="lg" className="rounded-3xl">
-                        <div className="flex flex-wrap items-center gap-2">
-                            {!event.published && (
-                                <Badge tone="warning" size="md">
-                                    Draft
+                    <Card variant="default" padding="none" className="overflow-hidden rounded-3xl">
+                        {coverImageUrl && (
+                            <div className="aspect-[16/9] max-h-[380px] w-full overflow-hidden border-b border-line bg-surface-inset">
+                                <img src={coverImageUrl} alt={event.title} className="h-full w-full object-cover" />
+                            </div>
+                        )}
+
+                        <div className="p-6 sm:p-8">
+                            <div className="flex flex-wrap items-center gap-2">
+                                {!event.published && (
+                                    <Badge tone="warning" size="md">
+                                        Draft
+                                    </Badge>
+                                )}
+                                <Badge tone="brand" size="md">
+                                    {event.city}
                                 </Badge>
-                            )}
-                            <Badge tone="brand" size="md">
-                                {event.city}
-                            </Badge>
-                            <Badge tone="neutral" size="md" mono>
-                                {event.is_free ? 'Free RSVP' : `Payment: ${event.payment_provider}`}
-                            </Badge>
-                        </div>
+                                <Badge tone="neutral" size="md" mono>
+                                    {event.is_free ? 'Free RSVP' : `Payment: ${event.payment_provider}`}
+                                </Badge>
+                            </div>
 
-                        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
+                            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
 
-                        <p className="mt-4 text-sm leading-relaxed text-ink-secondary">{event.description}</p>
+                            <p className="mt-4 text-sm leading-relaxed text-ink-secondary">{event.description}</p>
 
-                        <div className="mt-6 grid gap-3 border-t border-line pt-6 sm:grid-cols-3">
-                            <InfoItem
-                                icon={Calendar}
-                                label={`When (${event.timezone})`}
-                                value={formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}
-                            />
-                            <InfoItem icon={MapPin} label="Venue" value={event.venue} />
-                            <InfoItem icon={ShieldCheck} label="Organizer" value={event.organizer_name} />
+                            <div className="mt-6 grid gap-3 border-t border-line pt-6 sm:grid-cols-3">
+                                <InfoItem
+                                    icon={Calendar}
+                                    label={`When (${event.timezone})`}
+                                    value={formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}
+                                />
+                                <InfoItem icon={MapPin} label="Venue" value={event.venue} />
+                                <InfoItem icon={ShieldCheck} label="Organizer" value={event.organizer_name} />
+                            </div>
                         </div>
                     </Card>
 

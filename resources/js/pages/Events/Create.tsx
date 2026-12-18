@@ -1,6 +1,17 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, CreditCard, EyeOff, Globe, Plus, Sparkles, Trash2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import {
+    ArrowLeft,
+    CreditCard,
+    EyeOff,
+    Globe,
+    Image as ImageIcon,
+    Plus,
+    QrCode,
+    Sparkles,
+    Trash2,
+    X,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
     Badge,
@@ -28,6 +39,7 @@ interface Props {
         startsAt: string;
         paymentProvider: string;
         paymentInstructions: string | null;
+        defaultPaymentQrUrl: string | null;
     };
 }
 
@@ -66,6 +78,8 @@ export default function Create({ defaults }: Props) {
         payment_reference: '',
         payment_instructions: defaults.paymentInstructions ?? '',
         published: true,
+        cover_image: null as File | null,
+        payment_qr: null as File | null,
         tiers: [
             {
                 key: 'tier-1',
@@ -79,6 +93,44 @@ export default function Create({ defaults }: Props) {
     });
 
     const errorMap = errors as Record<string, string | undefined>;
+    const coverInputRef = useRef<HTMLInputElement | null>(null);
+    const qrInputRef = useRef<HTMLInputElement | null>(null);
+    const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+    const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!data.cover_image) {
+            setCoverPreviewUrl(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(data.cover_image);
+        setCoverPreviewUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [data.cover_image]);
+
+    useEffect(() => {
+        if (!data.payment_qr) {
+            setQrPreviewUrl(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(data.payment_qr);
+        setQrPreviewUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [data.payment_qr]);
+
+    function clearCoverImage() {
+        setData('cover_image', null);
+        if (coverInputRef.current) {
+            coverInputRef.current.value = '';
+        }
+    }
+
+    function clearPaymentQr() {
+        setData('payment_qr', null);
+        if (qrInputRef.current) {
+            qrInputRef.current.value = '';
+        }
+    }
 
     function updateTier(index: number, patch: Partial<DraftTier>) {
         setData(
@@ -117,31 +169,42 @@ export default function Create({ defaults }: Props) {
     function handleSubmit(event: FormEvent) {
         event.preventDefault();
 
-        transform((values) => ({
-            title: values.title,
-            description: values.description,
-            venue: values.venue,
-            city: values.city,
-            organizer_name: values.organizer_name,
-            starts_at: values.starts_at,
-            ends_at: values.ends_at.trim() || null,
-            timezone: values.timezone,
-            currency: values.currency.toUpperCase(),
-            is_free: values.is_free,
-            payment_provider: values.is_free ? 'free' : values.payment_provider,
-            payment_reference: values.is_free ? null : values.payment_reference || null,
-            payment_instructions: values.is_free ? null : values.payment_instructions || null,
-            published: values.published,
-            tiers: values.tiers.map((tier) => ({
-                name: tier.name,
-                description: tier.description.trim() || null,
-                price_sen: values.is_free
-                    ? 0
-                    : Math.max(0, Math.round((Number.parseFloat(tier.price_major) || 0) * 100)),
-                capacity: Number.parseInt(tier.capacity, 10) || 1,
-                max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
-            })),
-        }));
+        transform((values) => {
+            const payload: Record<string, unknown> = {
+                title: values.title,
+                description: values.description,
+                venue: values.venue,
+                city: values.city,
+                organizer_name: values.organizer_name,
+                starts_at: values.starts_at,
+                ends_at: values.ends_at.trim() || null,
+                timezone: values.timezone,
+                currency: values.currency.toUpperCase(),
+                is_free: values.is_free,
+                payment_provider: values.is_free ? 'free' : values.payment_provider,
+                payment_reference: values.is_free ? null : values.payment_reference || null,
+                payment_instructions: values.is_free ? null : values.payment_instructions || null,
+                published: values.published,
+                tiers: values.tiers.map((tier) => ({
+                    name: tier.name,
+                    description: tier.description.trim() || null,
+                    price_sen: values.is_free
+                        ? 0
+                        : Math.max(0, Math.round((Number.parseFloat(tier.price_major) || 0) * 100)),
+                    capacity: Number.parseInt(tier.capacity, 10) || 1,
+                    max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
+                })),
+            };
+
+            if (values.cover_image) {
+                payload.cover_image = values.cover_image;
+            }
+            if (!values.is_free && values.payment_qr) {
+                payload.payment_qr = values.payment_qr;
+            }
+
+            return payload;
+        });
 
         post('/events');
     }
@@ -268,6 +331,46 @@ export default function Create({ defaults }: Props) {
                                     onChange={(e) => setData('organizer_name', e.target.value)}
                                 />
                             </Field>
+
+                            <Field
+                                label="Event Cover Image (Optional)"
+                                hint="PNG, JPEG, or WebP · max 5 MB · 16:9 recommended for WhatsApp, Telegram, Discord, and X previews."
+                                error={errorMap.cover_image}
+                            >
+                                <div className="space-y-3">
+                                    {coverPreviewUrl && (
+                                        <div className="relative aspect-[16/9] overflow-hidden rounded-2xl border border-line bg-surface-inset">
+                                            <img
+                                                src={coverPreviewUrl}
+                                                alt="Selected event cover preview"
+                                                className="h-full w-full object-cover"
+                                            />
+                                            <Button
+                                                variant="subtle"
+                                                size="xs"
+                                                onClick={clearCoverImage}
+                                                className="absolute right-3 top-3"
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                                <span>Clear</span>
+                                            </Button>
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            ref={coverInputRef}
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/webp"
+                                            onChange={(e) => setData('cover_image', e.target.files?.[0] ?? null)}
+                                            className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                        />
+                                        {!coverPreviewUrl && (
+                                            <ImageIcon className="hidden h-5 w-5 shrink-0 text-ink-subtle sm:block" />
+                                        )}
+                                    </div>
+                                </div>
+                            </Field>
                         </div>
 
                         <div className="space-y-4 border-t border-line pt-5">
@@ -369,6 +472,61 @@ export default function Create({ defaults }: Props) {
                                         placeholder="e.g. Transfer via DuitNow QR and put your TK-XXXXXX code in reference. Organizer approves in 1 tap."
                                     />
                                 </Field>
+
+                                {data.payment_provider === 'manual_qr' && (
+                                    <Field
+                                        label="Event Payment QR Image (Optional)"
+                                        hint={
+                                            defaults.defaultPaymentQrUrl
+                                                ? 'Leave blank to inherit your default organizer QR, or upload an event-specific DuitNow / PayNow / PromptPay / Pix / UPI QR (PNG, JPEG, WebP · max 2 MB).'
+                                                : 'Upload a DuitNow, PayNow, PromptPay, Pix, or UPI QR image (PNG, JPEG, WebP · max 2 MB).'
+                                        }
+                                        error={errorMap.payment_qr}
+                                    >
+                                        <div className="space-y-3">
+                                            {(qrPreviewUrl || defaults.defaultPaymentQrUrl) && (
+                                                <div className="flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface-inset p-3">
+                                                    <div className="rounded-xl bg-white p-2 shadow-sm">
+                                                        <img
+                                                            src={qrPreviewUrl ?? defaults.defaultPaymentQrUrl ?? ''}
+                                                            alt="Payment QR preview"
+                                                            className="h-24 w-24 object-contain"
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1.5 text-xs">
+                                                        <div className="flex items-center gap-1.5 font-medium text-ink">
+                                                            <QrCode className="h-3.5 w-3.5 text-brand-text" />
+                                                            <span>
+                                                                {qrPreviewUrl
+                                                                    ? 'Event-specific QR selected'
+                                                                    : 'Inherited organizer default QR'}
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-ink-muted">
+                                                            {qrPreviewUrl
+                                                                ? 'This image overrides your default QR for this event.'
+                                                                : 'Shown automatically on pending manual QR orders.'}
+                                                        </p>
+                                                        {qrPreviewUrl && (
+                                                            <Button variant="subtle" size="xs" onClick={clearPaymentQr}>
+                                                                <X className="h-3.5 w-3.5" />
+                                                                <span>Clear Selection</span>
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            <input
+                                                ref={qrInputRef}
+                                                type="file"
+                                                accept="image/png,image/jpeg,image/webp"
+                                                onChange={(e) => setData('payment_qr', e.target.files?.[0] ?? null)}
+                                                className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                            />
+                                        </div>
+                                    </Field>
+                                )}
                             </div>
                         )}
 

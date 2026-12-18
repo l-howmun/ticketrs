@@ -4,14 +4,15 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    attendee_exports, auth, check_ins, dashboard, event_duplications, events, order_approvals, order_cancellations,
-    order_payments, orders, payment_settings, social,
+    attendee_exports, auth, check_ins, dashboard, event_cover_images, event_duplications, event_payment_qrs, events,
+    media, order_approvals, order_cancellations, order_payments, orders, payment_qr_images, payment_settings, social,
 };
 
 pub fn routes(route: &mut Router) {
     // Public event browsing & frictionless guest ticket checkout
     route.get("/", events::index);
     route.get("/events/{event}", events::show);
+    route.get("/media/{folder}/{filename}", media::show);
     route
         .post("/events/{event}/orders", orders::store)
         .middleware(Throttle::per_minute(15).bucket("reserve"));
@@ -48,7 +49,13 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard/events/{event}/edit", events::edit);
         route.put("/dashboard/events/{event}", events::update);
         route.delete("/dashboard/events/{event}", events::destroy);
+        route.post("/dashboard/events/{event}/cover-image", event_cover_images::store);
+        route.delete("/dashboard/events/{event}/cover-image", event_cover_images::destroy);
+        route.post("/dashboard/events/{event}/payment-qr", event_payment_qrs::store);
+        route.delete("/dashboard/events/{event}/payment-qr", event_payment_qrs::destroy);
         route.put("/dashboard/payment-settings", payment_settings::update);
+        route.post("/dashboard/payment-settings/qr", payment_qr_images::store);
+        route.delete("/dashboard/payment-settings/qr", payment_qr_images::destroy);
         route.post("/dashboard/events/{event}/duplicate", event_duplications::store);
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);
         route.get("/dashboard/events/{event}/attendees.csv", attendee_exports::show);

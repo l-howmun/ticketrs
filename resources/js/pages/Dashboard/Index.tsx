@@ -9,8 +9,10 @@ import {
     Settings,
     ShieldCheck,
     SlidersHorizontal,
+    Trash2,
+    Upload,
 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
     Badge,
@@ -59,6 +61,7 @@ interface Props {
     paymentSettings: {
         defaultProvider: string;
         paymentInstructions: string | null;
+        paymentQrUrl: string | null;
         hasGatewaySecret: boolean;
         webhookBaseUrl: string;
     };
@@ -77,11 +80,50 @@ export default function Index({ events, summary, paymentSettings }: Props) {
         clear_gateway_secret: false,
     });
 
+    const qrInputRef = useRef<HTMLInputElement | null>(null);
+    const qrForm = useForm<{ payment_qr: File | null }>({
+        payment_qr: null,
+    });
+    const removeQrForm = useForm({});
+    const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!qrForm.data.payment_qr) {
+            setQrPreviewUrl(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(qrForm.data.payment_qr);
+        setQrPreviewUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [qrForm.data.payment_qr]);
+
     function savePaymentSettings(e: FormEvent) {
         e.preventDefault();
         put('/dashboard/payment-settings', {
             preserveScroll: true,
             onSuccess: () => setData('payment_gateway_secret', ''),
+        });
+    }
+
+    function uploadDefaultQr(e: FormEvent) {
+        e.preventDefault();
+        if (!qrForm.data.payment_qr) {
+            return;
+        }
+        qrForm.post('/dashboard/payment-settings/qr', {
+            preserveScroll: true,
+            onSuccess: () => {
+                qrForm.reset();
+                if (qrInputRef.current) {
+                    qrInputRef.current.value = '';
+                }
+            },
+        });
+    }
+
+    function removeDefaultQr() {
+        removeQrForm.delete('/dashboard/payment-settings/qr', {
+            preserveScroll: true,
         });
     }
 
@@ -311,6 +353,76 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                             <Button type="submit" variant="secondary" size="sm" fullWidth disabled={processing}>
                                 {processing ? 'Saving...' : 'Save Payment Settings'}
                             </Button>
+                        </form>
+
+                        <form onSubmit={uploadDefaultQr} className="mt-5 space-y-3 border-t border-line pt-4">
+                            <div>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-ink">Default Manual Bank QR</span>
+                                    {paymentSettings.paymentQrUrl && <Badge tone="success">Active</Badge>}
+                                </div>
+                                <p className="mt-0.5 text-[11px] text-ink-muted">
+                                    DuitNow QR, PayNow, PromptPay, Pix, or UPI. Shown on pending Manual QR orders unless
+                                    an event uploads its own QR.
+                                </p>
+                            </div>
+
+                            {qrPreviewUrl || paymentSettings.paymentQrUrl ? (
+                                <div className="flex justify-center rounded-xl border border-line bg-surface-inset p-3">
+                                    <div className="rounded-xl bg-white p-2.5 shadow-sm">
+                                        <img
+                                            src={qrPreviewUrl ?? paymentSettings.paymentQrUrl ?? ''}
+                                            alt="Default payment QR preview"
+                                            className="h-36 w-36 object-contain"
+                                        />
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="rounded-xl border border-dashed border-line bg-surface-inset px-3 py-5 text-center text-[11px] text-ink-subtle">
+                                    No default QR uploaded yet.
+                                </div>
+                            )}
+
+                            <Field label="QR Image (PNG, JPEG, WebP · max 2 MB)" error={qrForm.errors.payment_qr}>
+                                <input
+                                    ref={qrInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={(e) => qrForm.setData('payment_qr', e.target.files?.[0] ?? null)}
+                                    className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                />
+                            </Field>
+
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="submit"
+                                    variant="secondary"
+                                    size="sm"
+                                    fullWidth
+                                    disabled={qrForm.processing || !qrForm.data.payment_qr}
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    <span>
+                                        {qrForm.processing
+                                            ? 'Uploading...'
+                                            : paymentSettings.paymentQrUrl
+                                              ? 'Replace QR'
+                                              : 'Upload QR'}
+                                    </span>
+                                </Button>
+
+                                {paymentSettings.paymentQrUrl && (
+                                    <Button
+                                        variant="danger-ghost"
+                                        size="sm"
+                                        disabled={removeQrForm.processing}
+                                        onClick={removeDefaultQr}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>Remove</span>
+                                    </Button>
+                                )}
+                            </div>
                         </form>
                     </Card>
                 </aside>

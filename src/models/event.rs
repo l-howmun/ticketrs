@@ -28,6 +28,8 @@ pub struct Event {
     pub payment_provider: String,
     pub payment_reference: Option<String>,
     pub payment_instructions: Option<String>,
+    pub cover_image_path: Option<String>,
+    pub payment_qr_path: Option<String>,
     #[default]
     pub published: bool,
     pub created_at: Timestamp,
@@ -93,6 +95,8 @@ impl EventFactory {
             payment_provider: "sandbox".to_owned(),
             payment_reference: None::<String>,
             payment_instructions: None::<String>,
+            cover_image_path: None::<String>,
+            payment_qr_path: None::<String>,
             published: true,
         })
     }

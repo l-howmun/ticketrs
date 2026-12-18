@@ -4,6 +4,7 @@ use serde_json::json;
 
 use crate::actions::orders;
 use crate::models::{Event, Ticket, TicketTier};
+use crate::support::media;
 
 #[derive(Serialize)]
 struct PublicEvent {
@@ -20,6 +21,7 @@ struct PublicEvent {
     organizer_name: String,
     is_free: bool,
     payment_provider: String,
+    cover_image_url: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -61,6 +63,7 @@ pub async fn show(event: Event) -> laravel::Result<Json<serde_json::Value>> {
         organizer_name: event.organizer_name,
         is_free: event.is_free,
         payment_provider: event.payment_provider,
+        cover_image_url: media::public_url(event.cover_image_path.as_deref()),
     };
 
     let public_tiers: Vec<PublicTicketTier> = tiers

@@ -7,6 +7,7 @@ use laravel::validation::{ValidRequest, invalid};
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::http::handlers::{order_cancellations, order_payments};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+use crate::support::media;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -97,6 +98,20 @@ pub async fn show(auth: Auth<User>, order: Order, request: Request) -> laravel::
         0
     };
 
+    let effective_payment_qr_url = if event.payment_provider == "manual_qr" {
+        if let Some(event_qr_url) = media::public_url(event.payment_qr_path.as_deref()) {
+            Some(event_qr_url)
+        } else if let Some(owner_id) = event.user_id {
+            User::find(owner_id)
+                .await?
+                .and_then(|owner| media::public_url(owner.payment_qr_path.as_deref()))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let payment_url = url::signed_route(order_payments::store, &order)?;
     let cancel_url = url::signed_route(order_cancellations::store, &order)?;
 
@@ -110,6 +125,7 @@ pub async fn show(auth: Auth<User>, order: Order, request: Request) -> laravel::
             remainingHoldSeconds => remaining_hold_seconds,
             paymentUrl => payment_url,
             cancelUrl => cancel_url,
+            paymentQrUrl => effective_payment_qr_url,
         },
     ))
 }

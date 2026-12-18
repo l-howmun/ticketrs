@@ -1,6 +1,19 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { AlertTriangle, ArrowLeft, CreditCard, EyeOff, Globe, Lock, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    CreditCard,
+    EyeOff,
+    Globe,
+    Image as ImageIcon,
+    Lock,
+    Plus,
+    QrCode,
+    Sparkles,
+    Trash2,
+    Upload,
+} from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
     Badge,
@@ -44,6 +57,11 @@ interface Props {
         ordersCount: number;
         ticketsCount: number;
     };
+    media: {
+        coverImageUrl: string | null;
+        paymentQrUrl: string | null;
+        organizerDefaultPaymentQrUrl: string | null;
+    };
 }
 
 interface EditableTier {
@@ -67,9 +85,38 @@ function formatMajorPrice(priceSen: number): string {
     return Number.isInteger(major) ? String(major) : major.toFixed(2);
 }
 
-export default function Edit({ event, tiers, schedule, activity }: Props) {
+export default function Edit({ event, tiers, schedule, activity, media }: Props) {
     const { props } = usePage<SharedPageProps>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+    const coverInputRef = useRef<HTMLInputElement | null>(null);
+    const qrInputRef = useRef<HTMLInputElement | null>(null);
+    const coverForm = useForm<{ cover_image: File | null }>({ cover_image: null });
+    const removeCoverForm = useForm({});
+    const qrForm = useForm<{ payment_qr: File | null }>({ payment_qr: null });
+    const removeQrForm = useForm({});
+    const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+    const [qrPreviewUrl, setQrPreviewUrl] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!coverForm.data.cover_image) {
+            setCoverPreviewUrl(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(coverForm.data.cover_image);
+        setCoverPreviewUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [coverForm.data.cover_image]);
+
+    useEffect(() => {
+        if (!qrForm.data.payment_qr) {
+            setQrPreviewUrl(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(qrForm.data.payment_qr);
+        setQrPreviewUrl(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [qrForm.data.payment_qr]);
 
     const hasActivity = activity.ordersCount > 0 || activity.ticketsCount > 0;
     const timezoneOptions = COMMON_TIMEZONES.some((tz) => tz.value === event.timezone)
@@ -187,6 +234,50 @@ export default function Edit({ event, tiers, schedule, activity }: Props) {
         });
     }
 
+    function uploadCoverImage(e: FormEvent) {
+        e.preventDefault();
+        if (!coverForm.data.cover_image) {
+            return;
+        }
+        coverForm.post(`/dashboard/events/${event.slug}/cover-image`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                coverForm.reset();
+                if (coverInputRef.current) {
+                    coverInputRef.current.value = '';
+                }
+            },
+        });
+    }
+
+    function removeCoverImage() {
+        removeCoverForm.delete(`/dashboard/events/${event.slug}/cover-image`, {
+            preserveScroll: true,
+        });
+    }
+
+    function uploadPaymentQr(e: FormEvent) {
+        e.preventDefault();
+        if (!qrForm.data.payment_qr) {
+            return;
+        }
+        qrForm.post(`/dashboard/events/${event.slug}/payment-qr`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                qrForm.reset();
+                if (qrInputRef.current) {
+                    qrInputRef.current.value = '';
+                }
+            },
+        });
+    }
+
+    function removePaymentQr() {
+        removeQrForm.delete(`/dashboard/events/${event.slug}/payment-qr`, {
+            preserveScroll: true,
+        });
+    }
+
     return (
         <AppLayout>
             <Head title={`Edit ${event.title} — ${props.site?.name ?? 'TicketRS'}`} />
@@ -213,6 +304,164 @@ export default function Edit({ event, tiers, schedule, activity }: Props) {
                         </p>
                     </div>
                 </div>
+
+                <Card padding="md" className="mt-6 space-y-6">
+                    <div>
+                        <SectionLabel>Event Media &amp; Manual Payment QR</SectionLabel>
+                        <p className="mt-1 text-xs text-ink-muted">
+                            Upload a cover image for event cards and OpenGraph social previews, plus an optional
+                            event-specific bank QR image.
+                        </p>
+                    </div>
+
+                    <div className="grid gap-6 sm:grid-cols-2">
+                        <form onSubmit={uploadCoverImage} className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                    <ImageIcon className="h-3.5 w-3.5 text-brand-text" />
+                                    <span>Event Cover Image</span>
+                                </span>
+                                {media.coverImageUrl && <Badge tone="success">Uploaded</Badge>}
+                            </div>
+
+                            {coverPreviewUrl || media.coverImageUrl ? (
+                                <div className="aspect-[16/9] overflow-hidden rounded-xl border border-line bg-surface-inset">
+                                    <img
+                                        src={coverPreviewUrl ?? media.coverImageUrl ?? ''}
+                                        alt="Event cover preview"
+                                        className="h-full w-full object-cover"
+                                    />
+                                </div>
+                            ) : (
+                                <div className="flex aspect-[16/9] items-center justify-center rounded-xl border border-dashed border-line bg-surface-inset px-4 text-center text-xs text-ink-subtle">
+                                    No cover image uploaded yet (16:9 recommended).
+                                </div>
+                            )}
+
+                            <Field label="PNG, JPEG, WebP · max 5 MB" error={coverForm.errors.cover_image}>
+                                <input
+                                    ref={coverInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={(e) => coverForm.setData('cover_image', e.target.files?.[0] ?? null)}
+                                    className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                />
+                            </Field>
+
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="submit"
+                                    variant="secondary"
+                                    size="sm"
+                                    fullWidth
+                                    disabled={coverForm.processing || !coverForm.data.cover_image}
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    <span>
+                                        {coverForm.processing
+                                            ? 'Uploading...'
+                                            : media.coverImageUrl
+                                              ? 'Replace Cover'
+                                              : 'Upload Cover'}
+                                    </span>
+                                </Button>
+
+                                {media.coverImageUrl && (
+                                    <Button
+                                        variant="danger-ghost"
+                                        size="sm"
+                                        disabled={removeCoverForm.processing}
+                                        onClick={removeCoverImage}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>Remove</span>
+                                    </Button>
+                                )}
+                            </div>
+                        </form>
+
+                        <form onSubmit={uploadPaymentQr} className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                    <QrCode className="h-3.5 w-3.5 text-brand-text" />
+                                    <span>Event Manual Payment QR</span>
+                                </span>
+                                {media.paymentQrUrl ? (
+                                    <Badge tone="success">Event QR</Badge>
+                                ) : media.organizerDefaultPaymentQrUrl ? (
+                                    <Badge tone="neutral">Using Default</Badge>
+                                ) : null}
+                            </div>
+
+                            {qrPreviewUrl || media.paymentQrUrl || media.organizerDefaultPaymentQrUrl ? (
+                                <div className="flex aspect-[16/9] flex-col items-center justify-center rounded-xl border border-line bg-surface-inset p-3">
+                                    <div className="rounded-xl bg-white p-2 shadow-sm">
+                                        <img
+                                            src={
+                                                qrPreviewUrl ??
+                                                media.paymentQrUrl ??
+                                                media.organizerDefaultPaymentQrUrl ??
+                                                ''
+                                            }
+                                            alt="Payment QR preview"
+                                            className="h-28 w-28 object-contain"
+                                        />
+                                    </div>
+                                    {!qrPreviewUrl && !media.paymentQrUrl && media.organizerDefaultPaymentQrUrl && (
+                                        <span className="mt-1.5 text-[11px] text-ink-muted">
+                                            Inherited from organizer settings
+                                        </span>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="flex aspect-[16/9] items-center justify-center rounded-xl border border-dashed border-line bg-surface-inset px-4 text-center text-xs text-ink-subtle">
+                                    No event or default payment QR uploaded yet.
+                                </div>
+                            )}
+
+                            <Field label="PNG, JPEG, WebP · max 2 MB" error={qrForm.errors.payment_qr}>
+                                <input
+                                    ref={qrInputRef}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    onChange={(e) => qrForm.setData('payment_qr', e.target.files?.[0] ?? null)}
+                                    className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                />
+                            </Field>
+
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    type="submit"
+                                    variant="secondary"
+                                    size="sm"
+                                    fullWidth
+                                    disabled={qrForm.processing || !qrForm.data.payment_qr}
+                                >
+                                    <Upload className="h-3.5 w-3.5" />
+                                    <span>
+                                        {qrForm.processing
+                                            ? 'Uploading...'
+                                            : media.paymentQrUrl
+                                              ? 'Replace QR'
+                                              : 'Upload QR'}
+                                    </span>
+                                </Button>
+
+                                {media.paymentQrUrl && (
+                                    <Button
+                                        variant="danger-ghost"
+                                        size="sm"
+                                        disabled={removeQrForm.processing}
+                                        onClick={removePaymentQr}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>Remove</span>
+                                    </Button>
+                                )}
+                            </div>
+                        </form>
+                    </div>
+                </Card>
 
                 <Card padding="md" className="mt-6">
                     <form onSubmit={handleSubmit} className="space-y-6">

@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, OgType, TwitterCard};
 use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
@@ -15,6 +16,17 @@ pub fn configure() -> ApplicationBuilder {
         .with_schema(laravel::db::schema!("database/schema"))
         .with_services(|app| {
             app.instance(PasswordRule::min(12).letters().mixed_case().numbers().symbols());
+        })
+        .with_head(|head, config| {
+            let ticketing = config.section::<Ticketing>();
+            head.defaults(
+                Head::new()
+                    .description(&ticketing.tagline)
+                    .canonical()
+                    .og_type(OgType::Website)
+                    .og_site_name(&config.app.name)
+                    .twitter_card(TwitterCard::Summary),
+            );
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

@@ -6,6 +6,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::dashboard;
 use crate::models::{Event, EventPolicy, TicketTier, User};
+use crate::support::media;
 
 pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Redirect> {
     user.authorize(EventPolicy::manage, &event).await?;
@@ -26,7 +27,16 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
         .map(|ends_at| laravel::time::Timestamp::from_second(ends_at.as_second() + 7 * 86_400))
         .transpose()?;
 
-    let cloned = db::transaction(async |_tx| {
+    let duplicated_cover = media::duplicate_media(event.cover_image_path.as_deref()).await?;
+    let duplicated_qr = match media::duplicate_media(event.payment_qr_path.as_deref()).await {
+        Ok(path) => path,
+        Err(error) => {
+            media::delete_media(duplicated_cover.as_deref()).await;
+            return Err(error);
+        }
+    };
+
+    let cloned_result = db::transaction(async |_tx| {
         let cloned = create!(Event {
             user_id: Some(user.id),
             title: new_title.clone(),
@@ -43,6 +53,8 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
             payment_provider: event.payment_provider.clone(),
             payment_reference: event.payment_reference.clone(),
             payment_instructions: event.payment_instructions.clone(),
+            cover_image_path: duplicated_cover.clone(),
+            payment_qr_path: duplicated_qr.clone(),
             published: true,
         })
         .await?;
@@ -63,7 +75,16 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
 
         Ok(cloned)
     })
-    .await?;
+    .await;
+
+    let cloned = match cloned_result {
+        Ok(cloned) => cloned,
+        Err(error) => {
+            media::delete_media(duplicated_cover.as_deref()).await;
+            media::delete_media(duplicated_qr.as_deref()).await;
+            return Err(error);
+        }
+    };
 
     inertia::flash(
         "toast",

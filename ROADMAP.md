@@ -21,7 +21,7 @@ This roadmap tracks milestones toward a rock-solid `v1.0` open-source release. W
 Everything an organizer needs to confidently run a real event this weekend:
 
 - [x] **Event Scheduling, Editing & Dynamic Tiers** ([#8](https://github.com/l-howmun/ticketrs/issues/8)): Real date/time + optional end time & timezone picker, full event edit/update, Draft vs. Published toggle, safe event deletion, and dynamic N ticket tiers with safe capacity guards.
-- [ ] **Cover Images, Social Previews & Manual QR Uploads** ([#9](https://github.com/l-howmun/ticketrs/issues/9)): Event cover banners with OpenGraph (`og:image`, `og:title`, `og:description`) metadata for WhatsApp/Telegram/X sharing, plus DuitNow / PayNow / bank QR image uploads shown directly at checkout.
+- [x] **Cover Images, Social Previews & Manual QR Uploads** ([#9](https://github.com/l-howmun/ticketrs/issues/9)): Event cover banners with OpenGraph (`og:image`, `og:title`, `og:description`) metadata for WhatsApp/Telegram/X sharing, plus DuitNow / PayNow / bank QR image uploads shown directly at checkout.
 - [ ] **Confirmation Emails, Calendar Invites & Ticket Recovery** ([#10](https://github.com/l-howmun/ticketrs/issues/10)): Automatic confirmation email with QR pass link + `.ics` calendar attachment on order completion, plus a rate-limited *"Resend my ticket"* recovery page.
 - [ ] **Real Stripe Checkout Integration** ([#11](https://github.com/l-howmun/ticketrs/issues/11)): End-to-end Stripe Checkout Session redirects and verified `Stripe-Signature` webhooks alongside idempotent receipt deduplication.
 

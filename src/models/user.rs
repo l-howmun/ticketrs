@@ -24,6 +24,7 @@ pub struct User {
     #[default]
     pub default_payment_provider: String,
     pub payment_instructions: Option<String>,
+    pub payment_qr_path: Option<String>,
     #[serde(skip)]
     pub payment_gateway_secret: Option<Encrypted<String>>,
     pub created_at: Timestamp,
@@ -46,6 +47,7 @@ impl UserFactory {
             is_admin: false,
             default_payment_provider: "manual_qr".to_owned(),
             payment_instructions: None::<String>,
+            payment_qr_path: None::<String>,
             payment_gateway_secret: None::<String>,
         })
     }

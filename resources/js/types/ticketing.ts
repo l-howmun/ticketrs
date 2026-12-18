@@ -42,6 +42,7 @@ export interface EventCard {
     organizer_name: string;
     is_free: boolean;
     payment_provider: string;
+    cover_image_url: string | null;
     min_price_sen: number;
     total_capacity: number;
     total_remaining: number;

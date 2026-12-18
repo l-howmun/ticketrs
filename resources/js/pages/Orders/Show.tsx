@@ -1,10 +1,21 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ArrowLeft, Clock, CreditCard, Printer, QrCode as QrIcon, ShieldCheck, XCircle } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    Clock,
+    Copy,
+    CreditCard,
+    Download,
+    Printer,
+    QrCode as QrIcon,
+    ShieldCheck,
+    XCircle,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import TicketPass from '../../components/TicketPass';
-import { Banner, Button, ButtonLink, Card } from '../../components/ui';
+import { Banner, Button, ButtonAnchor, ButtonLink, Card } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatMoney,
@@ -23,9 +34,19 @@ interface Props {
     remainingHoldSeconds: number;
     paymentUrl: string;
     cancelUrl: string;
+    paymentQrUrl: string | null;
 }
 
-export default function Show({ order, event, tier, tickets, remainingHoldSeconds, paymentUrl, cancelUrl }: Props) {
+export default function Show({
+    order,
+    event,
+    tier,
+    tickets,
+    remainingHoldSeconds,
+    paymentUrl,
+    cancelUrl,
+    paymentQrUrl,
+}: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
     const locale = site?.defaultLocale ?? 'en-MY';
@@ -34,6 +55,7 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
     const [secondsLeft, setSecondsLeft] = useState(remainingHoldSeconds);
     const [paying, setPaying] = useState(false);
     const [copiedId, setCopiedId] = useState<number | null>(null);
+    const [copiedRef, setCopiedRef] = useState(false);
 
     useEffect(() => {
         setSecondsLeft(remainingHoldSeconds);
@@ -83,8 +105,20 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
         }
     }
 
+    async function copyOrderReference() {
+        try {
+            await navigator.clipboard.writeText(order.reference);
+            setCopiedRef(true);
+            window.setTimeout(() => setCopiedRef(false), 2000);
+        } catch {
+            // Clipboard unavailable in insecure contexts.
+        }
+    }
+
     const minutes = Math.floor(secondsLeft / 60);
     const secs = secondsLeft % 60;
+    const showManualQr = event.payment_provider === 'manual_qr' && Boolean(paymentQrUrl);
+    const showPaymentPanel = Boolean(event.payment_instructions) || showManualQr;
 
     return (
         <AppLayout>
@@ -150,17 +184,85 @@ export default function Show({ order, event, tier, tickets, remainingHoldSeconds
                                 </div>
                             </div>
 
-                            {event.payment_instructions && (
+                            {showPaymentPanel && (
                                 <Card variant="inset" padding="sm" className="border-warning/20 text-xs">
-                                    <div className="font-semibold uppercase tracking-wider text-warning-soft">
-                                        Payment Instructions ({event.payment_provider})
+                                    <div
+                                        className={
+                                            showManualQr
+                                                ? 'flex flex-col gap-5 sm:flex-row sm:items-start'
+                                                : 'space-y-3'
+                                        }
+                                    >
+                                        {showManualQr && paymentQrUrl && (
+                                            <div className="flex shrink-0 flex-col items-center gap-2.5">
+                                                <div className="rounded-xl bg-white p-3 shadow-sm">
+                                                    <img
+                                                        src={paymentQrUrl}
+                                                        alt="Manual bank payment QR code"
+                                                        className="h-48 w-48 object-contain"
+                                                    />
+                                                </div>
+                                                <ButtonAnchor
+                                                    href={paymentQrUrl}
+                                                    download={`payment-qr-${order.reference}`}
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    fullWidth
+                                                >
+                                                    <Download className="h-3.5 w-3.5" />
+                                                    <span>Save QR Image</span>
+                                                </ButtonAnchor>
+                                            </div>
+                                        )}
+
+                                        <div className="min-w-0 flex-1 space-y-3">
+                                            <div className="font-semibold uppercase tracking-wider text-warning-soft">
+                                                Payment Instructions ({event.payment_provider})
+                                            </div>
+
+                                            <p className="whitespace-pre-line leading-relaxed text-ink-secondary">
+                                                {event.payment_instructions ||
+                                                    'Scan or save the payment QR code in your banking or e-wallet app, then include your order reference below so the organizer can approve your tickets.'}
+                                            </p>
+
+                                            {event.payment_reference && (
+                                                <div className="font-mono text-[11px] text-ink-muted">
+                                                    Account / Ref ID:{' '}
+                                                    <span className="text-ink-secondary">
+                                                        {event.payment_reference}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5">
+                                                <div>
+                                                    <div className="text-[11px] uppercase tracking-wider text-ink-subtle">
+                                                        Transfer Reference (Required)
+                                                    </div>
+                                                    <div className="mt-0.5 font-mono text-sm font-semibold text-brand-text tabular-nums">
+                                                        {order.reference}
+                                                    </div>
+                                                </div>
+                                                <Button
+                                                    variant="subtle"
+                                                    size="xs"
+                                                    onClick={() => void copyOrderReference()}
+                                                >
+                                                    {copiedRef ? (
+                                                        <>
+                                                            <Check className="h-3.5 w-3.5 text-brand-text" />
+                                                            <span>Copied</span>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Copy className="h-3.5 w-3.5" />
+                                                            <span>Copy Ref</span>
+                                                        </>
+                                                    )}
+                                                </Button>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <p className="mt-1.5 whitespace-pre-line leading-relaxed text-ink-secondary">
-                                        {event.payment_instructions}
-                                    </p>
-                                    <p className="mt-2 font-mono text-brand-text">
-                                        Include Reference: {order.reference}
-                                    </p>
                                 </Card>
                             )}
 

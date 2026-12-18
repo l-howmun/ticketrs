@@ -8,6 +8,7 @@ use serde_json::json;
 use crate::actions::orders;
 use crate::http::handlers::check_ins;
 use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
+use crate::support::media;
 
 #[derive(Serialize)]
 struct OrganizerEventRow {
@@ -141,6 +142,7 @@ pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<
             paymentSettings => json!({
                 "defaultProvider": user.default_payment_provider,
                 "paymentInstructions": user.payment_instructions,
+                "paymentQrUrl": media::public_url(user.payment_qr_path.as_deref()),
                 "hasGatewaySecret": user.payment_gateway_secret.is_some(),
                 "webhookBaseUrl": webhook_base,
             }),

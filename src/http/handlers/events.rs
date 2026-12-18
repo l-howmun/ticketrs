@@ -3,6 +3,8 @@ use std::collections::{HashMap, HashSet};
 use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
 use laravel::db;
+use laravel::head::{self, Head, OgImage, OgType, TwitterCard};
+use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -15,6 +17,7 @@ use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::dashboard;
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+use crate::support::media;
 
 const DEFAULT_MAX_PER_ORDER: i32 = 5;
 
@@ -33,6 +36,7 @@ struct EventCard {
     organizer_name: String,
     is_free: bool,
     payment_provider: String,
+    cover_image_url: Option<String>,
     min_price_sen: i64,
     total_capacity: i64,
     total_remaining: i64,
@@ -98,6 +102,8 @@ pub struct StoreEvent {
     #[validate(max_length(1000))]
     pub payment_instructions: Option<String>,
     pub published: Option<bool>,
+    pub cover_image: Option<UploadedFile>,
+    pub payment_qr: Option<UploadedFile>,
     #[validate(required, min_items(1), max_items(10))]
     pub tiers: Vec<StoreTierInput>,
 }
@@ -187,6 +193,7 @@ pub async fn index() -> laravel::Result<Page> {
                 organizer_name: event.organizer_name,
                 is_free: event.is_free,
                 payment_provider: event.payment_provider,
+                cover_image_url: media::public_url(event.cover_image_path.as_deref()),
                 min_price_sen,
                 total_capacity,
                 total_remaining,
@@ -201,6 +208,17 @@ pub async fn index() -> laravel::Result<Page> {
         .count()
         .await?;
     let events_count = cards.len();
+
+    let config = laravel::config();
+    let ticketing = config.section::<Ticketing>();
+    head::merge(
+        Head::new()
+            .exact_title(format!("{} — Self-Hosted Event Ticketing", config.app.name))
+            .description(&ticketing.tagline)
+            .og_type(OgType::Website)
+            .meta("og:url", media::absolute_app_url("/"))
+            .twitter_card(TwitterCard::Summary),
+    );
 
     Ok(inertia::render(
         "Events/Index",
@@ -234,6 +252,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, ticketing: Section
                 "startsAt": default_starts_at,
                 "paymentProvider": user.default_payment_provider,
                 "paymentInstructions": user.payment_instructions,
+                "defaultPaymentQrUrl": media::public_url(user.payment_qr_path.as_deref()),
             }),
         },
     )
@@ -244,6 +263,17 @@ pub async fn store(
     Valid(form): Valid<StoreEvent>,
 ) -> laravel::Result<Redirect> {
     let (starts_at, ends_at) = parse_schedule(&form.starts_at, form.ends_at.as_deref(), &form.timezone)?;
+    let validated_cover = match form.cover_image.as_ref() {
+        Some(file) => Some(media::validate_uploaded_image(file, media::MAX_COVER_BYTES, "cover_image").await?),
+        None => None,
+    };
+    let validated_qr = match form.payment_qr.as_ref() {
+        Some(file) if !form.is_free => {
+            Some(media::validate_uploaded_image(file, media::MAX_PAYMENT_QR_BYTES, "payment_qr").await?)
+        }
+        _ => None,
+    };
+
     let slug = slugify(&form.title);
     let published = form.published.unwrap_or(true);
     let payment_provider = if form.is_free {
@@ -252,7 +282,22 @@ pub async fn store(
         form.payment_provider.clone()
     };
 
-    let event = db::transaction(async |_tx| {
+    let cover_image_path = match validated_cover {
+        Some(image) => Some(image.store(media::COVERS_FOLDER).await?),
+        None => None,
+    };
+    let payment_qr_path = match validated_qr {
+        Some(image) => match image.store(media::PAYMENT_QRS_FOLDER).await {
+            Ok(path) => Some(path),
+            Err(error) => {
+                media::delete_media(cover_image_path.as_deref()).await;
+                return Err(error);
+            }
+        },
+        None => None,
+    };
+
+    let event_result = db::transaction(async |_tx| {
         let event = create!(Event {
             user_id: Some(user.id),
             title: form.title.clone(),
@@ -277,6 +322,8 @@ pub async fn store(
             } else {
                 form.payment_instructions.clone()
             },
+            cover_image_path: cover_image_path.clone(),
+            payment_qr_path: payment_qr_path.clone(),
             published,
         })
         .await?;
@@ -300,7 +347,16 @@ pub async fn store(
 
         Ok(event)
     })
-    .await?;
+    .await;
+
+    let event = match event_result {
+        Ok(event) => event,
+        Err(error) => {
+            media::delete_media(cover_image_path.as_deref()).await;
+            media::delete_media(payment_qr_path.as_deref()).await;
+            return Err(error);
+        }
+    };
 
     let toast = if event.published {
         "Event published! Ready for live ticket reservations."
@@ -337,11 +393,38 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .count()
         .await?;
 
+    let cover_image_url = media::public_url(event.cover_image_path.as_deref());
+    let config = laravel::config();
+    let og_description = event.description.squish().limit(200);
+    let og_url = media::absolute_app_url(&format!("/events/{}", event.slug));
+    let mut page_head = Head::new()
+        .title(&event.title)
+        .description(&og_description)
+        .og_type(OgType::Website)
+        .og_title(format!("{} — {}", event.title, config.app.name))
+        .og_description(&og_description)
+        .meta("og:url", &og_url);
+
+    if let Some(cover_path) = cover_image_url.as_deref() {
+        page_head = page_head
+            .og_image(OgImage::new(media::absolute_app_url(cover_path)).alt(&event.title))
+            .twitter_card(TwitterCard::SummaryLargeImage);
+    } else {
+        page_head = page_head.twitter_card(TwitterCard::Summary);
+    }
+
+    if !event.published {
+        page_head = page_head.hidden_from_robots();
+    }
+
+    head::merge(page_head);
+
     Ok(inertia::render(
         "Events/Show",
         props! {
             event,
             tiers,
+            coverImageUrl => cover_image_url,
             canManage => can_manage,
             attendance => json!({
                 "issued": tickets_issued,
@@ -398,6 +481,15 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
 
     let starts_at_local = format_local_datetime(event.starts_at, &event.timezone);
     let ends_at_local = event.ends_at.map(|ts| format_local_datetime(ts, &event.timezone));
+    let organizer_default_qr_url = match event.user_id {
+        Some(owner_id) if owner_id == user.id => media::public_url(user.payment_qr_path.as_deref()),
+        Some(owner_id) => User::find(owner_id)
+            .await?
+            .and_then(|owner| media::public_url(owner.payment_qr_path.as_deref())),
+        None => None,
+    };
+    let cover_image_url = media::public_url(event.cover_image_path.as_deref());
+    let payment_qr_url = media::public_url(event.payment_qr_path.as_deref());
 
     Ok(inertia::render(
         "Events/Edit",
@@ -411,6 +503,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
             activity => json!({
                 "ordersCount": orders_count,
                 "ticketsCount": tickets_count,
+            }),
+            media => json!({
+                "coverImageUrl": cover_image_url,
+                "paymentQrUrl": payment_qr_url,
+                "organizerDefaultPaymentQrUrl": organizer_default_qr_url,
             }),
         },
     ))
@@ -611,6 +708,8 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, event: Event) -> 
 
     let event_id = event.id;
     let title = event.title.clone();
+    let cover_image_path = event.cover_image_path.clone();
+    let payment_qr_path = event.payment_qr_path.clone();
 
     db::transaction(async |_tx| {
         let has_orders = Order::query().filter(Order::event_id.eq(event_id)).exists().await?;
@@ -632,6 +731,9 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, event: Event) -> 
         Ok(())
     })
     .await?;
+
+    media::delete_media(cover_image_path.as_deref()).await;
+    media::delete_media(payment_qr_path.as_deref()).await;
 
     inertia::flash("toast", format!("Event '{title}' has been deleted."))?;
 
