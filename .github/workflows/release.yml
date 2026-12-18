@@ -303,7 +303,7 @@ jobs:
                     - target: aarch64-unknown-linux-gnu
                       runner: ubuntu-24.04-arm
                     - target: aarch64-apple-darwin
-                      runner: macos-14
+                      runner: macos-latest
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
@@ -365,7 +365,7 @@ jobs:
                   # Avoid macOS AppleDouble (._*) metadata entries in release tarballs.
                   COPYFILE_DISABLE=1 tar -czf "${out_dir}/${package}.tar.gz" -C "${RUNNER_TEMP}/stage" "${package}"
 
-                  tar -tzf "${out_dir}/${package}.tar.gz" | head -n 30
+                  tar -tzf "${out_dir}/${package}.tar.gz" | awk 'NR <= 30'
 
             - name: Upload release archive
               uses: actions/upload-artifact@v4
