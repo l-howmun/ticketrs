@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, mod
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::{EventQuestion, Order, Ticket, TicketTier, User};
+use crate::models::{EventBroadcast, EventQuestion, Order, Ticket, TicketTier, User, WaitlistEntry};
 
 #[model(route_key = "slug")]
 pub struct Event {
@@ -45,6 +45,10 @@ pub struct Event {
     pub tickets: HasMany<Ticket>,
     #[has_many]
     pub questions: HasMany<EventQuestion>,
+    #[has_many]
+    pub waitlist_entries: HasMany<WaitlistEntry>,
+    #[has_many]
+    pub broadcasts: HasMany<EventBroadcast>,
 }
 
 pub struct EventPolicy;

@@ -326,7 +326,7 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty());
 
-    db::transaction_with_attempts(5, async |tx| {
+    let outcome = db::transaction_with_attempts(5, async |tx| {
         let updated = db::query!(
             tx,
             "UPDATE orders
@@ -364,7 +364,15 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
 
         Ok(VoidOutcome::Voided(Box::new(order)))
     })
-    .await
+    .await?;
+
+    if matches!(outcome, VoidOutcome::Voided(_))
+        && let Err(error) = crate::http::handlers::waitlists::dispatch_if_reopened(event_id).await
+    {
+        tracing::error!(event_id, %error, "Failed to dispatch waitlist notifications after voiding order");
+    }
+
+    Ok(outcome)
 }
 
 pub async fn issue_comp_order(req: CompOrderRequest) -> Result<Order, CompOrderError> {

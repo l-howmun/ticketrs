@@ -15,7 +15,7 @@ use serde_json::json;
 
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
-use crate::http::handlers::dashboard;
+use crate::http::handlers::{dashboard, waitlists};
 use crate::models::{Event, EventPolicy, EventQuestion, EventQuestionView, Order, Ticket, TicketTier, User};
 use crate::support::media;
 
@@ -548,6 +548,7 @@ pub async fn update(
     };
 
     let event_id = event.id;
+    let previous_remaining = waitlists::total_remaining_for_event(event_id).await?;
     let now_ts = laravel::now().timestamp();
 
     let updated_event = db::transaction(async |tx| {
@@ -700,6 +701,13 @@ pub async fn update(
         Ok(event)
     })
     .await?;
+
+    if previous_remaining == 0
+        && updated_event.published
+        && let Err(error) = waitlists::dispatch_if_reopened(event_id).await
+    {
+        tracing::error!(event_id, %error, "Failed to dispatch waitlist notifications after updating event capacity");
+    }
 
     let toast = if updated_event.published {
         "Event updated and published."

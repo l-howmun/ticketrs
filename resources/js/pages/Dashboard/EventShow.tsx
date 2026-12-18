@@ -18,17 +18,20 @@ import { useState } from 'react';
 import CompTicketForm from '../../components/CompTicketForm';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import RegistrationQuestionsEditor from '../../components/RegistrationQuestionsEditor';
+import WaitlistAndBroadcastPanel from '../../components/WaitlistAndBroadcastPanel';
 import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, Input, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
     formatMoney,
+    type EventBroadcast,
     type EventQuestion,
     type EventRecord,
     type OrderAnswer,
     type OrderStatus,
     type SharedPageProps,
     type TicketTier,
+    type WaitlistEntry,
 } from '../../types/ticketing';
 
 interface OrderRow {
@@ -68,6 +71,11 @@ interface Props {
     questions: EventQuestion[];
     orders: OrderRow[];
     attendees: AttendeeRow[];
+    waitlistEntries: WaitlistEntry[];
+    waitlistCount: number;
+    unnotifiedWaitlistCount: number;
+    paidRecipientCount: number;
+    broadcasts: EventBroadcast[];
     stats: {
         revenueSen: number;
         ticketsIssued: number;
@@ -81,7 +89,20 @@ interface Props {
     };
 }
 
-export default function EventShow({ event, tiers, questions, orders, attendees, stats, links }: Props) {
+export default function EventShow({
+    event,
+    tiers,
+    questions,
+    orders,
+    attendees,
+    waitlistEntries,
+    waitlistCount,
+    unnotifiedWaitlistCount,
+    paidRecipientCount,
+    broadcasts,
+    stats,
+    links,
+}: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -120,6 +141,7 @@ export default function EventShow({ event, tiers, questions, orders, attendees, 
     }
 
     const pendingOrders = orders.filter((o) => o.status === 'pending');
+    const totalRemaining = tiers.reduce((sum, tier) => sum + Math.max(0, tier.remaining), 0);
 
     return (
         <AppLayout>
@@ -500,6 +522,17 @@ export default function EventShow({ event, tiers, questions, orders, attendees, 
             <div className="mt-6">
                 <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
             </div>
+
+            <WaitlistAndBroadcastPanel
+                event={event}
+                totalRemaining={totalRemaining}
+                waitlistEntries={waitlistEntries}
+                waitlistCount={waitlistCount}
+                unnotifiedWaitlistCount={unnotifiedWaitlistCount}
+                paidRecipientCount={paidRecipientCount}
+                broadcasts={broadcasts}
+                locale={locale}
+            />
         </AppLayout>
     );
 }
