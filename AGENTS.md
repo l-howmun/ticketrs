@@ -37,10 +37,13 @@ TicketRS is a full-stack Laravel for Rust event ticketing application with an In
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
 - Follow `DESIGN.md` for all frontend UI work. Use the semantic Tailwind v4 tokens defined in `resources/css/app.css` (`bg-canvas`, `bg-surface`, `bg-surface-elevated`, `bg-surface-inset`, `border-line`, `border-line-strong`, `text-ink*`, `brand*`, `success*`, `warning*`, `danger*`, `info*`) and compose from `resources/js/components/ui/` rather than inlining raw `zinc-*` / `emerald-*` styles or duplicating form/card/button markup. Use `font-mono tabular-nums` for prices, codes, counters, and timers, and keep at most one `primary` CTA per view or section.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+- Do not modify Laravel Rust's built-in upstream AI skills under `.agents/skills/` (`writing-laravel-rust-apps`, `database-and-models`, `validation-and-input`, `auth-and-authorization`, `queues-and-workflows`, `testing-laravel-rust-apps`, `inertia-frontend`, `upgrading-laravel-rust`) unless explicitly syncing them during a `laravel-rust` framework upgrade. Put TicketRS-specific guidance in `AGENTS.md` or app-owned `ticketrs-*` skills under `.agents/skills/`.
 
 ## Skills
 
-Load the relevant skill under `.agents/skills/` when working on these areas:
+Load the relevant skill under `.agents/skills/` when working on these areas.
+
+**Laravel Rust built-in skills (upstream — keep pristine):**
 
 - `writing-laravel-rust-apps` — Locating version-matched framework docs, application structure, resource handlers, action functions, and Rust style.
 - `database-and-models` — Models, typed queries, relationships, forward-only migrations, schema builder, and factories.
@@ -49,5 +52,8 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-rust-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
-- `ticketrs-design-system` — Applying TicketRS's `DESIGN.md` tokens, typography rules, action hierarchy, and `resources/js/components/ui/` primitives.
 - `upgrading-laravel-rust` — Upgrading `laravel-rust` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+
+**TicketRS app-owned skills:**
+
+- `ticketrs-design-system` — Applying TicketRS's `DESIGN.md` tokens, typography rules, action hierarchy, and `resources/js/components/ui/` primitives.
