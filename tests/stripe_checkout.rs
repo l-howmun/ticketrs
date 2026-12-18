@@ -8,9 +8,9 @@ use laravel::testing::prelude::*;
 use laravel::{mail, url, workflow};
 use sha2::Sha256;
 
-const ORGANIZER_STRIPE_KEY: &str = "sk_test_51OrganizerStripeSecretKey001";
+const ORGANIZER_STRIPE_KEY: &str = "sk_test_organizer_fake_001";
 const ORGANIZER_STRIPE_WHSEC: &str = "whsec_organizer_signing_secret_001";
-const GLOBAL_STRIPE_KEY: &str = "sk_test_51GlobalFallbackStripeKey002";
+const GLOBAL_STRIPE_KEY: &str = "sk_test_global_fake_002";
 const GLOBAL_STRIPE_WHSEC: &str = "whsec_global_fallback_signing_secret_002";
 
 fn app_with_global_stripe() -> Application {

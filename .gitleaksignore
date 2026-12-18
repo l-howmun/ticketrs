@@ -1,0 +1,3 @@
+# Fake Stripe test fixtures committed in 257219b (not real keys); renamed since so new commits no longer match.
+257219be82afbe854aa9ce15426eff95393212d0:tests/stripe_checkout.rs:stripe-access-token:11
+257219be82afbe854aa9ce15426eff95393212d0:tests/stripe_checkout.rs:stripe-access-token:13
