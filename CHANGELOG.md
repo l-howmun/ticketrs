@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-19
+
+### Added
+- **Organizer Order Voiding, Comp Tickets, Manual QR Receipts & Password Reset ([#27](https://github.com/l-howmun/ticketrs/issues/27), [#31](https://github.com/l-howmun/ticketrs/pull/31)):**
+  - Atomic voiding of paid orders with capped inventory restoration and fail-closed door scanner rejection (QR + Name Lookup).
+  - Complimentary ticket issuance from `/dashboard` with signed `TK1.*` passes and confirmation email + `.ics` calendar attachment.
+  - Private magic-byte-validated manual QR receipt uploads (`GET /orders/{order}/receipt-image` with `X-Content-Type-Options: nosniff` + `Cache-Control: private, no-store`).
+  - Rate-limited, anti-enumeration organizer password resets via `laravel::auth::Passwords<User>`.
+- **Promo & Early-Bird Discount Codes ([#28](https://github.com/l-howmun/ticketrs/issues/28), [#35](https://github.com/l-howmun/ticketrs/pull/35)):**
+  - Per-event `percentage`, `fixed`, and 100% `comp` promo codes with optional tier scoping, expiry timestamps, and atomic `max_redemptions` accounting with double-decrement-safe release on expiry, cancellation, and voiding.
+  - Throttled live checkout preview (`POST /events/{event}/promo-codes/preview`), free-tier guard, anti-scalping caps on uncapped comps, instant `promo_comp` issuance at zero total, and exact discounted Stripe Checkout + webhook verification.
+- **Custom Attendee Registration Questions & CSV Export ([#29](https://github.com/l-howmun/ticketrs/issues/29), [#33](https://github.com/l-howmun/ticketrs/pull/33)):**
+  - Configurable per-event `text`, `select`, and `checkbox` questions (max 15, required toggle, sort order, copied on event duplication), atomic `order_answers` snapshot persistence (`ON DELETE SET NULL`), dashboard display, and formula-injection-neutralized `attendees.csv` columns.
+- **Sold-Out Waitlist & Queued Attendee Broadcasts ([#30](https://github.com/l-howmun/ticketrs/issues/30), [#34](https://github.com/l-howmun/ticketrs/pull/34)):**
+  - Throttled, deduplicated public waitlist signup on sold-out events, queued `NotifyWaitlistJob` with manual trigger and automatic seat-reopen hooks on order voiding and capacity increases.
+  - Queued `SendEventBroadcastJob` emailing unique `paid` buyers only with CR/LF-stripped subjects, auto-escaped HTML templates, and broadcast audit history.
+
+### Changed
+- Removed unused `Welcome` scaffold files, passed `--no-worker` to `npm run dev`'s `dev:server` script to avoid duplicate local workers, upgraded release workflow actions to Node 24 versions, and sped up PR security checks with prebuilt `cargo-audit`/`cargo-deny` and dual PostgreSQL 18 + SQLite WAL CI coverage ([#32](https://github.com/l-howmun/ticketrs/pull/32)).
+
 ## [1.0.0] - 2026-12-19
 
 ### Added
