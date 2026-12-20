@@ -230,7 +230,8 @@ fn outcome_response(outcome: WebhookOutcome, reference: &str) -> (StatusCode, Js
         WebhookOutcome::Processed => (StatusCode::OK, "processed"),
         WebhookOutcome::Duplicate => (StatusCode::OK, "duplicate"),
         WebhookOutcome::OrderNotFound => return order_not_found(reference),
-        WebhookOutcome::NeedsRefund => (StatusCode::CONFLICT, "needs_refund"),
+        // Acknowledge with 200 so Stripe stops retrying once needs_refund_at is persisted.
+        WebhookOutcome::NeedsRefund => (StatusCode::OK, "needs_refund"),
     };
 
     (

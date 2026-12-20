@@ -4,10 +4,10 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    attendee_exports, auth, check_ins, comp_orders, dashboard, event_broadcasts, event_cover_images,
+    account, attendee_exports, auth, check_ins, comp_orders, dashboard, event_broadcasts, event_cover_images,
     event_duplications, event_payment_qrs, event_questions, events, media, order_approvals, order_calendars,
-    order_cancellations, order_payments, order_receipts, order_voids, orders, passwords, payment_qr_images,
-    payment_settings, promo_codes, social, stripe_checkouts, ticket_recoveries, waitlists,
+    order_cancellations, order_payments, order_receipts, order_refund_resolutions, order_voids, orders, passwords,
+    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_recoveries, waitlists,
 };
 
 pub fn routes(route: &mut Router) {
@@ -81,6 +81,9 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
         route.get("/dashboard", dashboard::index);
+        route.get("/dashboard/account", account::edit);
+        route.put("/dashboard/account/profile", account::update_profile);
+        route.put("/dashboard/account/password", account::update_password);
         route.get("/dashboard/events/{event}", dashboard::show);
         route.get("/dashboard/events/{event}/edit", events::edit);
         route.put("/dashboard/events/{event}", events::update);
@@ -113,6 +116,10 @@ pub fn routes(route: &mut Router) {
         );
         route.post("/dashboard/orders/{order}/approve", order_approvals::store);
         route.post("/dashboard/orders/{order}/void", order_voids::store);
+        route.post(
+            "/dashboard/orders/{order}/refund-resolved",
+            order_refund_resolutions::store,
+        );
         route.post("/dashboard/events/{event}/comp-orders", comp_orders::store);
         route
             .post("/dashboard/events/{event}/waitlist/notify", waitlists::notify)

@@ -2,7 +2,7 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>Your TicketRS passes</h1>
+    <h1>Your {{ app_name }} passes</h1>
     <p>Here are the direct links to the confirmed paid passes associated with <strong>{{ email }}</strong>.</p>
 
     {% for item in orders %}

@@ -6,7 +6,7 @@ TicketRS ships as a prebuilt, multi-architecture (`linux/amd64`, `linux/arm64`) 
 ghcr.io/l-howmun/ticketrs:latest
 ```
 
-> **Production tip:** Pin a release tag (for example, `ghcr.io/l-howmun/ticketrs:v1.0.0`) instead of `:latest` so upgrades only happen when you choose to roll them out.
+> **Production tip:** Pin a release tag (for example, `ghcr.io/l-howmun/ticketrs:v1.2.0`) instead of `:latest` so upgrades only happen when you choose to roll them out.
 
 ## Choose a Deployment Option
 
@@ -49,7 +49,11 @@ fly ssh console -C "/app/ticketrs users:make-admin you@example.com"
 ./ticketrs users:make-admin you@example.com
 ```
 
-3. **Single-club / private organization mode (optional):** Once your organizer account is created, set `TICKET_ALLOW_REGISTRATION=false` and restart the container to close public signups.
+3. **Single-club / private organization mode (optional):** Once your organizer account is created, set `TICKET_ALLOW_REGISTRATION=false` and restart the container to close public signups. You can still add organizers or recover passwords anytime via CLI:
+   ```bash
+   ./ticketrs users:create "Second Organizer" crew@example.com
+   ./ticketrs users:reset-password you@example.com
+   ```
 
 ## Generating Required Production Secrets
 
@@ -78,7 +82,17 @@ Single-container SQLite WAL easily handles community events and mid-sized drops 
    TICKET_EMBEDDED_SCHEDULER=false
    ```
    If you run multiple web replicas, also run `./ticketrs migrate --force` once per deploy (or keep `TICKET_AUTO_MIGRATE=true` on a single migration task and `false` on replicas).
-3. **Run dedicated worker and scheduler containers** using the same image and environment (with `TICKET_AUTO_MIGRATE=false`, `TICKET_EMBEDDED_WORKER=false`, `TICKET_EMBEDDED_SCHEDULER=false`):
+3. **Configure shared object storage for uploaded media** (cover images, payment QRs, and manual QR receipts) when running multiple web hosts or containers that do not share a volume:
+   ```ini
+   FILESYSTEM_DISK=s3
+   AWS_ACCESS_KEY_ID=<key>
+   AWS_SECRET_ACCESS_KEY=<secret>
+   AWS_DEFAULT_REGION=auto
+   AWS_BUCKET=<bucket-name>
+   AWS_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+   AWS_USE_PATH_STYLE_ENDPOINT=false
+   ```
+4. **Run dedicated worker and scheduler containers** using the same image and environment (with `TICKET_AUTO_MIGRATE=false`, `TICKET_EMBEDDED_WORKER=false`, `TICKET_EMBEDDED_SCHEDULER=false`):
    - **Queue worker(s)** (can scale horizontally): `./ticketrs queue:work`
    - **Scheduler** (run exactly 1 replica): `./ticketrs schedule:work`
 

@@ -12,6 +12,7 @@ import {
     SlidersHorizontal,
     Trash2,
     Upload,
+    UserCog,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
@@ -49,13 +50,20 @@ interface OrganizerEventRow {
     tickets_issued: number;
     tickets_checked_in: number;
     pending_orders: number;
+    needs_refund_orders: number;
     revenue_sen: number;
+}
+
+interface CurrencyRevenue {
+    currency: string;
+    amount_sen: number;
 }
 
 interface Props {
     events: OrganizerEventRow[];
     summary: {
         revenueSen: number;
+        revenueByCurrency: CurrencyRevenue[];
         ticketsIssued: number;
         ticketsCheckedIn: number;
     };
@@ -170,16 +178,28 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                     </p>
                 </div>
 
-                <ButtonLink href="/events/create" variant="primary" size="md">
-                    <Plus className="h-4 w-4" />
-                    <span>New Event</span>
-                </ButtonLink>
+                <div className="flex flex-wrap items-center gap-2">
+                    <ButtonLink href="/dashboard/account" variant="secondary" size="md">
+                        <UserCog className="h-4 w-4" />
+                        <span>Account</span>
+                    </ButtonLink>
+                    <ButtonLink href="/events/create" variant="primary" size="md">
+                        <Plus className="h-4 w-4" />
+                        <span>New Event</span>
+                    </ButtonLink>
+                </div>
             </div>
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <StatCard
                     label="Collected Revenue"
-                    value={formatMoney(summary.revenueSen, defaultCurrency, defaultLocale)}
+                    value={
+                        summary.revenueByCurrency.length === 0
+                            ? formatMoney(0, defaultCurrency, defaultLocale)
+                            : summary.revenueByCurrency
+                                  .map((entry) => formatMoney(entry.amount_sen, entry.currency, defaultLocale))
+                                  .join(' + ')
+                    }
                     accent
                 />
                 <StatCard label="QR Tickets Issued" value={String(summary.ticketsIssued)} />
@@ -220,6 +240,11 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                 {event.pending_orders > 0 && (
                                                     <Badge tone="warning" mono>
                                                         {event.pending_orders} pending
+                                                    </Badge>
+                                                )}
+                                                {event.needs_refund_orders > 0 && (
+                                                    <Badge tone="danger" mono>
+                                                        {event.needs_refund_orders} refund needed
                                                     </Badge>
                                                 )}
                                             </div>
@@ -321,9 +346,9 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                 >
                                     <option value="free">Free / RSVP Events</option>
                                     <option value="manual_qr">Manual QR / Bank Transfer (DuitNow, PayNow)</option>
-                                    <option value="toyyibpay">ToyyibPay (FPX Webhook)</option>
-                                    <option value="billplz">Billplz (FPX Webhook)</option>
                                     <option value="stripe">Stripe Checkout (Cards, FPX, GrabPay)</option>
+                                    <option value="toyyibpay">ToyyibPay (Custom Webhook Integration)</option>
+                                    <option value="billplz">Billplz (Custom Webhook Integration)</option>
                                     <option value="sandbox">Sandbox Demo</option>
                                 </Select>
                             </Field>

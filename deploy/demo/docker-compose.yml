@@ -1,21 +1,25 @@
 # TicketRS Live Sandbox Demo — Single-Container Compose
 #
 # Quick start:
-#   1. cp .env.demo .env.demo.local  (replace APP_KEY & TICKET_SIGNING_SECRET)
-#   2. docker compose --env-file .env.demo.local up -d
-#   3. docker compose exec ticketrs /app/ticketrs db:seed
+#   1. cp .env.demo .env
+#   2. echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+#   3. echo "TICKET_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
+#   4. docker compose up -d
+#   5. docker compose exec ticketrs ./ticketrs db:seed
 #
 # Open http://localhost:8080 (demo organizer: organizer@ticketrs.my / password)
 
 services:
     ticketrs:
-        image: ghcr.io/l-howmun/ticketrs:latest
+        image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
         restart: unless-stopped
         env_file:
-            - .env.demo
+            - .env
         environment:
             APP_ENV: staging
             APP_DEBUG: 'false'
+            APP_KEY: ${APP_KEY:?Copy .env.demo to .env and generate APP_KEY first}
+            TICKET_SIGNING_SECRET: ${TICKET_SIGNING_SECRET:?Generate TICKET_SIGNING_SECRET in .env first}
             SERVER_HOST: 0.0.0.0
             SERVER_PORT: '8000'
             DB_CONNECTION: sqlite

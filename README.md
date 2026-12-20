@@ -94,6 +94,8 @@ docker exec ticketrs /app/ticketrs users:make-admin you@example.com
 
 Download the latest Linux or macOS archive from [GitHub Releases](https://github.com/l-howmun/ticketrs/releases) (`x86_64` and `arm64`, bundled with built frontend assets):
 
+> **Linux compatibility:** Prebuilt Linux binaries are compiled on Ubuntu 24.04 (`glibc >= 2.39`, e.g. Ubuntu 24.04+, Debian 13+). On older LTS distros (Ubuntu 22.04, Debian 12, Rocky/Alma 9), use the Docker image above instead.
+
 ```bash
 tar -xzf ticketrs-*.tar.gz
 cd ticketrs-*
@@ -150,8 +152,11 @@ Spin up a local or hosted sandbox in 30 seconds using [`deploy/demo/`](./deploy/
 
 ```bash
 cd deploy/demo
+cp .env.demo .env
+echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+echo "TICKET_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
 docker compose up -d
-docker compose exec ticketrs /app/ticketrs db:seed
+docker compose exec ticketrs ./ticketrs db:seed
 ```
 
 > **Hosted Demo:** If you deploy a public TicketRS sandbox (e.g. `https://demo.ticketrs.example`), point `APP_URL` to your HTTPS domain so visitors can test rear-camera QR scanning straight from their phones.
@@ -192,22 +197,24 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `TICKET_EMBEDDED_SCHEDULER` | `true` | Supervise `schedule:work` alongside `serve` when `TICKET_EMBEDDED_WORKER=true` |
 | `TICKET_AUTO_MIGRATE` | `true` *(Docker)* | Run `./ticketrs migrate --force` automatically in `docker-entrypoint.sh` before starting `serve` |
 | `TICKET_TAGLINE` | `"Fast, self-hosted..."` | Homepage hero subtitle &amp; default meta description |
-| `TICKET_DEFAULT_CURRENCY` / `_LOCALE` / `_TIMEZONE` | `MYR` / `en-MY` / `Asia/Kuala_Lumpur` | Default currency, Intl formatting locale, and timezone for new events |
-| `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-organization lockdown |
+| `TICKET_DEFAULT_CURRENCY` / `_LOCALE` / `_TIMEZONE` / `_CITY` | `MYR` / `en-MY` / `Asia/Kuala_Lumpur` / `""` | Default currency, Intl formatting locale, timezone, and optional city for new events |
+| `TICKET_BRAND_COLOR` / `TICKET_SHOW_POWERED_BY` | *(CSS default)* / `true` | Runtime `#RRGGBB` accent override (no rebuild needed) and footer attribution toggle |
+| `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-organization lockdown (manage users via `users:create` / `users:reset-password`) |
 | `TICKET_FIRST_USER_IS_ADMIN` | `false` | Keep `false` on public instances; promote admins via `users:make-admin <email>` |
 | `TICKET_ENABLE_SANDBOX_PAYMENTS` | `false` | Enables 1-click demo sandbox payments (blocked automatically when `APP_ENV=production`) |
 | `TICKET_HOLD_SECONDS` | `600` | Durable Workflow seat hold duration in seconds |
 | `TICKET_SIGNING_SECRET` | *(required in prod)* | HMAC-SHA256 secret (min 32 chars) for `TK1.*` QR pass tokens |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(optional)* | Global Stripe Checkout fallback (organizers can also save encrypted keys in `/dashboard`) |
 | `TICKET_WEBHOOK_SECRET` / `_REQUIRE_SIGNATURE` | *(optional)* / `false` | Global secret (min 32 chars) and strict `X-Webhook-Signature` HMAC enforcement for `/api/webhooks/{provider}` |
-| `MAIL_MAILER` / `RESEND_API_KEY` / `MAIL_FROM_ADDRESS` | `log` | Transactional email transport (`log`, `smtp`, `resend`, `ses`) for confirmation emails &amp; `.ics` invites |
+| `MAIL_MAILER` / `MAIL_HOST` / `RESEND_API_KEY` / `MAIL_FROM_ADDRESS` | `log` | Transactional email transport (`log`, `smtp`, `resend`, `ses`) for confirmation emails, `.ics` invites, recovery, and broadcasts |
+| `FILESYSTEM_DISK` / `AWS_BUCKET` / `AWS_ENDPOINT` | `local` | Media &amp; receipt storage (`local` volume for single-container, or `s3` for S3/R2/MinIO in multi-replica deployments) |
 | `TICKET_MAX_ACTIVE_HOLDS_PER_IP` / `_FREE_ORDERS_*` | `4` / `1` / `5` | Anti-scalping per-event caps (`0` disables) |
 | `TRUSTED_PROXIES` | *(unset)* | Reverse proxy IPs/CIDRs (or `*`) so rate limiters see real client IPs behind Caddy/nginx |
 | `GOOGLE_*` / `GITHUB_*` / `MICROSOFT_*` | *(optional)* | OAuth client ID &amp; secret pairs; social sign-in buttons appear automatically when set |
 
 ### White-Label Re-Branding
 
-Override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets. The inline `BrandMark` icon, primary buttons, badges, and progress indicators inherit your accent automatically.
+Set `TICKET_BRAND_COLOR="#6366f1"` (any valid `#RRGGBB` hex color) and `TICKET_SHOW_POWERED_BY=false` in `.env` to re-skin a running container immediately with zero rebuild. For full static customization, override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets.
 
 ---
 

@@ -101,15 +101,24 @@ pub fn format_event_schedule(event: &Event) -> String {
     format!("{start_str} ({display_tz})")
 }
 
+pub fn is_zero_decimal_currency(currency: &str) -> bool {
+    matches!(currency.trim().to_ascii_uppercase().as_str(), "JPY" | "KRW" | "VND")
+}
+
 pub fn format_money(amount_sen: i64, currency: &str) -> String {
     if amount_sen <= 0 {
         return "Free RSVP".to_owned();
     }
 
-    let major = amount_sen / 100;
-    let minor = (amount_sen % 100).abs();
     let code = currency.trim().to_uppercase();
     let code = if code.is_empty() { "MYR" } else { code.as_str() };
+
+    if is_zero_decimal_currency(code) {
+        return format!("{code} {amount_sen}");
+    }
+
+    let major = amount_sen / 100;
+    let minor = (amount_sen % 100).abs();
 
     format!("{code} {major}.{minor:02}")
 }

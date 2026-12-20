@@ -1,9 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus, UserCog } from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
 
 import BrandMark from '../components/BrandMark';
-import { Badge, Banner, ButtonLink } from '../components/ui';
+import { Banner, ButtonLink } from '../components/ui';
 import type { SharedPageProps } from '../types/ticketing';
 
 interface AppLayoutProps {
@@ -16,6 +16,23 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const status = page.props.status;
     const user = page.props.auth?.user ?? null;
     const siteName = page.props.site?.name ?? page.props.name ?? 'TicketRS';
+    const brandColor = page.props.site?.brandColor ?? null;
+    const showPoweredBy = page.props.site?.showPoweredBy ?? true;
+
+    useEffect(() => {
+        const root = document.documentElement;
+        if (brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)) {
+            root.style.setProperty('--color-brand', brandColor);
+            root.style.setProperty('--color-brand-hover', `color-mix(in srgb, ${brandColor} 82%, white)`);
+            root.style.setProperty('--color-brand-text', `color-mix(in srgb, ${brandColor} 82%, white)`);
+            root.style.setProperty('--color-brand-soft', `color-mix(in srgb, ${brandColor} 62%, white)`);
+        } else {
+            root.style.removeProperty('--color-brand');
+            root.style.removeProperty('--color-brand-hover');
+            root.style.removeProperty('--color-brand-text');
+            root.style.removeProperty('--color-brand-soft');
+        }
+    }, [brandColor]);
 
     return (
         <div className="min-h-screen bg-canvas text-ink">
@@ -31,9 +48,6 @@ export default function AppLayout({ children }: AppLayoutProps) {
                             </span>
                             <span className="text-lg">{siteName}</span>
                         </Link>
-                        <Badge tone="neutral" className="hidden text-ink-muted md:inline-flex">
-                            Laravel Rust · Open Source
-                        </Badge>
                     </div>
 
                     <nav className="flex items-center gap-2 sm:gap-2.5">
@@ -61,6 +75,18 @@ export default function AppLayout({ children }: AppLayoutProps) {
                                 >
                                     <LayoutDashboard className="h-4 w-4 text-brand-text" />
                                     <span className="hidden sm:inline">Organizer</span>
+                                </ButtonLink>
+
+                                <ButtonLink
+                                    href="/dashboard/account"
+                                    prefetch
+                                    variant="ghost"
+                                    size="sm"
+                                    title={`Account settings (${user.email})`}
+                                    className="hidden text-sm text-ink-secondary md:inline-flex"
+                                >
+                                    <UserCog className="h-4 w-4 text-ink-muted" />
+                                    <span>Account</span>
                                 </ButtonLink>
 
                                 <ButtonLink href="/events/create" variant="primary" size="sm" className="text-sm">
@@ -122,14 +148,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
             <footer className="print-hide mt-16 border-t border-line/60 py-8 text-center text-xs text-ink-subtle">
                 <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">
-                    <p>{siteName} — Self-hosted, single-binary event ticketing built with Laravel Rust.</p>
+                    <p>{siteName}</p>
                     <div className="flex flex-wrap items-center justify-center gap-4">
                         <Link href="/tickets/recover" className="text-ink-muted transition-colors hover:text-ink">
                             Find my ticket
                         </Link>
-                        <span className="font-mono text-ink-subtle/80">
-                            Atomic Locks · Durable Hold Workflows · Signed QR Passes
-                        </span>
+                        {showPoweredBy && <span className="text-ink-subtle/80">Powered by TicketRS</span>}
                     </div>
                 </div>
             </footer>

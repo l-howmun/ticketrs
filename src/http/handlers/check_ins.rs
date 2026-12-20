@@ -1,13 +1,22 @@
+use std::collections::HashMap;
+
 use laravel::auth::Auth;
+use laravel::config::Section;
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
+use serde_json::json;
 
 use crate::actions::check_ins::{self, CheckInResult};
+use crate::config::ticketing::Ticketing;
 use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
 use crate::services::ticket_signer::constant_time_eq;
+
+const INITIAL_ATTENDEE_LIMIT: u64 = 200;
+const LOOKUP_RESULT_LIMIT: u64 = 50;
 
 #[derive(Serialize)]
 struct ScannerAttendee {
@@ -26,6 +35,13 @@ pub struct ScanTicketInput {
     pub payload: String,
 }
 
+#[laravel::input]
+#[validate(anyone)]
+pub struct LookupAttendeeInput {
+    #[validate(max_length(120))]
+    pub query: Option<String>,
+}
+
 pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel::Result<Page> {
     let signed_staff = request.has_valid_signature();
 
@@ -36,62 +52,55 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         }
     }
 
-    let tiers = TicketTier::query()
-        .filter(TicketTier::event_id.eq(event.id))
-        .get()
-        .await?;
+    let tier_names = event_tier_names(event.id).await?;
+    let order_statuses = event_order_statuses(event.id).await?;
 
-    let tier_names: std::collections::HashMap<i64, String> = tiers.into_iter().map(|t| (t.id, t.name)).collect();
+    let total_issued = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
 
-    let total_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
+    let total_checked_in = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
 
-    let total_checked_in = Ticket::query()
-        .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
-        .count()
-        .await?;
+    let total_all_tickets = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
 
     let all_tickets = Ticket::query()
         .filter(Ticket::event_id.eq(event.id))
         .order_by(Ticket::checked_in_at.desc())
         .order_by(Ticket::id.desc())
-        .limit(200)
+        .limit(INITIAL_ATTENDEE_LIMIT)
         .get()
         .await?;
 
-    let order_statuses: std::collections::HashMap<i64, OrderStatus> = Order::query()
-        .filter(Order::event_id.eq(event.id))
-        .get()
-        .await?
-        .into_iter()
-        .map(|order| (order.id, order.status))
-        .collect();
-
     let attendees: Vec<ScannerAttendee> = all_tickets
         .into_iter()
-        .map(|ticket| ScannerAttendee {
-            code: ticket.code,
-            attendee_name: ticket.attendee_name,
-            attendee_email: ticket.attendee_email,
-            tier_name: tier_names
-                .get(&ticket.ticket_tier_id)
-                .cloned()
-                .unwrap_or_else(|| "General".to_owned()),
-            checked_in_at: ticket.checked_in_at.map(|ts| ts.to_string()),
-            is_voided: order_statuses.get(&ticket.order_id).copied() != Some(OrderStatus::Paid),
-        })
+        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses))
         .collect();
 
-    // Generate a 24h signed check-in POST URL so volunteer phones work without logging in.
+    // Generate 24h signed check-in & lookup POST URLs so volunteer phones work without logging in.
     let check_in_url = url::temporary_signed_route(store, 24.hours(), &event)?;
+    let lookup_url = url::temporary_signed_route(lookup, 24.hours(), &event)?;
 
     Ok(inertia::render(
         "Events/Scanner",
         props! {
             event,
             attendees,
+            totalAttendees => total_all_tickets,
+            hasMoreAttendees => total_all_tickets > INITIAL_ATTENDEE_LIMIT,
             checkInUrl => check_in_url,
+            lookupUrl => lookup_url,
             isSignedVolunteer => signed_staff,
-            stats => serde_json::json!({
+            stats => json!({
                 "issued": total_issued,
                 "checkedIn": total_checked_in,
             }),
@@ -101,11 +110,68 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
 
 pub async fn store(
     event: Event,
-    ticketing: laravel::config::Section<crate::config::ticketing::Ticketing>,
+    ticketing: Section<Ticketing>,
     input: ValidRequest<ScanTicketInput>,
 ) -> laravel::Result<(StatusCode, Json<CheckInResult>)> {
     let (form, request) = input.into_parts();
+    authorize_scanner(&request, &ticketing)?;
 
+    let result = check_ins::scan_ticket(&event, &form.payload).await?;
+
+    let status = match result {
+        CheckInResult::Admitted { .. } => StatusCode::OK,
+        CheckInResult::AlreadyCheckedIn { .. } => StatusCode::CONFLICT,
+        CheckInResult::InvalidSignature { .. }
+        | CheckInResult::WrongEvent { .. }
+        | CheckInResult::OrderVoided { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+        CheckInResult::NotFound { .. } => StatusCode::NOT_FOUND,
+    };
+
+    Ok((status, Json(result)))
+}
+
+pub async fn lookup(
+    event: Event,
+    ticketing: Section<Ticketing>,
+    input: ValidRequest<LookupAttendeeInput>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let (form, request) = input.into_parts();
+    authorize_scanner(&request, &ticketing)?;
+
+    let trimmed = form.query.as_deref().map(str::trim).filter(|value| !value.is_empty());
+
+    let mut query = Ticket::query().filter(Ticket::event_id.eq(event.id));
+    if let Some(search) = trimmed {
+        query = query.filter(
+            Ticket::attendee_name.contains(search)
+                | Ticket::attendee_email.contains(search)
+                | Ticket::code.contains(search),
+        );
+    }
+
+    let total = query.clone().count().await?;
+    let tickets = query
+        .order_by(Ticket::checked_in_at.desc())
+        .order_by(Ticket::id.desc())
+        .limit(LOOKUP_RESULT_LIMIT)
+        .get()
+        .await?;
+
+    let tier_names = event_tier_names(event.id).await?;
+    let order_statuses = event_order_statuses(event.id).await?;
+
+    let attendees: Vec<ScannerAttendee> = tickets
+        .into_iter()
+        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses))
+        .collect();
+
+    Ok(Json(json!({
+        "attendees": attendees,
+        "total": total,
+    })))
+}
+
+fn authorize_scanner(request: &Request, ticketing: &Ticketing) -> laravel::Result<()> {
     let authorized_scanner_key = ticketing
         .scanner_api_key
         .as_deref()
@@ -121,16 +187,36 @@ pub async fn store(
         return Err(laravel::abort(403));
     }
 
-    let result = check_ins::scan_ticket(&event, &form.payload).await?;
+    Ok(())
+}
 
-    let status = match result {
-        CheckInResult::Admitted { .. } => StatusCode::OK,
-        CheckInResult::AlreadyCheckedIn { .. } => StatusCode::CONFLICT,
-        CheckInResult::InvalidSignature { .. }
-        | CheckInResult::WrongEvent { .. }
-        | CheckInResult::OrderVoided { .. } => StatusCode::UNPROCESSABLE_ENTITY,
-        CheckInResult::NotFound { .. } => StatusCode::NOT_FOUND,
-    };
+async fn event_tier_names(event_id: i64) -> laravel::Result<HashMap<i64, String>> {
+    let tiers = TicketTier::query()
+        .filter(TicketTier::event_id.eq(event_id))
+        .get()
+        .await?;
+    Ok(tiers.into_iter().map(|t| (t.id, t.name)).collect())
+}
 
-    Ok((status, Json(result)))
+async fn event_order_statuses(event_id: i64) -> laravel::Result<HashMap<i64, OrderStatus>> {
+    let orders = Order::query().filter(Order::event_id.eq(event_id)).get().await?;
+    Ok(orders.into_iter().map(|o| (o.id, o.status)).collect())
+}
+
+fn map_attendee(
+    ticket: Ticket,
+    tier_names: &HashMap<i64, String>,
+    order_statuses: &HashMap<i64, OrderStatus>,
+) -> ScannerAttendee {
+    ScannerAttendee {
+        code: ticket.code,
+        attendee_name: ticket.attendee_name,
+        attendee_email: ticket.attendee_email,
+        tier_name: tier_names
+            .get(&ticket.ticket_tier_id)
+            .cloned()
+            .unwrap_or_else(|| "General".to_owned()),
+        checked_in_at: ticket.checked_in_at.map(|ts| ts.to_string()),
+        is_voided: order_statuses.get(&ticket.order_id).copied() != Some(OrderStatus::Paid),
+    }
 }

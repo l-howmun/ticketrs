@@ -1,10 +1,12 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, OgImage, OgType, TwitterCard};
 use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
+use crate::config::services::Smtp;
 use crate::config::ticketing::Ticketing;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
 
@@ -14,8 +16,15 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _env| {
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
+        })
         .with_services(|app| {
             app.instance(PasswordRule::min(12).letters().mixed_case().numbers().symbols());
+            app.mail().extend("smtp", async |app, _mailer| {
+                let smtp = app.config().section::<Smtp>().clone();
+                crate::mail::smtp::SmtpTransport::new(smtp)
+            });
         })
         .with_head(|head, config| {
             let ticketing = config.section::<Ticketing>();
@@ -59,8 +68,7 @@ pub fn configure() -> ApplicationBuilder {
             }
 
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
 }

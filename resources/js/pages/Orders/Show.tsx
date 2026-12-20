@@ -251,11 +251,9 @@ export default function Show({
                                 <div className="flex items-center gap-2.5 text-warning-text">
                                     <Clock className="h-5 w-5 shrink-0 text-warning" />
                                     <div>
-                                        <div className="text-sm font-semibold">
-                                            Seats locked via Laravel Rust Durable Workflow
-                                        </div>
+                                        <div className="text-sm font-semibold">Seats reserved for you</div>
                                         <div className="text-xs text-warning-text/80">
-                                            Unpaid reservations auto-release back to inventory when the timer hits zero.
+                                            Complete payment before the timer hits zero so your tickets stay held.
                                         </div>
                                     </div>
                                 </div>
@@ -456,6 +454,18 @@ export default function Show({
                                     >
                                         Online Stripe Checkout is not configured for this event yet. Please contact the
                                         organizer or check back once Stripe credentials are saved.
+                                    </Card>
+                                )}
+
+                                {(event.payment_provider === 'toyyibpay' || event.payment_provider === 'billplz') && (
+                                    <Card
+                                        variant="inset"
+                                        padding="sm"
+                                        className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
+                                    >
+                                        Complete payment using the organizer&apos;s instructions above and quote your
+                                        order reference <span className="font-mono text-ink">{order.reference}</span>.
+                                        Your QR passes unlock automatically once payment is confirmed.
                                     </Card>
                                 )}
 

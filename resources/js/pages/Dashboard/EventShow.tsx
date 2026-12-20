@@ -1,19 +1,23 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
+    AlertTriangle,
     ArrowLeft,
     Ban,
     Check,
     CheckCircle2,
+    ChevronLeft,
+    ChevronRight,
     Copy,
     Download,
     ExternalLink,
     Pencil,
     QrCode,
     ReceiptText,
+    Search,
     Share2,
     Webhook,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
@@ -50,6 +54,8 @@ interface OrderRow {
     is_comp: boolean;
     voided_at: string | null;
     void_reason: string | null;
+    needs_refund_at: string | null;
+    needs_refund_ref: string | null;
     receipt_note: string | null;
     receipt_image_url: string | null;
     payment_provider: string | null;
@@ -69,13 +75,30 @@ interface AttendeeRow {
     answers: OrderAnswer[];
 }
 
+interface PaginationMeta {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    previous_page_url: string | null;
+    next_page_url: string | null;
+}
+
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
     questions: EventQuestion[];
     promoCodes: PromoCodeRecord[];
+    pendingOrders: OrderRow[];
+    refundOrders: OrderRow[];
     orders: OrderRow[];
+    ordersPagination: PaginationMeta;
     attendees: AttendeeRow[];
+    attendeesPagination: PaginationMeta;
+    filters: {
+        ordersQ: string;
+        attendeesQ: string;
+    };
     waitlistEntries: WaitlistEntry[];
     waitlistCount: number;
     unnotifiedWaitlistCount: number;
@@ -99,8 +122,13 @@ export default function EventShow({
     tiers,
     questions,
     promoCodes,
+    pendingOrders,
+    refundOrders,
     orders,
+    ordersPagination,
     attendees,
+    attendeesPagination,
+    filters,
     waitlistEntries,
     waitlistCount,
     unnotifiedWaitlistCount,
@@ -115,6 +143,36 @@ export default function EventShow({
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidSubmitting, setVoidSubmitting] = useState(false);
+    const [ordersSearch, setOrdersSearch] = useState(filters.ordersQ ?? '');
+    const [attendeesSearch, setAttendeesSearch] = useState(filters.attendeesQ ?? '');
+
+    function applyFilter(key: 'orders_q' | 'attendees_q', value: string) {
+        const params: Record<string, string> = {};
+        const nextOrders = key === 'orders_q' ? value.trim() : filters.ordersQ.trim();
+        const nextAttendees = key === 'attendees_q' ? value.trim() : filters.attendeesQ.trim();
+        if (nextOrders) params.orders_q = nextOrders;
+        if (nextAttendees) params.attendees_q = nextAttendees;
+
+        router.get(`/dashboard/events/${event.slug}`, params, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }
+
+    function markRefundResolved(reference: string) {
+        router.post(`/dashboard/orders/${reference}/refund-resolved`, {}, { preserveScroll: true });
+    }
+
+    function handleOrdersSearch(e: FormEvent) {
+        e.preventDefault();
+        applyFilter('orders_q', ordersSearch);
+    }
+
+    function handleAttendeesSearch(e: FormEvent) {
+        e.preventDefault();
+        applyFilter('attendees_q', attendeesSearch);
+    }
 
     async function copyText(key: string, value: string) {
         try {
@@ -146,7 +204,6 @@ export default function EventShow({
         );
     }
 
-    const pendingOrders = orders.filter((o) => o.status === 'pending');
     const totalRemaining = tiers.reduce((sum, tier) => sum + Math.max(0, tier.remaining), 0);
 
     return (
@@ -256,6 +313,55 @@ export default function EventShow({
                 </div>
             </Card>
 
+            {refundOrders.length > 0 && (
+                <section className="mt-8">
+                    <SectionLabel className="mb-3 text-danger-soft">
+                        Action Required — Refunds Needed ({refundOrders.length})
+                    </SectionLabel>
+                    <div className="space-y-2.5">
+                        {refundOrders.map((order) => (
+                            <Banner
+                                key={order.id}
+                                tone="danger"
+                                className="flex flex-wrap items-center justify-between gap-4 p-4"
+                            >
+                                <div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <AlertTriangle className="h-4 w-4 text-danger" />
+                                        <span className="font-mono text-xs font-semibold text-danger-soft">
+                                            {order.reference}
+                                        </span>
+                                        <span className="text-sm font-semibold text-ink">{order.buyer_name}</span>
+                                        <span className="text-xs text-ink-muted">({order.buyer_email})</span>
+                                    </div>
+                                    <div className="mt-1 text-xs text-danger-text/90">
+                                        Payment arrived after hold expired or order was voided (
+                                        <strong className="font-mono text-ink tabular-nums">
+                                            {formatMoney(order.total_sen, event.currency, locale)}
+                                        </strong>
+                                        {order.needs_refund_ref ? (
+                                            <>
+                                                {' '}
+                                                · Ref: <span className="font-mono">{order.needs_refund_ref}</span>
+                                            </>
+                                        ) : null}
+                                        ). Issue a refund in your payment gateway, then mark resolved.
+                                    </div>
+                                </div>
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => markRefundResolved(order.reference)}
+                                >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                    <span>Mark Refunded</span>
+                                </Button>
+                            </Banner>
+                        ))}
+                    </div>
+                </section>
+            )}
+
             {pendingOrders.length > 0 && (
                 <section className="mt-8">
                     <SectionLabel className="mb-3 text-warning-soft">
@@ -359,7 +465,25 @@ export default function EventShow({
 
                 <div className="space-y-6 lg:col-span-2">
                     <Card padding="md" className="p-5">
-                        <SectionLabel>Orders ({orders.length})</SectionLabel>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
+                            <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle" />
+                                    <Input
+                                        controlSize="sm"
+                                        type="search"
+                                        value={ordersSearch}
+                                        onChange={(e) => setOrdersSearch(e.target.value)}
+                                        placeholder="Search orders..."
+                                        className="w-44 pl-8 text-xs sm:w-56"
+                                    />
+                                </div>
+                                <Button type="submit" variant="subtle" size="xs">
+                                    Find
+                                </Button>
+                            </form>
+                        </div>
 
                         {orders.length === 0 ? (
                             <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
@@ -444,45 +568,75 @@ export default function EventShow({
                                         </div>
 
                                         {voidingRef === order.reference && (
-                                            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
-                                                <Input
-                                                    controlSize="sm"
-                                                    type="text"
-                                                    maxLength={255}
-                                                    value={voidReason}
-                                                    onChange={(e) => setVoidReason(e.target.value)}
-                                                    placeholder="Optional reason (e.g. Refund requested)"
-                                                    className="min-w-52 flex-1 text-xs"
-                                                />
-                                                <Button
-                                                    variant="danger"
-                                                    size="xs"
-                                                    disabled={voidSubmitting}
-                                                    onClick={() => submitVoidOrder(order.reference)}
-                                                >
-                                                    {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    disabled={voidSubmitting}
-                                                    onClick={() => {
-                                                        setVoidingRef(null);
-                                                        setVoidReason('');
-                                                    }}
-                                                >
-                                                    Cancel
-                                                </Button>
+                                            <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
+                                                {order.payment_provider === 'stripe' && (
+                                                    <p className="text-xs text-warning-soft">
+                                                        Voiding revokes QR passes and restores seats locally. Issue the
+                                                        monetary refund separately in your Stripe Dashboard.
+                                                    </p>
+                                                )}
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <Input
+                                                        controlSize="sm"
+                                                        type="text"
+                                                        maxLength={255}
+                                                        value={voidReason}
+                                                        onChange={(e) => setVoidReason(e.target.value)}
+                                                        placeholder="Optional reason (e.g. Refund requested)"
+                                                        className="min-w-52 flex-1 text-xs"
+                                                    />
+                                                    <Button
+                                                        variant="danger"
+                                                        size="xs"
+                                                        disabled={voidSubmitting}
+                                                        onClick={() => submitVoidOrder(order.reference)}
+                                                    >
+                                                        {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        disabled={voidSubmitting}
+                                                        onClick={() => {
+                                                            setVoidingRef(null);
+                                                            setVoidReason('');
+                                                        }}
+                                                    >
+                                                        Cancel
+                                                    </Button>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
                                 ))}
                             </div>
                         )}
+
+                        {ordersPagination.last_page > 1 && (
+                            <PaginationControls meta={ordersPagination} label="orders" />
+                        )}
                     </Card>
 
                     <Card padding="md" className="p-5">
-                        <SectionLabel>Issued Attendees ({attendees.length})</SectionLabel>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
+                            <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
+                                <div className="relative">
+                                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle" />
+                                    <Input
+                                        controlSize="sm"
+                                        type="search"
+                                        value={attendeesSearch}
+                                        onChange={(e) => setAttendeesSearch(e.target.value)}
+                                        placeholder="Search attendees..."
+                                        className="w-44 pl-8 text-xs sm:w-56"
+                                    />
+                                </div>
+                                <Button type="submit" variant="subtle" size="xs">
+                                    Find
+                                </Button>
+                            </form>
+                        </div>
 
                         {attendees.length === 0 ? (
                             <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
@@ -527,6 +681,10 @@ export default function EventShow({
                                 ))}
                             </div>
                         )}
+
+                        {attendeesPagination.last_page > 1 && (
+                            <PaginationControls meta={attendeesPagination} label="attendees" />
+                        )}
                     </Card>
                 </div>
             </div>
@@ -550,5 +708,42 @@ export default function EventShow({
                 locale={locale}
             />
         </AppLayout>
+    );
+}
+
+function PaginationControls({ meta, label }: { meta: PaginationMeta; label: string }) {
+    const start = meta.total === 0 ? 0 : (meta.current_page - 1) * meta.per_page + 1;
+    const end = Math.min(meta.total, meta.current_page * meta.per_page);
+
+    return (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-3 text-xs text-ink-muted">
+            <span className="font-mono tabular-nums">
+                Showing {start}–{end} of {meta.total} {label} (page {meta.current_page}/{meta.last_page})
+            </span>
+            <div className="flex items-center gap-2">
+                {meta.previous_page_url ? (
+                    <ButtonLink href={meta.previous_page_url} preserveScroll variant="subtle" size="xs">
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>Previous</span>
+                    </ButtonLink>
+                ) : (
+                    <Button variant="subtle" size="xs" disabled>
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        <span>Previous</span>
+                    </Button>
+                )}
+                {meta.next_page_url ? (
+                    <ButtonLink href={meta.next_page_url} preserveScroll variant="subtle" size="xs">
+                        <span>Next</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                    </ButtonLink>
+                ) : (
+                    <Button variant="subtle" size="xs" disabled>
+                        <span>Next</span>
+                        <ChevronRight className="h-3.5 w-3.5" />
+                    </Button>
+                )}
+            </div>
+        </div>
     );
 }

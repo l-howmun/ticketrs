@@ -8,13 +8,13 @@ This directory contains a single-container setup for running a public or local *
 
 ## Quick Launch (Docker Compose)
 
-1. Generate strong random values for `APP_KEY` and `TICKET_SIGNING_SECRET` inside `deploy/demo/.env.demo` (or copy it to `.env.demo.local` and update `APP_URL` to your HTTPS demo domain):
+1. Copy the template to `.env` and append fresh secrets (optionally update `APP_URL` to your HTTPS demo domain):
 
    ```bash
    cd deploy/demo
-   # Replace placeholders with fresh secrets:
-   openssl rand -base64 32   # -> APP_KEY (prefix with base64:)
-   openssl rand -hex 32      # -> TICKET_SIGNING_SECRET
+   cp .env.demo .env
+   echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+   echo "TICKET_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
    ```
 
 2. Start the single-container demo stack:
@@ -28,7 +28,7 @@ This directory contains a single-container setup for running a public or local *
 3. Seed the demo organizer and 3 sample community events:
 
    ```bash
-   docker compose exec ticketrs /app/ticketrs db:seed
+   docker compose exec ticketrs ./ticketrs db:seed
    ```
 
 4. Open **`http://localhost:8080`** (or your HTTPS demo domain behind Caddy / Fly.io).

@@ -179,6 +179,10 @@ pub async fn create_checkout_session(
         )
     };
     let idempotency_key = format!("ticketrs-checkout-{}", order.reference);
+    let now_secs = laravel::now().timestamp().as_second();
+    let hold_remaining = (order.hold_expires_at.as_second() - now_secs).max(0);
+    // Stripe requires expires_at between 30 minutes and 24 hours from creation.
+    let expires_at = (now_secs + hold_remaining.clamp(1800, 86400)).to_string();
 
     let response = client::post(CHECKOUT_SESSIONS_URL)
         .token(secret_key)
@@ -189,6 +193,7 @@ pub async fn create_checkout_session(
             ("client_reference_id", order.reference.as_str()),
             ("metadata[order_reference]", order.reference.as_str()),
             ("customer_email", order.buyer_email.as_str()),
+            ("expires_at", expires_at.as_str()),
             ("line_items[0][price_data][currency]", currency.as_str()),
             ("line_items[0][price_data][unit_amount]", unit_amount.as_str()),
             ("line_items[0][price_data][product_data][name]", product_name.as_str()),

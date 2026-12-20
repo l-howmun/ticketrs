@@ -209,10 +209,12 @@ async fn stripe_checkout_creates_session_and_redirects_with_exact_fields_and_sig
     let expected_product_name = format!("{} — {}", event.title, tier.name);
     let expected_idempotency = format!("ticketrs-checkout-{}", order.reference);
     let expected_bearer = format!("Bearer {ORGANIZER_STRIPE_KEY}");
+    let now_secs = laravel::now().timestamp().as_second();
 
     http.assert_sent(|req| {
         let body = String::from_utf8_lossy(req.body());
         let data = req.data();
+        let expires_at = data["expires_at"].as_str().and_then(|v| v.parse::<i64>().ok());
 
         req.method() == Method::POST
             && req.url() == "https://api.stripe.com/v1/checkout/sessions"
@@ -222,6 +224,7 @@ async fn stripe_checkout_creates_session_and_redirects_with_exact_fields_and_sig
             && data["client_reference_id"] == order.reference
             && data["metadata[order_reference]"] == order.reference
             && data["customer_email"] == order.buyer_email
+            && expires_at.is_some_and(|ts| ts >= now_secs + 1790 && ts <= now_secs + 86400)
             && data["line_items[0][price_data][currency]"] == "myr"
             && data["line_items[0][price_data][unit_amount]"] == "4500"
             && data["line_items[0][price_data][product_data][name]"] == expected_product_name
@@ -860,6 +863,139 @@ async fn stripe_webhook_rejects_non_stripe_events_and_ignores_other_signed_event
         Order::find_or_fail(isolated_order.id).await?.status,
         OrderStatus::Pending
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn late_stripe_payment_returns_200_records_refund_alert_and_organizer_can_resolve_it(
+    app: Application,
+) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = create!(User::factory() {
+        stripe_secret_key: Some(ORGANIZER_STRIPE_KEY.to_owned()),
+        stripe_webhook_secret: Some(ORGANIZER_STRIPE_WHSEC.to_owned()),
+    })
+    .await?;
+
+    let event = create!(Event::factory().owned_by(&owner) {
+        title: "Sold Out Stripe Show".to_owned(),
+        currency: "MYR".to_owned(),
+        payment_provider: "stripe".to_owned(),
+    })
+    .await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        capacity: 1_i32,
+        remaining: 1_i32,
+        price_sen: 5000_i64,
+    })
+    .await?;
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Late Buyer",
+            "buyer_email": "late@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let lapsed = Order::first_where(Order::buyer_email.eq("late@example.my"))
+        .await?
+        .expect("lapsed order");
+
+    app.travel(11.minutes());
+    app::actions::orders::release_all_expired().await?;
+    assert_eq!(Order::find_or_fail(lapsed.id).await?.status, OrderStatus::Expired);
+
+    // Someone else takes the last seat.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Winner",
+            "buyer_email": "winner@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let now = laravel::now().timestamp().as_second();
+    let payload = json!({
+        "id": "evt_1LateRefundNeeded",
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "id": "cs_test_late",
+                "payment_intent": "pi_late_refund_123",
+                "client_reference_id": lapsed.reference,
+                "payment_status": "paid",
+                "amount_total": lapsed.total_sen,
+                "currency": "myr",
+                "metadata": { "order_reference": lapsed.reference }
+            }
+        }
+    })
+    .to_string();
+
+    app.post("/api/webhooks/stripe/checkout")
+        .header("content-type", "application/json")
+        .header(
+            "stripe-signature",
+            sign_stripe_payload(ORGANIZER_STRIPE_WHSEC, now, &payload),
+        )
+        .body(payload)
+        .await
+        .assert_ok()
+        .assert_json(json!({
+            "outcome": "needs_refund",
+            "order_reference": lapsed.reference,
+        }));
+
+    let flagged = Order::find_or_fail(lapsed.id).await?;
+    assert_eq!(flagged.status, OrderStatus::Expired);
+    assert!(flagged.needs_refund_at.is_some());
+    assert_eq!(flagged.needs_refund_ref.as_deref(), Some("pi_late_refund_123"));
+
+    // Dashboard surfaces the refund alert in both index and event detail views.
+    let index_page = app
+        .get("/dashboard")
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia();
+    let event_rows = index_page
+        .prop("events")
+        .and_then(|v| v.as_array())
+        .expect("events prop");
+    let ev_row = event_rows
+        .iter()
+        .find(|row| row["slug"] == json!(event.slug))
+        .expect("event row");
+    assert_eq!(ev_row["needs_refund_orders"], json!(1));
+
+    let show_page = app
+        .get(format!("/dashboard/events/{}", event.slug))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_inertia();
+    let refund_orders = show_page
+        .prop("refundOrders")
+        .and_then(|v| v.as_array())
+        .expect("refundOrders prop");
+    assert_eq!(refund_orders.len(), 1);
+    assert_eq!(refund_orders[0]["reference"], json!(lapsed.reference));
+
+    // Organizer resolves the refund alert.
+    app.post(format!("/dashboard/orders/{}/refund-resolved", lapsed.reference))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    let resolved = Order::find_or_fail(lapsed.id).await?;
+    assert!(resolved.needs_refund_at.is_none());
+    assert!(resolved.needs_refund_ref.is_none());
 
     Ok(())
 }

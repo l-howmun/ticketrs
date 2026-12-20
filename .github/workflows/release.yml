@@ -460,6 +460,8 @@ jobs:
 
                   Download the archive for your platform (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, or `aarch64-apple-darwin`), verify its checksum, and run:
 
+                  > **Linux note:** Prebuilt Linux binaries target `glibc >= 2.39` (Ubuntu 24.04+, Debian 13+). On older LTS distributions, use the Docker image above.
+
                   ```bash
                   curl -fsSLO https://github.com/{repo}/releases/download/{tag}/ticketrs-{tag}-x86_64-unknown-linux-gnu.tar.gz
                   curl -fsSLO https://github.com/{repo}/releases/download/{tag}/SHA256SUMS.txt

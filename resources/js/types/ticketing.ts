@@ -13,6 +13,9 @@ export interface SiteConfig {
     defaultCurrency: string;
     defaultLocale: string;
     defaultTimezone: string;
+    defaultCity: string;
+    brandColor: string | null;
+    showPoweredBy: boolean;
     allowRegistration: boolean;
     sandboxEnabled: boolean;
     socialProviders: string[];
@@ -228,21 +231,58 @@ export type CheckInResponse =
           reason: string;
       };
 
+export const SUPPORTED_CURRENCIES = [
+    { code: 'MYR', label: 'MYR (RM)' },
+    { code: 'USD', label: 'USD ($)' },
+    { code: 'SGD', label: 'SGD (S$)' },
+    { code: 'EUR', label: 'EUR (€)' },
+    { code: 'GBP', label: 'GBP (£)' },
+    { code: 'AUD', label: 'AUD (A$)' },
+    { code: 'CAD', label: 'CAD (C$)' },
+    { code: 'NZD', label: 'NZD (NZ$)' },
+    { code: 'JPY', label: 'JPY (¥)' },
+    { code: 'KRW', label: 'KRW (₩)' },
+    { code: 'IDR', label: 'IDR (Rp)' },
+    { code: 'THB', label: 'THB (฿)' },
+    { code: 'PHP', label: 'PHP (₱)' },
+    { code: 'VND', label: 'VND (₫)' },
+    { code: 'INR', label: 'INR (₹)' },
+    { code: 'HKD', label: 'HKD (HK$)' },
+    { code: 'TWD', label: 'TWD (NT$)' },
+    { code: 'CHF', label: 'CHF' },
+    { code: 'SEK', label: 'SEK' },
+    { code: 'NOK', label: 'NOK' },
+    { code: 'DKK', label: 'DKK' },
+    { code: 'PLN', label: 'PLN' },
+    { code: 'BRL', label: 'BRL (R$)' },
+    { code: 'MXN', label: 'MXN (MX$)' },
+    { code: 'AED', label: 'AED' },
+    { code: 'ZAR', label: 'ZAR (R)' },
+] as const;
+
+const ZERO_DECIMAL_CURRENCIES = new Set(['JPY', 'KRW', 'VND']);
+
+export function isZeroDecimalCurrency(currency: string): boolean {
+    return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
+}
+
 export function formatMoney(amountMinor: number, currency = 'MYR', locale = 'en-MY'): string {
     if (amountMinor === 0) {
         return 'FREE';
     }
 
-    const major = amountMinor / 100;
+    const code = (currency || 'MYR').trim().toUpperCase();
+    const zeroDecimal = isZeroDecimalCurrency(code);
+    const major = zeroDecimal ? amountMinor : amountMinor / 100;
     try {
         return new Intl.NumberFormat(locale, {
             style: 'currency',
-            currency: currency || 'MYR',
-            minimumFractionDigits: Number.isInteger(major) ? 0 : 2,
-            maximumFractionDigits: 2,
+            currency: code,
+            minimumFractionDigits: zeroDecimal ? 0 : Number.isInteger(major) ? 0 : 2,
+            maximumFractionDigits: zeroDecimal ? 0 : 2,
         }).format(major);
     } catch {
-        return `${currency} ${major.toFixed(2)}`;
+        return zeroDecimal ? `${code} ${major}` : `${code} ${major.toFixed(2)}`;
     }
 }
 
@@ -251,16 +291,81 @@ export const COMMON_TIMEZONES = [
     { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT, UTC+8)' },
     { value: 'Asia/Jakarta', label: 'Asia/Jakarta (WIB, UTC+7)' },
     { value: 'Asia/Bangkok', label: 'Asia/Bangkok (ICT, UTC+7)' },
+    { value: 'Asia/Ho_Chi_Minh', label: 'Asia/Ho_Chi_Minh (ICT, UTC+7)' },
     { value: 'Asia/Manila', label: 'Asia/Manila (PHT, UTC+8)' },
+    { value: 'Asia/Hong_Kong', label: 'Asia/Hong_Kong (HKT, UTC+8)' },
+    { value: 'Asia/Taipei', label: 'Asia/Taipei (CST, UTC+8)' },
+    { value: 'Asia/Shanghai', label: 'Asia/Shanghai (CST, UTC+8)' },
+    { value: 'Asia/Seoul', label: 'Asia/Seoul (KST, UTC+9)' },
     { value: 'Asia/Tokyo', label: 'Asia/Tokyo (JST, UTC+9)' },
+    { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST, UTC+5:30)' },
+    { value: 'Asia/Dubai', label: 'Asia/Dubai (GST, UTC+4)' },
+    { value: 'Australia/Perth', label: 'Australia/Perth (AWST, UTC+8)' },
+    { value: 'Australia/Melbourne', label: 'Australia/Melbourne (AEST/AEDT)' },
     { value: 'Australia/Sydney', label: 'Australia/Sydney (AEST/AEDT)' },
+    { value: 'Pacific/Auckland', label: 'Pacific/Auckland (NZST/NZDT)' },
     { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+    { value: 'Europe/Dublin', label: 'Europe/Dublin (GMT/IST)' },
+    { value: 'Europe/Lisbon', label: 'Europe/Lisbon (WET/WEST)' },
+    { value: 'Europe/Paris', label: 'Europe/Paris (CET/CEST)' },
     { value: 'Europe/Berlin', label: 'Europe/Berlin (CET/CEST)' },
+    { value: 'Europe/Amsterdam', label: 'Europe/Amsterdam (CET/CEST)' },
+    { value: 'Europe/Madrid', label: 'Europe/Madrid (CET/CEST)' },
+    { value: 'Europe/Rome', label: 'Europe/Rome (CET/CEST)' },
+    { value: 'Europe/Zurich', label: 'Europe/Zurich (CET/CEST)' },
+    { value: 'Europe/Stockholm', label: 'Europe/Stockholm (CET/CEST)' },
+    { value: 'Europe/Warsaw', label: 'Europe/Warsaw (CET/CEST)' },
+    { value: 'Africa/Johannesburg', label: 'Africa/Johannesburg (SAST, UTC+2)' },
     { value: 'America/New_York', label: 'America/New_York (ET)' },
+    { value: 'America/Toronto', label: 'America/Toronto (ET)' },
     { value: 'America/Chicago', label: 'America/Chicago (CT)' },
+    { value: 'America/Denver', label: 'America/Denver (MT)' },
     { value: 'America/Los_Angeles', label: 'America/Los_Angeles (PT)' },
+    { value: 'America/Vancouver', label: 'America/Vancouver (PT)' },
+    { value: 'America/Mexico_City', label: 'America/Mexico_City (CST)' },
+    { value: 'America/Sao_Paulo', label: 'America/Sao_Paulo (BRT)' },
     { value: 'UTC', label: 'UTC' },
 ] as const;
+
+export interface TimezoneOption {
+    value: string;
+    label: string;
+}
+
+export function getTimezoneOptions(currentTz?: string): TimezoneOption[] {
+    const labelByValue = new Map<string, string>(COMMON_TIMEZONES.map((tz) => [tz.value, tz.label]));
+    const options: TimezoneOption[] = [];
+    const seen = new Set<string>();
+
+    const push = (value: string) => {
+        const trimmed = value.trim();
+        if (!trimmed || seen.has(trimmed)) {
+            return;
+        }
+        seen.add(trimmed);
+        options.push({ value: trimmed, label: labelByValue.get(trimmed) ?? trimmed });
+    };
+
+    if (currentTz) {
+        push(currentTz);
+    }
+    for (const tz of COMMON_TIMEZONES) {
+        push(tz.value);
+    }
+
+    try {
+        const intlWithSupported = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
+        if (typeof intlWithSupported.supportedValuesOf === 'function') {
+            for (const zone of intlWithSupported.supportedValuesOf('timeZone')) {
+                push(zone);
+            }
+        }
+    } catch {
+        // Fallback to COMMON_TIMEZONES when Intl.supportedValuesOf is unavailable.
+    }
+
+    return options;
+}
 
 export function formatEventDate(iso: string, locale = 'en-MY', timezone?: string): string {
     const parsed = new Date(iso);

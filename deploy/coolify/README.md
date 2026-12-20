@@ -6,7 +6,7 @@ Deploy TicketRS in [Coolify](https://coolify.io) with zero manual reverse-proxy 
 
 1. In your Coolify dashboard, open your project and click **+ New Resource** -> **Docker Compose Empty**.
 2. Paste the contents of [`docker-compose.yml`](./docker-compose.yml) and click **Save**.
-   - For production, pin the image line to a release tag (for example `ghcr.io/l-howmun/ticketrs:v1.0.0`).
+   - For production, pin the image line to a release tag (for example `ghcr.io/l-howmun/ticketrs:v1.2.0`).
 3. **Set your domain:**
    - Open the `ticketrs` service **Settings** -> **Domains** and enter your HTTPS domain (for example `https://tickets.example.com`).
    - Coolify automatically binds `SERVICE_FQDN_TICKETRS_8000` to container port `8000`, terminates Let's Encrypt HTTPS, and populates `APP_URL` via `${SERVICE_URL_TICKETRS_8000}`.

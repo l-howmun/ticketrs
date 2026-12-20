@@ -170,50 +170,72 @@ pub async fn index() -> laravel::Result<Page> {
         .get()
         .await?;
 
-    let cards: Vec<EventCard> = events
-        .into_iter()
-        .map(|event| {
-            let tiers = event.ticket_tiers.iter();
-            let min_price_sen = tiers.clone().map(|t| t.price_sen).min().unwrap_or(0);
-            let total_capacity: i64 = tiers.clone().map(|t| i64::from(t.capacity)).sum();
-            let total_remaining: i64 = tiers.clone().map(|t| i64::from(t.remaining)).sum();
-            let tiers_count = event.ticket_tiers.len();
+    let now_ts = laravel::now().timestamp();
+    let mut upcoming = Vec::new();
+    let mut past = Vec::new();
+    let mut available_seats = 0_i64;
 
-            EventCard {
-                id: event.id,
-                title: event.title,
-                slug: event.slug,
-                description: event.description,
-                venue: event.venue,
-                city: event.city,
-                starts_at: event.starts_at.to_string(),
-                ends_at: event.ends_at.map(|ts| ts.to_string()),
-                timezone: event.timezone,
-                currency: event.currency,
-                organizer_name: event.organizer_name,
-                is_free: event.is_free,
-                payment_provider: event.payment_provider,
-                cover_image_url: media::public_url(event.cover_image_path.as_deref()),
-                min_price_sen,
-                total_capacity,
-                total_remaining,
-                tiers_count,
-            }
-        })
-        .collect();
+    for event in events {
+        let is_past = event.ends_at.unwrap_or(event.starts_at) < now_ts;
+        let tiers = event.ticket_tiers.iter();
+        let min_price_sen = tiers.clone().map(|t| t.price_sen).min().unwrap_or(0);
+        let total_capacity: i64 = tiers.clone().map(|t| i64::from(t.capacity)).sum();
+        let total_remaining: i64 = tiers.clone().map(|t| i64::from(t.remaining)).sum();
+        let tiers_count = event.ticket_tiers.len();
 
-    let total_issued_tickets = Ticket::query().count().await?;
-    let total_checked_in = Ticket::query()
-        .filter(Ticket::checked_in_at.is_not_null())
-        .count()
-        .await?;
-    let events_count = cards.len();
+        let card = EventCard {
+            id: event.id,
+            title: event.title,
+            slug: event.slug,
+            description: event.description,
+            venue: event.venue,
+            city: event.city,
+            starts_at: event.starts_at.to_string(),
+            ends_at: event.ends_at.map(|ts| ts.to_string()),
+            timezone: event.timezone,
+            currency: event.currency,
+            organizer_name: event.organizer_name,
+            is_free: event.is_free,
+            payment_provider: event.payment_provider,
+            cover_image_url: media::public_url(event.cover_image_path.as_deref()),
+            min_price_sen,
+            total_capacity,
+            total_remaining,
+            tiers_count,
+        };
+
+        if is_past {
+            past.push((event.starts_at, event.id, card));
+        } else {
+            available_seats += total_remaining.max(0);
+            upcoming.push(card);
+        }
+    }
+
+    past.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let past_cards: Vec<EventCard> = past.into_iter().take(12).map(|(_, _, card)| card).collect();
+
+    let total_issued_tickets = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE orders.status = 'paid'"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+    let total_checked_in = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+    let events_count = upcoming.len();
 
     let config = laravel::config();
     let ticketing = config.section::<Ticketing>();
     head::merge(
         Head::new()
-            .exact_title(format!("{} — Self-Hosted Event Ticketing", config.app.name))
+            .exact_title(format!("{} — Event Ticketing", config.app.name))
             .description(&ticketing.tagline)
             .og_type(OgType::Website)
             .meta("og:url", media::absolute_app_url("/")),
@@ -222,9 +244,11 @@ pub async fn index() -> laravel::Result<Page> {
     Ok(inertia::render(
         "Events/Index",
         props! {
-            events => cards,
+            events => upcoming,
+            pastEvents => past_cards,
             stats => json!({
                 "eventsCount": events_count,
+                "availableSeats": available_seats,
                 "ticketsIssued": total_issued_tickets,
                 "ticketsCheckedIn": total_checked_in,
                 "laravelVersion": laravel::VERSION,
@@ -246,6 +270,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, ticketing: Section
         props! {
             defaults => json!({
                 "organizerName": user.name,
+                "city": ticketing.default_city,
                 "currency": ticketing.default_currency,
                 "timezone": ticketing.default_timezone,
                 "startsAt": default_starts_at,
@@ -396,11 +421,20 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .map(EventQuestionView::from)
         .collect();
 
-    let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
-    let tickets_checked_in = Ticket::query()
-        .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
-        .count()
-        .await?;
+    let tickets_issued = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+    let tickets_checked_in = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
 
     let cover_image_url = media::public_url(event.cover_image_path.as_deref());
     let config = laravel::config();

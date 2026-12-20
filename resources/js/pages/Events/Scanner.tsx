@@ -19,7 +19,10 @@ import type { CheckInResponse, EventRecord, ScannerAttendee } from '../../types/
 interface Props {
     event: EventRecord;
     attendees: ScannerAttendee[];
+    totalAttendees: number;
+    hasMoreAttendees: boolean;
     checkInUrl: string;
+    lookupUrl: string;
     isSignedVolunteer: boolean;
     stats: {
         issued: number;
@@ -27,10 +30,21 @@ interface Props {
     };
 }
 
-export default function Scanner({ event, attendees, checkInUrl, isSignedVolunteer, stats }: Props) {
+export default function Scanner({
+    event,
+    attendees,
+    totalAttendees,
+    hasMoreAttendees,
+    checkInUrl,
+    lookupUrl,
+    isSignedVolunteer,
+    stats,
+}: Props) {
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
     const [manualPayload, setManualPayload] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [remoteAttendees, setRemoteAttendees] = useState<ScannerAttendee[] | null>(null);
+    const [remoteLoading, setRemoteLoading] = useState(false);
     const [submitting, setSubmitting] = useState(false);
     const [lastResult, setLastResult] = useState<CheckInResponse | null>(null);
     const [cameraActive, setCameraActive] = useState(false);
@@ -147,7 +161,57 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
 
     useEffect(() => () => stopCamera(), [stopCamera]);
 
+    useEffect(() => {
+        if (tab !== 'lookup') {
+            return;
+        }
+        const trimmed = searchQuery.trim();
+        if (!trimmed) {
+            setRemoteAttendees(null);
+            return;
+        }
+        if (!hasMoreAttendees) {
+            setRemoteAttendees(null);
+            return;
+        }
+
+        let cancelled = false;
+        const timer = window.setTimeout(() => {
+            setRemoteLoading(true);
+            void (async () => {
+                try {
+                    const response = await fetch(lookupUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                        },
+                        body: JSON.stringify({ query: trimmed }),
+                    });
+                    if (!cancelled && response.ok) {
+                        const data = (await response.json()) as { attendees: ScannerAttendee[] };
+                        setRemoteAttendees(data.attendees);
+                    }
+                } catch {
+                    // Fall back to locally loaded slice on transient network failure.
+                } finally {
+                    if (!cancelled) {
+                        setRemoteLoading(false);
+                    }
+                }
+            })();
+        }, 250);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [tab, searchQuery, hasMoreAttendees, lookupUrl]);
+
     const filteredAttendees = useMemo(() => {
+        if (remoteAttendees !== null) {
+            return remoteAttendees;
+        }
         const q = searchQuery.trim().toLowerCase();
         if (!q) {
             return attendees;
@@ -158,7 +222,7 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                 a.attendee_email.toLowerCase().includes(q) ||
                 a.code.toLowerCase().includes(q),
         );
-    }, [attendees, searchQuery]);
+    }, [attendees, remoteAttendees, searchQuery]);
 
     function handleManualSubmit(e: FormEvent) {
         e.preventDefault();
@@ -226,7 +290,7 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                         )}
                     >
                         <Users className="h-4 w-4" />
-                        <span className="tabular-nums">Name Lookup ({attendees.length})</span>
+                        <span className="tabular-nums">Name Lookup ({totalAttendees})</span>
                     </button>
                 </div>
 
@@ -312,6 +376,14 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                                 className="pl-10"
                             />
                         </div>
+
+                        {hasMoreAttendees && !searchQuery.trim() && (
+                            <p className="text-[11px] text-ink-subtle">
+                                Showing latest {attendees.length} of {totalAttendees} tickets. Type a name, email, or
+                                code to search all attendees.
+                            </p>
+                        )}
+                        {remoteLoading && <p className="text-[11px] text-ink-muted">Searching all attendees...</p>}
 
                         <div className="space-y-2">
                             {filteredAttendees.length === 0 ? (

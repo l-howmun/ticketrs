@@ -16,6 +16,15 @@ pub struct Ticketing {
     #[env("TICKET_DEFAULT_TIMEZONE", default = "Asia/Kuala_Lumpur")]
     pub default_timezone: String,
 
+    #[env("TICKET_DEFAULT_CITY", default = "")]
+    pub default_city: String,
+
+    #[env("TICKET_BRAND_COLOR")]
+    pub brand_color: Option<String>,
+
+    #[env("TICKET_SHOW_POWERED_BY", default = true)]
+    pub show_powered_by: bool,
+
     #[env("TICKET_ALLOW_REGISTRATION", default = true)]
     pub allow_registration: bool,
 
@@ -100,6 +109,16 @@ impl Ticketing {
 
     pub fn effective_worker_concurrency(&self) -> u16 {
         self.worker_concurrency.max(1)
+    }
+
+    pub fn normalized_brand_color(&self) -> Option<String> {
+        let raw = self.brand_color.as_deref()?.trim();
+        let hex = raw.strip_prefix('#').unwrap_or(raw);
+        if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            Some(format!("#{}", hex.to_ascii_lowercase()))
+        } else {
+            None
+        }
     }
 }
 

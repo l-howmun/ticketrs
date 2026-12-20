@@ -706,6 +706,16 @@ pub async fn process_payment_webhook(
                     "Payment arrived for a voided order or lapsed sold-out hold; refund required"
                 );
 
+                db::query!(
+                    "UPDATE orders
+                     SET needs_refund_at = {now_ts},
+                         needs_refund_ref = {provider_ref},
+                         updated_at = {now_ts}
+                     WHERE id = {order.id}"
+                )
+                .update()
+                .await?;
+
                 return Ok(WebhookOutcome::NeedsRefund);
             }
 
@@ -730,6 +740,21 @@ pub async fn process_payment_webhook(
     }
 
     Ok(WebhookOutcome::Processed)
+}
+
+pub async fn mark_refund_resolved(order_id: i64, event_id: i64) -> laravel::Result<bool> {
+    let now_ts = laravel::now().timestamp();
+    let updated = db::query!(
+        "UPDATE orders
+         SET needs_refund_at = NULL,
+             needs_refund_ref = NULL,
+             updated_at = {now_ts}
+         WHERE id = {order_id} AND event_id = {event_id} AND needs_refund_at IS NOT NULL"
+    )
+    .update()
+    .await?;
+
+    Ok(updated > 0)
 }
 
 pub async fn total_sold_for_event(event: &Event) -> laravel::Result<i64> {

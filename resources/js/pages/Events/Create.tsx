@@ -27,13 +27,19 @@ import {
     Textarea,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { COMMON_TIMEZONES, type SharedPageProps } from '../../types/ticketing';
+import {
+    getTimezoneOptions,
+    isZeroDecimalCurrency,
+    SUPPORTED_CURRENCIES,
+    type SharedPageProps,
+} from '../../types/ticketing';
 
 const MAX_TIERS = 10;
 
 interface Props {
     defaults: {
         organizerName: string;
+        city: string;
         currency: string;
         timezone: string;
         startsAt: string;
@@ -59,15 +65,13 @@ function makeTierKey(): string {
 export default function Create({ defaults }: Props) {
     const { props } = usePage<SharedPageProps>();
     const defaultTimezone = defaults.timezone || props.site?.defaultTimezone || 'Asia/Kuala_Lumpur';
-    const timezoneOptions = COMMON_TIMEZONES.some((tz) => tz.value === defaultTimezone)
-        ? COMMON_TIMEZONES
-        : [{ value: defaultTimezone, label: defaultTimezone }, ...COMMON_TIMEZONES];
+    const timezoneOptions = getTimezoneOptions(defaultTimezone);
 
     const { data, setData, post, processing, errors, transform } = useForm({
         title: '',
         description: '',
         venue: '',
-        city: 'Kuala Lumpur',
+        city: defaults.city ?? props.site?.defaultCity ?? '',
         organizer_name: defaults.organizerName || '',
         starts_at: defaults.startsAt || '',
         ends_at: '',
@@ -190,7 +194,13 @@ export default function Create({ defaults }: Props) {
                     description: tier.description.trim() || null,
                     price_sen: values.is_free
                         ? 0
-                        : Math.max(0, Math.round((Number.parseFloat(tier.price_major) || 0) * 100)),
+                        : Math.max(
+                              0,
+                              Math.round(
+                                  (Number.parseFloat(tier.price_major) || 0) *
+                                      (isZeroDecimalCurrency(values.currency) ? 1 : 100),
+                              ),
+                          ),
                     capacity: Number.parseInt(tier.capacity, 10) || 1,
                     max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
                 })),
@@ -425,12 +435,11 @@ export default function Create({ defaults }: Props) {
                                             invalid={Boolean(errors.currency)}
                                             onChange={(e) => setData('currency', e.target.value)}
                                         >
-                                            <option value="MYR">MYR (RM)</option>
-                                            <option value="USD">USD ($)</option>
-                                            <option value="SGD">SGD (S$)</option>
-                                            <option value="EUR">EUR (€)</option>
-                                            <option value="GBP">GBP (£)</option>
-                                            <option value="IDR">IDR (Rp)</option>
+                                            {SUPPORTED_CURRENCIES.map((currency) => (
+                                                <option key={currency.code} value={currency.code}>
+                                                    {currency.label}
+                                                </option>
+                                            ))}
                                         </Select>
                                     </Field>
 
@@ -441,9 +450,9 @@ export default function Create({ defaults }: Props) {
                                             onChange={(e) => setData('payment_provider', e.target.value)}
                                         >
                                             <option value="manual_qr">Manual QR / Bank Transfer</option>
-                                            <option value="toyyibpay">ToyyibPay (FPX)</option>
-                                            <option value="billplz">Billplz (FPX)</option>
-                                            <option value="stripe">Stripe</option>
+                                            <option value="stripe">Stripe Checkout</option>
+                                            <option value="toyyibpay">ToyyibPay (Custom Webhook Integration)</option>
+                                            <option value="billplz">Billplz (Custom Webhook Integration)</option>
                                             <option value="sandbox">Sandbox Demo</option>
                                         </Select>
                                     </Field>
@@ -472,6 +481,14 @@ export default function Create({ defaults }: Props) {
                                         placeholder="e.g. Transfer via DuitNow QR and put your TK-XXXXXX code in reference. Organizer approves in 1 tap."
                                     />
                                 </Field>
+
+                                {(data.payment_provider === 'toyyibpay' || data.payment_provider === 'billplz') && (
+                                    <Banner tone="neutral" className="text-xs">
+                                        TicketRS does not redirect to ToyyibPay/Billplz checkout automatically. Share a
+                                        payment link in the instructions above and confirm orders via the generic
+                                        webhook endpoint in your dashboard.
+                                    </Banner>
+                                )}
 
                                 {data.payment_provider === 'manual_qr' && (
                                     <Field
@@ -604,7 +621,7 @@ export default function Create({ defaults }: Props) {
                                                             type="number"
                                                             mono
                                                             min={0}
-                                                            step="0.50"
+                                                            step={isZeroDecimalCurrency(data.currency) ? '1' : '0.01'}
                                                             required
                                                             value={tier.price_major}
                                                             invalid={Boolean(priceError)}
