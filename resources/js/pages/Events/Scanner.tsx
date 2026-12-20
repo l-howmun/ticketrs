@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import jsQR from 'jsqr';
 import {
     AlertTriangle,
@@ -14,12 +14,21 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Badge, Banner, Button, ButtonLink, Card, cn, Input } from '../../components/ui';
-import type { CheckInResponse, EventRecord, ScannerAttendee } from '../../types/ticketing';
+import {
+    applyBrandColor,
+    type CheckInResponse,
+    type EventRecord,
+    type ScannerAttendee,
+    type SharedPageProps,
+} from '../../types/ticketing';
 
 interface Props {
     event: EventRecord;
     attendees: ScannerAttendee[];
+    totalAttendees: number;
+    hasMoreAttendees: boolean;
     checkInUrl: string;
+    lookupUrl: string;
     isSignedVolunteer: boolean;
     stats: {
         issued: number;
@@ -27,10 +36,28 @@ interface Props {
     };
 }
 
-export default function Scanner({ event, attendees, checkInUrl, isSignedVolunteer, stats }: Props) {
+export default function Scanner({
+    event,
+    attendees,
+    totalAttendees,
+    hasMoreAttendees,
+    checkInUrl,
+    lookupUrl,
+    isSignedVolunteer,
+    stats,
+}: Props) {
+    const page = usePage<SharedPageProps>();
+    const brandColor = page.props.site?.brandColor ?? null;
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
     const [manualPayload, setManualPayload] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
+    const [remoteAttendees, setRemoteAttendees] = useState<ScannerAttendee[] | null>(null);
+    const [remoteTotal, setRemoteTotal] = useState<number | null>(null);
+    const [remoteLoading, setRemoteLoading] = useState(false);
+
+    useEffect(() => {
+        applyBrandColor(brandColor);
+    }, [brandColor]);
     const [submitting, setSubmitting] = useState(false);
     const [lastResult, setLastResult] = useState<CheckInResponse | null>(null);
     const [cameraActive, setCameraActive] = useState(false);
@@ -64,6 +91,11 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                 triggerFeedback(json.outcome === 'admitted');
 
                 if (json.outcome === 'admitted') {
+                    setRemoteAttendees((prev) =>
+                        prev
+                            ? prev.map((a) => (a.code === json.code ? { ...a, checked_in_at: json.checked_in_at } : a))
+                            : null,
+                    );
                     router.reload({ only: ['attendees', 'stats'] });
                 }
             } catch {
@@ -147,7 +179,60 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
 
     useEffect(() => () => stopCamera(), [stopCamera]);
 
+    useEffect(() => {
+        if (tab !== 'lookup') {
+            return;
+        }
+        const trimmed = searchQuery.trim();
+        if (!trimmed) {
+            setRemoteAttendees(null);
+            setRemoteTotal(null);
+            return;
+        }
+        if (!hasMoreAttendees) {
+            setRemoteAttendees(null);
+            setRemoteTotal(null);
+            return;
+        }
+
+        let cancelled = false;
+        const timer = window.setTimeout(() => {
+            setRemoteLoading(true);
+            void (async () => {
+                try {
+                    const response = await fetch(lookupUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            Accept: 'application/json',
+                        },
+                        body: JSON.stringify({ query: trimmed }),
+                    });
+                    if (!cancelled && response.ok) {
+                        const data = (await response.json()) as { attendees: ScannerAttendee[]; total: number };
+                        setRemoteAttendees(data.attendees);
+                        setRemoteTotal(data.total);
+                    }
+                } catch {
+                    // Fall back to locally loaded slice on transient network failure.
+                } finally {
+                    if (!cancelled) {
+                        setRemoteLoading(false);
+                    }
+                }
+            })();
+        }, 250);
+
+        return () => {
+            cancelled = true;
+            window.clearTimeout(timer);
+        };
+    }, [tab, searchQuery, hasMoreAttendees, lookupUrl]);
+
     const filteredAttendees = useMemo(() => {
+        if (remoteAttendees !== null) {
+            return remoteAttendees;
+        }
         const q = searchQuery.trim().toLowerCase();
         if (!q) {
             return attendees;
@@ -158,7 +243,7 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                 a.attendee_email.toLowerCase().includes(q) ||
                 a.code.toLowerCase().includes(q),
         );
-    }, [attendees, searchQuery]);
+    }, [attendees, remoteAttendees, searchQuery]);
 
     function handleManualSubmit(e: FormEvent) {
         e.preventDefault();
@@ -226,7 +311,7 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                         )}
                     >
                         <Users className="h-4 w-4" />
-                        <span className="tabular-nums">Name Lookup ({attendees.length})</span>
+                        <span className="tabular-nums">Name Lookup ({totalAttendees})</span>
                     </button>
                 </div>
 
@@ -312,6 +397,22 @@ export default function Scanner({ event, attendees, checkInUrl, isSignedVoluntee
                                 className="pl-10"
                             />
                         </div>
+
+                        {hasMoreAttendees && !searchQuery.trim() && (
+                            <p className="text-[11px] text-ink-subtle">
+                                Showing latest {attendees.length} of {totalAttendees} tickets. Type a name, email, or
+                                code to search all attendees.
+                            </p>
+                        )}
+                        {remoteLoading && <p className="text-[11px] text-ink-muted">Searching all attendees...</p>}
+                        {!remoteLoading &&
+                            remoteAttendees !== null &&
+                            remoteTotal !== null &&
+                            remoteTotal > remoteAttendees.length && (
+                                <p className="text-[11px] text-ink-subtle">
+                                    Showing top {remoteAttendees.length} of {remoteTotal} matches — refine your search.
+                                </p>
+                            )}
 
                         <div className="space-y-2">
                             {filteredAttendees.length === 0 ? (

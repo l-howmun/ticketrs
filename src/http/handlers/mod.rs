@@ -1,3 +1,4 @@
+pub mod account;
 pub mod api_events;
 pub mod api_reservations;
 pub mod attendee_exports;
@@ -17,6 +18,7 @@ pub mod order_calendars;
 pub mod order_cancellations;
 pub mod order_payments;
 pub mod order_receipts;
+pub mod order_refund_resolutions;
 pub mod order_voids;
 pub mod orders;
 pub mod passwords;

@@ -6,6 +6,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-20
+
+### Added
+- **SMTP, Amazon SES & S3/R2 Storage Support:**
+  - Added native `SmtpTransport` (`lettre` with `tokio1-rustls` + `aws-lc-rs`) supporting `MAIL_MAILER=smtp` with `STARTTLS`, implicit `TLS`/`SMTPS`, plain local SMTP, auth credentials, timeout, and `MAIL_EHLO_DOMAIN` — preserving full `To`/`Cc`/`Bcc` envelope delivery and `.ics` attachments.
+  - Enabled `laravel-rust`'s `ses` and `s3` Cargo features in default builds for Amazon SES email and S3/Cloudflare R2/MinIO shared media storage in multi-replica deployments.
+- **Stripe Session Expiry & Refund Alert Tracking:**
+  - Added `needs_refund_at` and `needs_refund_ref` columns on `orders` to persist late payments on expired/voided orders instead of silently dropping them, surfaced in both `/dashboard` and `/dashboard/events/{event}` with a one-click **Mark Refunded** resolution (`POST /dashboard/orders/{order}/refund-resolved`).
+  - Bounded Stripe Checkout `expires_at` to `[1800, 86400]`s and acknowledged `NeedsRefund` webhooks with HTTP `200` to stop multi-day Stripe retry storms.
+  - Added a reminder when voiding paid Stripe orders to issue the monetary refund in Stripe Dashboard.
+- **Unlimited Door Scanner Lookup & Dashboard Pagination:**
+  - Added signed `POST /api/events/{event}/attendees/lookup` so door volunteers can search attendees beyond the initial 200-ticket slice without invalidating signed scanner URLs.
+  - Added server-side pagination and search (`orders_q`, `attendees_q`) for orders and attendees on `/dashboard/events/{event}` while keeping pending and refund-needed orders unpaginated.
+  - Grouped `/dashboard` collected revenue by currency (`summary.revenueByCurrency`).
+- **Organizer Account Settings & Admin CLI Tools:**
+  - Added `/dashboard/account` for updating organizer profile (`name`, `email`) and password (verifying current password and resetting email verification on email change).
+  - Added `users:create` and `users:reset-password` console commands for single-club deployments where `TICKET_ALLOW_REGISTRATION=false`.
+- **White-Labeling & Internationalization:**
+  - Added `TICKET_DEFAULT_CITY`, runtime hex-validated `TICKET_BRAND_COLOR`, and `TICKET_SHOW_POWERED_BY` `.env` settings.
+  - Expanded supported currencies to 26 (including zero-decimal `JPY`, `KRW`, `VND`), changed price inputs from `step="0.50"` to `0.01` (`1` for zero-decimal), and expanded timezone selection via `Intl.supportedValuesOf('timeZone')`.
+  - Updated `TicketRecovery` emails to use `APP_NAME` instead of hardcoding `TicketRS`.
+- **Community & Repo Hygiene:**
+  - Added `CONTRIBUTING.md`, GitHub bug/feature issue templates (`.github/ISSUE_TEMPLATE/`), and documented Linux prebuilt binary `glibc >= 2.39` requirements.
+
+### Changed
+- Excluded voided/unpaid tickets from default `attendees.csv` exports (added `order_status` column and `?include_voided=true` opt-in) and from paid attendance counters on `/`, `/events/{event}`, `/dashboard`, and the door scanner.
+- Separated upcoming and past published events on the homepage (`/`).
+- Cleaned up attendee-facing copy to remove framework/developer jargon from headers, hero, footer, and checkout pages.
+- Relabeled `toyyibpay` and `billplz` as custom webhook integrations with clarifying buyer/organizer notes.
+- Updated root `docker-compose.yml` to pull `ghcr.io/l-howmun/ticketrs:latest` by default and load `env_file: - .env` across all services.
+- Removed unused starter leftovers (`src/console/inspire.rs` and `example_middleware`).
+
+### Fixed
+- Fixed `deploy/demo/` out-of-the-box startup by removing invalid placeholder secrets and loading `.env` consistently in `deploy/demo/docker-compose.yml` and docs.
+- Updated `SECURITY.md` supported version table and pinned `deploy/` image tag examples to `v1.2.0`.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added

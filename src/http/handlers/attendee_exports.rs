@@ -4,9 +4,19 @@ use laravel::auth::Authenticated;
 use laravel::http::header;
 use laravel::prelude::*;
 
-use crate::models::{Event, EventPolicy, EventQuestion, Order, OrderAnswer, Ticket, TicketTier, User};
+use crate::models::{Event, EventPolicy, EventQuestion, Order, OrderAnswer, OrderStatus, Ticket, TicketTier, User};
 
-pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<impl IntoResponse> {
+#[laravel::query]
+pub struct AttendeeExportQuery {
+    #[default]
+    pub include_voided: bool,
+}
+
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    event: Event,
+    Query(query): Query<AttendeeExportQuery>,
+) -> laravel::Result<impl IntoResponse> {
     user.authorize(EventPolicy::manage, &event).await?;
 
     let tiers = TicketTier::query()
@@ -28,10 +38,20 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .get()
         .await?;
 
-    let order_ids: Vec<i64> = Order::query()
-        .filter(Order::event_id.eq(event.id))
-        .pluck(Order::id)
-        .await?;
+    let orders = Order::query().filter(Order::event_id.eq(event.id)).get().await?;
+    let order_statuses: HashMap<i64, OrderStatus> = orders.into_iter().map(|o| (o.id, o.status)).collect();
+
+    let exported_tickets: Vec<Ticket> = tickets
+        .into_iter()
+        .filter(|ticket| query.include_voided || order_statuses.get(&ticket.order_id) == Some(&OrderStatus::Paid))
+        .collect();
+
+    let order_ids: Vec<i64> = exported_tickets
+        .iter()
+        .map(|ticket| ticket.order_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
 
     let answers = if order_ids.is_empty() {
         Vec::new()
@@ -50,6 +70,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         "attendee_name".to_owned(),
         "attendee_email".to_owned(),
         "tier".to_owned(),
+        "order_status".to_owned(),
         "checked_in_at".to_owned(),
     ];
     headers.extend(question_headers);
@@ -57,9 +78,19 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
     let mut csv = headers.iter().map(|h| escape_csv(h)).collect::<Vec<_>>().join(",");
     csv.push('\n');
 
-    let question_col_count = headers.len() - 5;
+    let question_col_count = headers.len() - 6;
 
-    for ticket in tickets {
+    for ticket in exported_tickets {
+        let status = order_statuses.get(&ticket.order_id).copied();
+
+        let order_status = match status {
+            Some(OrderStatus::Paid) => "paid",
+            Some(OrderStatus::Voided) => "voided",
+            Some(OrderStatus::Cancelled) => "cancelled",
+            Some(OrderStatus::Expired) => "expired",
+            Some(OrderStatus::Pending) => "pending",
+            None => "unknown",
+        };
         let tier = tier_names
             .get(&ticket.ticket_tier_id)
             .map(String::as_str)
@@ -71,6 +102,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             escape_csv(&ticket.attendee_name),
             escape_csv(&ticket.attendee_email),
             escape_csv(tier),
+            escape_csv(order_status),
             escape_csv(&checked_in),
         ];
 

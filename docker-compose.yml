@@ -1,12 +1,18 @@
 # Single-container default: `docker compose up -d` starts `app` with the embedded queue worker
 # and scheduler enabled (`TICKET_EMBEDDED_WORKER=true`, `TICKET_EMBEDDED_SCHEDULER=true`).
 #
+# Uses the prebuilt multi-arch GHCR image by default. To build locally from source instead,
+# uncomment `build: .` on the services below.
+#
 # To scale out to dedicated worker/scheduler containers (or multiple web replicas):
 #   TICKET_EMBEDDED_WORKER=false docker compose --profile separate-worker up -d
 
 services:
     app:
-        build: .
+        image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+        # build: .
+        env_file:
+            - .env
         ports:
             - '8000:8000'
         environment:
@@ -37,9 +43,12 @@ services:
         restart: unless-stopped
 
     worker:
-        build: .
+        image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+        # build: .
         profiles: ['separate-worker']
         command: ['queue:work']
+        env_file:
+            - .env
         environment:
             APP_NAME: ${APP_NAME:-TicketRS}
             APP_ENV: production
@@ -62,9 +71,12 @@ services:
         restart: unless-stopped
 
     scheduler:
-        build: .
+        image: ${TICKETRS_IMAGE:-ghcr.io/l-howmun/ticketrs:latest}
+        # build: .
         profiles: ['separate-worker']
         command: ['schedule:work']
+        env_file:
+            - .env
         environment:
             APP_NAME: ${APP_NAME:-TicketRS}
             APP_ENV: production

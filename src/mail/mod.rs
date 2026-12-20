@@ -1,3 +1,5 @@
+pub mod smtp;
+
 use laravel::mail::{Attachment, Mailable};
 use laravel::url;
 use serde::Serialize;
@@ -64,8 +66,9 @@ pub struct RecoveredOrderItem {
 }
 
 #[derive(Mailable)]
-#[mail(subject = "Your TicketRS passes", view = "mail.ticket-recovery")]
+#[mail(subject = "Your {app_name} passes", view = "mail.ticket-recovery")]
 pub struct TicketRecovery {
+    pub app_name: String,
     pub email: String,
     pub orders: Vec<RecoveredOrderItem>,
 }
@@ -89,7 +92,12 @@ impl TicketRecovery {
             });
         }
 
-        Ok(Self { email, orders: items })
+        let app_name = laravel::config().app.name.clone();
+        Ok(Self {
+            app_name,
+            email,
+            orders: items,
+        })
     }
 }
 

@@ -489,3 +489,259 @@ async fn ticket_recovery_is_strictly_rate_limited(app: Application) -> laravel::
 
     Ok(())
 }
+
+#[laravel::test]
+async fn smtp_transport_sends_raw_mime_with_envelope_recipients_and_ics_attachment(
+    _app: Application,
+) -> laravel::Result<()> {
+    use app::config::services::Smtp;
+    use app::mail::smtp::SmtpTransport;
+    use laravel::mail::{Mailable, Message, Transport};
+    use laravel::model::create;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+
+    let server = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("accept smtp client");
+        let (reader, mut writer) = stream.into_split();
+        let mut lines = BufReader::new(reader).lines();
+
+        writer
+            .write_all(b"220 mock.local ESMTP ready\r\n")
+            .await
+            .expect("greeting");
+
+        let mut mail_from = String::new();
+        let mut rcpt_to = Vec::new();
+        let mut data = String::new();
+        let mut in_data = false;
+
+        while let Some(line) = lines.next_line().await.expect("read line") {
+            if in_data {
+                if line == "." {
+                    in_data = false;
+                    writer.write_all(b"250 2.0.0 OK queued\r\n").await.expect("data ok");
+                } else {
+                    data.push_str(&line);
+                    data.push('\n');
+                }
+                continue;
+            }
+
+            let upper = line.to_ascii_uppercase();
+            if upper.starts_with("EHLO ") || upper.starts_with("HELO ") {
+                writer
+                    .write_all(b"250-mock.local\r\n250 8BITMIME\r\n")
+                    .await
+                    .expect("ehlo");
+            } else if upper.starts_with("MAIL FROM:") {
+                mail_from = line;
+                writer.write_all(b"250 OK\r\n").await.expect("mail from ok");
+            } else if upper.starts_with("RCPT TO:") {
+                rcpt_to.push(line);
+                writer.write_all(b"250 OK\r\n").await.expect("rcpt ok");
+            } else if upper == "DATA" {
+                in_data = true;
+                writer
+                    .write_all(b"354 End data with <CR><LF>.<CR><LF>\r\n")
+                    .await
+                    .expect("data start");
+            } else if upper == "QUIT" {
+                writer.write_all(b"221 Bye\r\n").await.expect("quit");
+                break;
+            } else {
+                writer.write_all(b"250 OK\r\n").await.expect("generic ok");
+            }
+        }
+
+        (mail_from, rcpt_to, data)
+    });
+
+    let event = create!(Event::factory() {
+        title: "SMTP Verification Night".to_owned(),
+        venue: "Hall A".to_owned(),
+        city: "Singapore".to_owned(),
+    })
+    .await?;
+    let tier = TicketTier::factory().for_(TicketTier::event, &event).create().await?;
+    let order = create!(Order::factory() {
+        event: &event,
+        ticket_tier: &tier,
+        buyer_name: "Siti".to_owned(),
+        buyer_email: "siti@example.sg".to_owned(),
+        status: OrderStatus::Paid,
+        paid_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    let ticket = create!(Ticket::factory() {
+        order: &order,
+        event: &event,
+        ticket_tier: &tier,
+        attendee_name: "Siti".to_owned(),
+        attendee_email: "siti@example.sg".to_owned(),
+    })
+    .await?;
+
+    let message = OrderConfirmation::for_order(&order, &event, &tier, &[ticket])?
+        .build()?
+        .to("siti@example.sg");
+    let rendered = mail::render(message)?;
+    let transport = SmtpTransport::new(Smtp {
+        host: "127.0.0.1".to_owned(),
+        port,
+        username: None,
+        password: None,
+        encryption: "none".to_owned(),
+        timeout_seconds: 5,
+        ehlo_domain: Some("ticketrs.test".to_owned()),
+    })?;
+
+    let sent = transport.send(&rendered).await?;
+    assert_eq!(sent.id(), Some(rendered.id()));
+    drop(transport);
+
+    let (mail_from, rcpt_to, data) = server.await.expect("smtp task");
+    assert!(!mail_from.is_empty());
+    assert!(
+        rcpt_to
+            .iter()
+            .any(|line| line.to_ascii_lowercase().contains("siti@example.sg"))
+    );
+    assert!(data.contains("SMTP Verification Night"));
+    assert!(data.contains("text/calendar"));
+
+    let bcc_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let bcc_port = bcc_listener.local_addr()?.port();
+    let bcc_server = tokio::spawn(async move {
+        let (stream, _) = bcc_listener.accept().await.expect("accept smtp client");
+        let (reader, mut writer) = stream.into_split();
+        let mut lines = BufReader::new(reader).lines();
+        writer.write_all(b"220 mock.local ESMTP ready\r\n").await.unwrap();
+        let mut rcpt_to = Vec::new();
+        let mut data = String::new();
+        let mut in_data = false;
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if in_data {
+                if line == "." {
+                    in_data = false;
+                    writer.write_all(b"250 OK\r\n").await.unwrap();
+                } else {
+                    data.push_str(&line);
+                    data.push('\n');
+                }
+                continue;
+            }
+            let upper = line.to_ascii_uppercase();
+            if upper.starts_with("EHLO ") || upper.starts_with("HELO ") {
+                writer.write_all(b"250-mock.local\r\n250 8BITMIME\r\n").await.unwrap();
+            } else if upper.starts_with("RCPT TO:") {
+                rcpt_to.push(line);
+                writer.write_all(b"250 OK\r\n").await.unwrap();
+            } else if upper == "DATA" {
+                in_data = true;
+                writer.write_all(b"354 Go\r\n").await.unwrap();
+            } else if upper == "QUIT" {
+                writer.write_all(b"221 Bye\r\n").await.unwrap();
+                break;
+            } else {
+                writer.write_all(b"250 OK\r\n").await.unwrap();
+            }
+        }
+        (rcpt_to, data)
+    });
+
+    let bcc_email = mail::render(
+        Message::new()
+            .to("buyer@example.sg")
+            .cc("cc@example.sg")
+            .cc("BUYER@example.sg")
+            .bcc("audit@example.sg")
+            .subject("SMTP envelope check")
+            .text("Testing CC and BCC delivery."),
+    )?;
+    let bcc_transport = SmtpTransport::new(Smtp {
+        host: "127.0.0.1".to_owned(),
+        port: bcc_port,
+        username: None,
+        password: None,
+        encryption: "none".to_owned(),
+        timeout_seconds: 5,
+        ehlo_domain: None,
+    })?;
+    bcc_transport.send(&bcc_email).await?;
+    drop(bcc_transport);
+
+    let (rcpt_to, data) = bcc_server.await.expect("bcc task");
+    assert_eq!(
+        rcpt_to.len(),
+        3,
+        "duplicate recipients must be deduplicated: {rcpt_to:?}"
+    );
+    let joined_rcpt = rcpt_to.join(" ").to_lowercase();
+    assert!(joined_rcpt.contains("buyer@example.sg"));
+    assert!(joined_rcpt.contains("cc@example.sg"));
+    assert!(joined_rcpt.contains("audit@example.sg"));
+    assert!(data.contains("SMTP envelope check"));
+    assert!(!data.to_lowercase().contains("bcc:"));
+
+    // Verify TLS mode builders and invalid config handling.
+    let base_cfg = |host: &str, encryption: &str| Smtp {
+        host: host.to_owned(),
+        port: 587,
+        username: Some("user".to_owned()),
+        password: Some("  secret-with-spaces  ".to_owned()),
+        encryption: encryption.to_owned(),
+        timeout_seconds: 5,
+        ehlo_domain: None,
+    };
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "starttls")).is_ok());
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "tls")).is_ok());
+    assert!(SmtpTransport::new(base_cfg("   ", "starttls")).is_err());
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "invalid")).is_err());
+
+    Ok(())
+}
+
+fn app_with_custom_brand_name() -> Application {
+    app::testing::configure()
+        .with_envs([("APP_NAME", "Acme Events")])
+        .create()
+}
+
+#[laravel::test(app = app_with_custom_brand_name)]
+async fn ticket_recovery_email_uses_configured_app_name(_app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+
+    let event = create!(Event::factory() {
+        title: "Acme Summit".to_owned(),
+    })
+    .await?;
+    let tier = TicketTier::factory().for_(TicketTier::event, &event).create().await?;
+    let order = create!(Order::factory() {
+        event: &event,
+        ticket_tier: &tier,
+        buyer_email: "attendee@acme.test".to_owned(),
+        status: OrderStatus::Paid,
+        paid_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    let order = Order::query()
+        .with(Order::event)
+        .filter(Order::id.eq(order.id))
+        .first()
+        .await?
+        .expect("order with event");
+
+    let rendered = mail::render(TicketRecovery::for_orders("attendee@acme.test".to_owned(), &[order])?)?;
+    assert_eq!(rendered.subject(), "Your Acme Events passes");
+    assert!(
+        rendered
+            .html()
+            .is_some_and(|html| html.contains("Your Acme Events passes"))
+    );
+
+    Ok(())
+}

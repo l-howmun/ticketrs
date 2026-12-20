@@ -37,6 +37,8 @@ pub struct Order {
     pub paid_at: Option<Timestamp>,
     pub voided_at: Option<Timestamp>,
     pub void_reason: Option<String>,
+    pub needs_refund_at: Option<Timestamp>,
+    pub needs_refund_ref: Option<String>,
     #[default]
     pub is_comp: bool,
     pub receipt_note: Option<String>,
@@ -99,6 +101,8 @@ impl OrderFactory {
             paid_at: None::<Timestamp>,
             voided_at: None::<Timestamp>,
             void_reason: None::<String>,
+            needs_refund_at: None::<Timestamp>,
+            needs_refund_ref: None::<String>,
             is_comp: false,
             receipt_note: None::<String>,
             receipt_image_path: None::<String>,

@@ -2,6 +2,11 @@
 # Adds PostgreSQL 18 + dedicated queue worker + dedicated scheduler and disables
 # TicketRS's embedded worker/scheduler on the web container.
 #
+# Note for multi-host / multi-replica deploys:
+# Configure shared S3-compatible object storage (S3, Cloudflare R2, MinIO) via
+# `FILESYSTEM_DISK=s3` + `AWS_*` vars in `.env` so cover images, payment QRs,
+# and manual QR receipts are accessible from every replica.
+#
 # Usage:
 #   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 

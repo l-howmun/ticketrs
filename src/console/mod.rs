@@ -1,6 +1,7 @@
+mod create_user;
 mod expire_holds;
-mod inspire;
 mod make_admin;
+mod reset_password;
 pub mod serve;
 
 use laravel::schedule::{self, Schedule};

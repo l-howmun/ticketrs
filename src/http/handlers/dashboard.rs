@@ -1,7 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::Authenticated;
 use laravel::config::Section;
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -16,6 +17,33 @@ use crate::models::{
     OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
+
+const ORDERS_PER_PAGE: u64 = 25;
+const ATTENDEES_PER_PAGE: u64 = 50;
+
+#[laravel::query]
+pub struct EventDashboardQuery {
+    #[validate(max_length(100))]
+    pub orders_q: Option<String>,
+    #[validate(max_length(100))]
+    pub attendees_q: Option<String>,
+}
+
+#[derive(Serialize)]
+struct CurrencyRevenue {
+    currency: String,
+    amount_sen: i64,
+}
+
+#[derive(Serialize)]
+struct PaginationMeta {
+    current_page: u64,
+    last_page: u64,
+    per_page: u64,
+    total: u64,
+    previous_page_url: Option<String>,
+    next_page_url: Option<String>,
+}
 
 #[derive(Serialize)]
 struct OrganizerEventRow {
@@ -36,6 +64,7 @@ struct OrganizerEventRow {
     tickets_issued: u64,
     tickets_checked_in: u64,
     pending_orders: u64,
+    needs_refund_orders: u64,
     revenue_sen: i64,
 }
 
@@ -54,6 +83,8 @@ struct OrderRow {
     is_comp: bool,
     voided_at: Option<String>,
     void_reason: Option<String>,
+    needs_refund_at: Option<String>,
+    needs_refund_ref: Option<String>,
     receipt_note: Option<String>,
     receipt_image_url: Option<String>,
     payment_provider: Option<String>,
@@ -95,6 +126,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
 
     let mut rows = Vec::with_capacity(events.len());
     let mut grand_revenue_sen = 0_i64;
+    let mut revenue_by_currency_map: BTreeMap<String, i64> = BTreeMap::new();
     let mut grand_tickets = 0_u64;
     let mut grand_checked_in = 0_u64;
 
@@ -102,15 +134,15 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
         let total_capacity: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.capacity)).sum();
         let total_remaining: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.remaining)).sum();
 
-        let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
-
-        let tickets_checked_in = Ticket::query()
-            .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
-            .count()
-            .await?;
+        let (tickets_issued, tickets_checked_in) = paid_ticket_counts(event.id).await?;
 
         let pending_orders = Order::query()
             .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
+            .count()
+            .await?;
+
+        let needs_refund_orders = Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::needs_refund_at.is_not_null())
             .count()
             .await?;
 
@@ -121,6 +153,10 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
             .unwrap_or(0);
 
         grand_revenue_sen += revenue_sen;
+        if revenue_sen > 0 {
+            let code = event.currency.trim().to_uppercase();
+            *revenue_by_currency_map.entry(code).or_insert(0) += revenue_sen;
+        }
         grand_tickets += tickets_issued;
         grand_checked_in += tickets_checked_in;
 
@@ -142,9 +178,20 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
             tickets_issued,
             tickets_checked_in,
             pending_orders,
+            needs_refund_orders,
             revenue_sen,
         });
     }
+
+    let mut revenue_by_currency: Vec<CurrencyRevenue> = revenue_by_currency_map
+        .into_iter()
+        .map(|(currency, amount_sen)| CurrencyRevenue { currency, amount_sen })
+        .collect();
+    revenue_by_currency.sort_by(|a, b| {
+        b.amount_sen
+            .cmp(&a.amount_sen)
+            .then_with(|| a.currency.cmp(&b.currency))
+    });
 
     let webhook_base = url::to("/api/webhooks");
     let stripe_webhook_url = url::to("/api/webhooks/stripe/checkout");
@@ -155,6 +202,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
             events => rows,
             summary => json!({
                 "revenueSen": grand_revenue_sen,
+                "revenueByCurrency": revenue_by_currency,
                 "ticketsIssued": grand_tickets,
                 "ticketsCheckedIn": grand_checked_in,
             }),
@@ -173,9 +221,16 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
     ))
 }
 
-pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Page> {
+pub async fn show(
+    Authenticated(user): Authenticated<User>,
+    event: Event,
+    Query(query): Query<EventDashboardQuery>,
+) -> laravel::Result<Page> {
     user.authorize(EventPolicy::manage, &event).await?;
     let _ = orders::release_all_expired().await;
+
+    let orders_q = trimmed_opt(query.orders_q.as_deref());
+    let attendees_q = trimmed_opt(query.attendees_q.as_deref());
 
     let tiers = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))
@@ -183,7 +238,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .get()
         .await?;
 
-    let tier_names: std::collections::HashMap<i64, String> = tiers.iter().map(|t| (t.id, t.name.clone())).collect();
+    let tier_names: HashMap<i64, String> = tiers.iter().map(|t| (t.id, t.name.clone())).collect();
 
     let questions: Vec<EventQuestionView> = EventQuestion::query()
         .filter(EventQuestion::event_id.eq(event.id))
@@ -211,29 +266,91 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         })
         .collect();
 
-    let order_records = Order::query()
-        .filter(Order::event_id.eq(event.id))
+    // Always surface actionable pending & refund-needed orders regardless of pagination/search.
+    let pending_order_records = Order::query()
+        .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
         .order_by(Order::created_at.desc())
         .limit(100)
         .get()
         .await?;
 
-    let order_statuses: HashMap<i64, OrderStatus> = Order::query()
-        .filter(Order::event_id.eq(event.id))
-        .get()
-        .await?
-        .into_iter()
-        .map(|o| (o.id, o.status))
-        .collect();
-
-    let ticket_records = Ticket::query()
-        .filter(Ticket::event_id.eq(event.id))
-        .order_by(Ticket::id.desc())
-        .limit(200)
+    let refund_order_records = Order::query()
+        .filter(Order::event_id.eq(event.id) & Order::needs_refund_at.is_not_null())
+        .order_by(Order::needs_refund_at.desc())
+        .limit(100)
         .get()
         .await?;
 
+    let mut orders_query = Order::query().filter(Order::event_id.eq(event.id));
+    if let Some(ref q) = orders_q {
+        orders_query = orders_query
+            .filter(Order::reference.contains(q) | Order::buyer_name.contains(q) | Order::buyer_email.contains(q));
+    }
+    let orders_paginator = orders_query
+        .order_by(Order::created_at.desc())
+        .order_by(Order::id.desc())
+        .paginate(ORDERS_PER_PAGE)
+        .page_name("orders_page")
+        .await?
+        .with_query_string();
+
+    let orders_pagination = PaginationMeta {
+        current_page: orders_paginator.current_page(),
+        last_page: orders_paginator.last_page(),
+        per_page: orders_paginator.per_page(),
+        total: orders_paginator.total(),
+        previous_page_url: orders_paginator.previous_page_url(),
+        next_page_url: orders_paginator.next_page_url(),
+    };
+    let order_records = orders_paginator.into_items();
+
+    let mut attendees_query = Ticket::query().filter(Ticket::event_id.eq(event.id));
+    if let Some(ref q) = attendees_q {
+        attendees_query = attendees_query
+            .filter(Ticket::code.contains(q) | Ticket::attendee_name.contains(q) | Ticket::attendee_email.contains(q));
+    }
+    let attendees_paginator = attendees_query
+        .order_by(Ticket::id.desc())
+        .paginate(ATTENDEES_PER_PAGE)
+        .page_name("attendees_page")
+        .await?
+        .with_query_string();
+
+    let attendees_pagination = PaginationMeta {
+        current_page: attendees_paginator.current_page(),
+        last_page: attendees_paginator.last_page(),
+        per_page: attendees_paginator.per_page(),
+        total: attendees_paginator.total(),
+        previous_page_url: attendees_paginator.previous_page_url(),
+        next_page_url: attendees_paginator.next_page_url(),
+    };
+    let ticket_records = attendees_paginator.into_items();
+
+    let ticket_order_ids: Vec<i64> = ticket_records
+        .iter()
+        .map(|t| t.order_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let order_statuses: HashMap<i64, OrderStatus> = if ticket_order_ids.is_empty() {
+        HashMap::new()
+    } else {
+        Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::id.is_in(ticket_order_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|o| (o.id, o.status))
+            .collect()
+    };
+
     let mut relevant_order_ids: HashSet<i64> = order_records.iter().map(|o| o.id).collect();
+    for order in &pending_order_records {
+        relevant_order_ids.insert(order.id);
+    }
+    for order in &refund_order_records {
+        relevant_order_ids.insert(order.id);
+    }
     for ticket in &ticket_records {
         relevant_order_ids.insert(ticket.order_id);
     }
@@ -255,39 +372,19 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         }
     }
 
+    let pending_orders: Vec<OrderRow> = pending_order_records
+        .into_iter()
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
+        .collect();
+
+    let refund_orders: Vec<OrderRow> = refund_order_records
+        .into_iter()
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
+        .collect();
+
     let orders_list: Vec<OrderRow> = order_records
         .into_iter()
-        .map(|o| {
-            let receipt_image_url = o
-                .receipt_image_path
-                .as_deref()
-                .map(|_| format!("/orders/{}/receipt-image", o.reference));
-            let answers = answers_by_order.get(&o.id).cloned().unwrap_or_default();
-
-            OrderRow {
-                id: o.id,
-                reference: o.reference,
-                buyer_name: o.buyer_name,
-                buyer_email: o.buyer_email,
-                tier_name: tier_names
-                    .get(&o.ticket_tier_id)
-                    .cloned()
-                    .unwrap_or_else(|| "General".to_owned()),
-                quantity: o.quantity,
-                promo_code: o.promo_code,
-                discount_sen: o.discount_sen,
-                total_sen: o.total_sen,
-                status: o.status,
-                is_comp: o.is_comp,
-                voided_at: o.voided_at.map(|ts| ts.to_string()),
-                void_reason: o.void_reason,
-                receipt_note: o.receipt_note,
-                receipt_image_url,
-                payment_provider: o.payment_provider,
-                created_at: o.created_at.to_string(),
-                answers,
-            }
-        })
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
         .collect();
 
     let attendees: Vec<AttendeeRow> = ticket_records
@@ -317,12 +414,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
         .await?
         .unwrap_or(0);
 
-    let tickets_issued = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
-
-    let tickets_checked_in = Ticket::query()
-        .filter(Ticket::event_id.eq(event.id) & Ticket::checked_in_at.is_not_null())
-        .count()
-        .await?;
+    let (tickets_issued, tickets_checked_in) = paid_ticket_counts(event.id).await?;
 
     let waitlist_count = WaitlistEntry::query()
         .filter(WaitlistEntry::event_id.eq(event.id))
@@ -378,8 +470,16 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             tiers,
             questions,
             promoCodes => promo_codes,
+            pendingOrders => pending_orders,
+            refundOrders => refund_orders,
             orders => orders_list,
+            ordersPagination => orders_pagination,
             attendees,
+            attendeesPagination => attendees_pagination,
+            filters => json!({
+                "ordersQ": orders_q.unwrap_or_default(),
+                "attendeesQ": attendees_q.unwrap_or_default(),
+            }),
             waitlistEntries => waitlist_entries,
             waitlistCount => waitlist_count,
             unnotifiedWaitlistCount => unnotified_waitlist_count,
@@ -398,4 +498,66 @@ pub async fn show(Authenticated(user): Authenticated<User>, event: Event) -> lar
             }),
         },
     ))
+}
+
+async fn paid_ticket_counts(event_id: i64) -> laravel::Result<(u64, u64)> {
+    let issued = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event_id} AND orders.status = 'paid'"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+
+    let checked_in = db::query!(
+        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event_id} AND orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+
+    Ok((issued, checked_in))
+}
+
+fn build_order_row(
+    o: Order,
+    tier_names: &HashMap<i64, String>,
+    answers_by_order: &HashMap<i64, Vec<OrderAnswerView>>,
+) -> OrderRow {
+    let receipt_image_url = o
+        .receipt_image_path
+        .as_deref()
+        .map(|_| format!("/orders/{}/receipt-image", o.reference));
+    let answers = answers_by_order.get(&o.id).cloned().unwrap_or_default();
+
+    OrderRow {
+        id: o.id,
+        reference: o.reference,
+        buyer_name: o.buyer_name,
+        buyer_email: o.buyer_email,
+        tier_name: tier_names
+            .get(&o.ticket_tier_id)
+            .cloned()
+            .unwrap_or_else(|| "General".to_owned()),
+        quantity: o.quantity,
+        promo_code: o.promo_code,
+        discount_sen: o.discount_sen,
+        total_sen: o.total_sen,
+        status: o.status,
+        is_comp: o.is_comp,
+        voided_at: o.voided_at.map(|ts| ts.to_string()),
+        void_reason: o.void_reason,
+        needs_refund_at: o.needs_refund_at.map(|ts| ts.to_string()),
+        needs_refund_ref: o.needs_refund_ref,
+        receipt_note: o.receipt_note,
+        receipt_image_url,
+        payment_provider: o.payment_provider,
+        created_at: o.created_at.to_string(),
+        answers,
+    }
+}
+
+fn trimmed_opt(raw: Option<&str>) -> Option<String> {
+    raw.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned)
 }
