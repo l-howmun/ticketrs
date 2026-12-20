@@ -657,6 +657,7 @@ async fn smtp_transport_sends_raw_mime_with_envelope_recipients_and_ics_attachme
         Message::new()
             .to("buyer@example.sg")
             .cc("cc@example.sg")
+            .cc("BUYER@example.sg")
             .bcc("audit@example.sg")
             .subject("SMTP envelope check")
             .text("Testing CC and BCC delivery."),
@@ -674,12 +675,32 @@ async fn smtp_transport_sends_raw_mime_with_envelope_recipients_and_ics_attachme
     drop(bcc_transport);
 
     let (rcpt_to, data) = bcc_server.await.expect("bcc task");
+    assert_eq!(
+        rcpt_to.len(),
+        3,
+        "duplicate recipients must be deduplicated: {rcpt_to:?}"
+    );
     let joined_rcpt = rcpt_to.join(" ").to_lowercase();
     assert!(joined_rcpt.contains("buyer@example.sg"));
     assert!(joined_rcpt.contains("cc@example.sg"));
     assert!(joined_rcpt.contains("audit@example.sg"));
     assert!(data.contains("SMTP envelope check"));
     assert!(!data.to_lowercase().contains("bcc:"));
+
+    // Verify TLS mode builders and invalid config handling.
+    let base_cfg = |host: &str, encryption: &str| Smtp {
+        host: host.to_owned(),
+        port: 587,
+        username: Some("user".to_owned()),
+        password: Some("  secret-with-spaces  ".to_owned()),
+        encryption: encryption.to_owned(),
+        timeout_seconds: 5,
+        ehlo_domain: None,
+    };
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "starttls")).is_ok());
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "tls")).is_ok());
+    assert!(SmtpTransport::new(base_cfg("   ", "starttls")).is_err());
+    assert!(SmtpTransport::new(base_cfg("smtp.example.com", "invalid")).is_err());
 
     Ok(())
 }

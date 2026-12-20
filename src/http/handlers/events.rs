@@ -63,7 +63,7 @@ pub struct StoreTierInput {
     pub name: String,
     #[validate(max_length(240))]
     pub description: Option<String>,
-    #[validate(min_value(0), max_value(10000000))]
+    #[validate(min_value(0), max_value(1000000000))]
     pub price_sen: i64,
     #[validate(min_value(1), max_value(100000))]
     pub capacity: i32,
@@ -115,7 +115,7 @@ pub struct UpdateTierInput {
     pub name: String,
     #[validate(max_length(240))]
     pub description: Option<String>,
-    #[validate(min_value(0), max_value(10000000))]
+    #[validate(min_value(0), max_value(1000000000))]
     pub price_sen: i64,
     #[validate(min_value(1), max_value(100000))]
     pub capacity: i32,

@@ -266,6 +266,30 @@ export function isZeroDecimalCurrency(currency: string): boolean {
     return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
 }
 
+export function applyBrandColor(brandColor?: string | null): void {
+    const root = document.documentElement;
+    if (brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)) {
+        const r = Number.parseInt(brandColor.slice(1, 3), 16) / 255;
+        const g = Number.parseInt(brandColor.slice(3, 5), 16) / 255;
+        const b = Number.parseInt(brandColor.slice(5, 7), 16) / 255;
+        const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+        const inkColor = luminance > 0.35 ? '#09090b' : '#fafafa';
+
+        root.style.setProperty('--color-brand', brandColor);
+        root.style.setProperty('--color-brand-hover', `color-mix(in srgb, ${brandColor} 82%, white)`);
+        root.style.setProperty('--color-brand-text', `color-mix(in srgb, ${brandColor} 82%, white)`);
+        root.style.setProperty('--color-brand-soft', `color-mix(in srgb, ${brandColor} 62%, white)`);
+        root.style.setProperty('--color-brand-ink', inkColor);
+    } else {
+        root.style.removeProperty('--color-brand');
+        root.style.removeProperty('--color-brand-hover');
+        root.style.removeProperty('--color-brand-text');
+        root.style.removeProperty('--color-brand-soft');
+        root.style.removeProperty('--color-brand-ink');
+    }
+}
+
 export function formatMoney(amountMinor: number, currency = 'MYR', locale = 'en-MY'): string {
     if (amountMinor === 0) {
         return 'FREE';

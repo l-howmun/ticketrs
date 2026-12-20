@@ -1,6 +1,7 @@
 use app::config::ticketing::Ticketing;
 use app::http::handlers::check_ins;
-use app::models::{Event, Order, OrderStatus, Ticket, TicketTier, User};
+use app::models::{Event, EventQuestion, Order, OrderAnswer, OrderStatus, QuestionFieldType, Ticket, TicketTier, User};
+use laravel::auth::social::{self, Provider};
 use laravel::config::Env;
 use laravel::hash;
 use laravel::model::create;
@@ -320,7 +321,11 @@ async fn homepage_separates_upcoming_and_past_events(app: Application) -> larave
 
 #[laravel::test]
 async fn organizer_can_update_profile_and_password_from_account_page(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = create!(User::factory() {
+        provider: Some(Provider::GOOGLE),
+        provider_id: Some("attacker-oauth-id".to_owned()),
+    })
+    .await?;
     let other = User::factory().create().await?;
 
     app.get("/dashboard/account")
@@ -330,18 +335,34 @@ async fn organizer_can_update_profile_and_password_from_account_page(app: Applic
         .assert_inertia()
         .component("Dashboard/Account");
 
-    // Duplicate email rejected.
+    // Changing email without current_password fails validation.
     app.put("/dashboard/account/profile")
         .acting_as(&user)
         .from("/dashboard/account")
-        .form([("name", "Updated Name"), ("email", other.email.as_str())])
+        .form([("name", "Updated Name"), ("email", "changed@example.my")])
+        .await
+        .assert_redirect_back_with_errors(&["current_password"]);
+
+    // Duplicate email rejected even with correct current_password.
+    app.put("/dashboard/account/profile")
+        .acting_as(&user)
+        .from("/dashboard/account")
+        .form([
+            ("name", "Updated Name"),
+            ("email", other.email.as_str()),
+            ("current_password", "password"),
+        ])
         .await
         .assert_redirect_back_with_errors(&["email"]);
 
-    // Updating email clears email_verified_at.
+    // Updating email clears email_verified_at and unlinks any stale OAuth provider link.
     app.put("/dashboard/account/profile")
         .acting_as(&user)
-        .form([("name", "New Organizer Name"), ("email", "NEW@Example.MY")])
+        .form([
+            ("name", "New Organizer Name"),
+            ("email", "NEW@Example.MY"),
+            ("current_password", "password"),
+        ])
         .await
         .assert_redirect_to("/dashboard/account");
 
@@ -349,6 +370,8 @@ async fn organizer_can_update_profile_and_password_from_account_page(app: Applic
     assert_eq!(updated.name, "New Organizer Name");
     assert_eq!(updated.email, "new@example.my");
     assert!(updated.email_verified_at.is_none());
+    assert!(updated.provider.is_none());
+    assert!(updated.provider_id.is_none());
 
     // Wrong current password rejected.
     app.put("/dashboard/account/password")
@@ -376,6 +399,167 @@ async fn organizer_can_update_profile_and_password_from_account_page(app: Applic
     let reloaded = User::find_or_fail(user.id).await?;
     let stored_hash = reloaded.password.expect("password hash");
     assert!(hash::check("Str0ng!NewPass", &stored_hash).await);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn social_login_overwrites_stale_provider_on_unverified_account_and_csv_skips_phantom_columns(
+    app: Application,
+) -> laravel::Result<()> {
+    // 1. Unverified user with stale provider/provider_id gets overwritten when real owner logs in via OAuth.
+    let stale_user = create!(User::factory().unverified() {
+        email: "victim@example.my".to_owned(),
+        provider: Some(Provider::GITHUB),
+        provider_id: Some("stale-attacker-id".to_owned()),
+    })
+    .await?;
+
+    let _social = social::fake().with(
+        Provider::GOOGLE,
+        social::User::fake("real-victim-google-id")
+            .name("Real Victim")
+            .verified_email("victim@example.my"),
+    );
+
+    app.get("/auth/google/callback").await.assert_redirect_to("/dashboard");
+    let claimed = User::find_or_fail(stale_user.id).await?;
+    assert_eq!(claimed.provider, Some(Provider::GOOGLE));
+    assert_eq!(claimed.provider_id.as_deref(), Some("real-victim-google-id"));
+    assert!(claimed.password.is_none());
+    assert!(claimed.email_verified_at.is_some());
+
+    // 2. Default attendees.csv does not emit phantom columns from deleted questions only on abandoned/voided orders.
+    let owner = User::factory().create().await?;
+    let event = Event::factory().owned_by(&owner).create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    let paid_order = create!(Order::factory() {
+        event: &event,
+        ticket_tier: &tier,
+        buyer_name: "Paid Guest".to_owned(),
+        buyer_email: "paid@example.my".to_owned(),
+        status: OrderStatus::Paid,
+        paid_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+    create!(Ticket::factory() {
+        order: &paid_order,
+        event: &event,
+        ticket_tier: &tier,
+        attendee_name: "Paid Guest".to_owned(),
+        attendee_email: "paid@example.my".to_owned(),
+    })
+    .await?;
+
+    let voided_order = create!(Order::factory() {
+        event: &event,
+        ticket_tier: &tier,
+        buyer_name: "Voided Guest".to_owned(),
+        buyer_email: "voided@example.my".to_owned(),
+        status: OrderStatus::Voided,
+    })
+    .await?;
+    create!(Ticket::factory() {
+        order: &voided_order,
+        event: &event,
+        ticket_tier: &tier,
+        attendee_name: "Voided Guest".to_owned(),
+        attendee_email: "voided@example.my".to_owned(),
+    })
+    .await?;
+
+    let q = create!(EventQuestion {
+        event_id: event.id,
+        label: "Phantom Deleted Q".to_owned(),
+        field_type: QuestionFieldType::Text,
+        options_json: None::<String>,
+        is_required: false,
+        sort_order: 0_i32,
+    })
+    .await?;
+    create!(OrderAnswer {
+        order_id: voided_order.id,
+        event_question_id: Some(q.id),
+        question_label: "Phantom Deleted Q".to_owned(),
+        answer_value: "Only On Voided".to_owned(),
+    })
+    .await?;
+    app.delete(format!("/dashboard/events/{}/questions/{}", event.slug, q.id))
+        .acting_as(&owner)
+        .await
+        .assert_redirect();
+
+    let default_csv = app
+        .get(format!("/dashboard/events/{}/attendees.csv", event.slug))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .text();
+    assert!(!default_csv.contains("Phantom Deleted Q"));
+
+    let full_csv = app
+        .get(format!(
+            "/dashboard/events/{}/attendees.csv?include_voided=true",
+            event.slug
+        ))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .text();
+    assert!(full_csv.contains("Phantom Deleted Q"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn zero_decimal_jpy_fixed_promo_code_applies_exact_yen_amount(app: Application) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let owner = User::factory().create().await?;
+    let event = create!(Event::factory().owned_by(&owner) {
+        title: "Tokyo Rust Meetup".to_owned(),
+        currency: "JPY".to_owned(),
+        timezone: "Asia/Tokyo".to_owned(),
+        published: true,
+    })
+    .await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        price_sen: 2000_i64,
+        capacity: 10_i32,
+        remaining: 10_i32,
+    })
+    .await?;
+
+    app.post(format!("/dashboard/events/{}/promo-codes", event.slug))
+        .acting_as(&owner)
+        .json(json!({
+            "code": "YEN500",
+            "discount_type": "fixed",
+            "discount_value": 500,
+        }))
+        .await
+        .assert_redirect();
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Kenji",
+            "buyer_email": "kenji@example.jp",
+            "quantity": 1,
+            "promo_code": "YEN500",
+        }))
+        .await
+        .assert_created();
+
+    let order = Order::first_where(Order::buyer_email.eq("kenji@example.jp"))
+        .await?
+        .expect("order created");
+    assert_eq!(order.discount_sen, 500);
+    assert_eq!(order.total_sen, 1500);
 
     Ok(())
 }

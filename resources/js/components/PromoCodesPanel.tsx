@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import {
     formatEventDate,
     formatMoney,
+    isZeroDecimalCurrency,
     type EventRecord,
     type PromoCodeRecord,
     type PromoDiscountType,
@@ -88,6 +89,8 @@ export default function PromoCodesPanel({ event, tiers, promoCodes, locale }: Pr
     const formErrors = errors as Record<string, string | undefined>;
     const isEditing = editingId !== null;
 
+    const zeroDecimal = isZeroDecimalCurrency(event.currency);
+
     function startEdit(promo: PromoCodeRecord) {
         clearErrors();
         setConfirmDeleteId(null);
@@ -97,7 +100,9 @@ export default function PromoCodesPanel({ event, tiers, promoCodes, locale }: Pr
             discount_type: promo.discount_type,
             discount_value:
                 promo.discount_type === 'fixed'
-                    ? (promo.discount_value / 100).toFixed(2).replace(/\.00$/, '')
+                    ? zeroDecimal
+                        ? String(promo.discount_value)
+                        : (promo.discount_value / 100).toFixed(2).replace(/\.00$/, '')
                     : String(promo.discount_value),
             ticket_tier_id: promo.ticket_tier_id !== null ? String(promo.ticket_tier_id) : '',
             max_redemptions: promo.max_redemptions !== null ? String(promo.max_redemptions) : '',
@@ -123,7 +128,7 @@ export default function PromoCodesPanel({ event, tiers, promoCodes, locale }: Pr
                     : current.discount_type === 'fixed'
                       ? Number.isNaN(rawValue)
                           ? 0
-                          : Math.round(rawValue * 100)
+                          : Math.round(rawValue * (zeroDecimal ? 1 : 100))
                       : Number.isNaN(rawValue)
                         ? 0
                         : Math.trunc(rawValue);
@@ -390,9 +395,9 @@ export default function PromoCodesPanel({ event, tiers, promoCodes, locale }: Pr
                                 controlSize="sm"
                                 mono
                                 type="number"
-                                min={data.discount_type === 'fixed' ? '0.01' : 1}
+                                min={data.discount_type === 'fixed' ? (zeroDecimal ? '1' : '0.01') : 1}
                                 max={data.discount_type === 'percentage' ? 100 : undefined}
-                                step={data.discount_type === 'fixed' ? '0.01' : 1}
+                                step={data.discount_type === 'fixed' ? (zeroDecimal ? '1' : '0.01') : 1}
                                 required={data.discount_type !== 'comp'}
                                 disabled={data.discount_type === 'comp'}
                                 value={data.discount_type === 'comp' ? '100' : data.discount_value}

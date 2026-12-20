@@ -326,13 +326,23 @@ pub async fn show(
     };
     let ticket_records = attendees_paginator.into_items();
 
-    let order_statuses: HashMap<i64, OrderStatus> = Order::query()
-        .filter(Order::event_id.eq(event.id))
-        .get()
-        .await?
+    let ticket_order_ids: Vec<i64> = ticket_records
+        .iter()
+        .map(|t| t.order_id)
+        .collect::<HashSet<_>>()
         .into_iter()
-        .map(|o| (o.id, o.status))
         .collect();
+    let order_statuses: HashMap<i64, OrderStatus> = if ticket_order_ids.is_empty() {
+        HashMap::new()
+    } else {
+        Order::query()
+            .filter(Order::event_id.eq(event.id) & Order::id.is_in(ticket_order_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|o| (o.id, o.status))
+            .collect()
+    };
 
     let mut relevant_order_ids: HashSet<i64> = order_records.iter().map(|o| o.id).collect();
     for order in &pending_order_records {

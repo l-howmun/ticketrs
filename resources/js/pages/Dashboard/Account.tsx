@@ -23,7 +23,10 @@ export default function Account({ profile }: Props) {
     const profileForm = useForm({
         name: profile.name,
         email: profile.email,
+        current_password: '',
     });
+
+    const emailChanged = profileForm.data.email.trim().toLowerCase() !== profile.email.toLowerCase();
 
     const passwordForm = useForm({
         current_password: '',
@@ -33,7 +36,10 @@ export default function Account({ profile }: Props) {
 
     function saveProfile(e: FormEvent) {
         e.preventDefault();
-        profileForm.put('/dashboard/account/profile', { preserveScroll: true });
+        profileForm.put('/dashboard/account/profile', {
+            preserveScroll: true,
+            onSuccess: () => profileForm.setData('current_password', ''),
+        });
     }
 
     function savePassword(e: FormEvent) {
@@ -93,18 +99,39 @@ export default function Account({ profile }: Props) {
 
                             <Field
                                 label="Email Address"
-                                hint="Changing your email clears verification until confirmed again."
+                                hint={
+                                    profile.hasPassword
+                                        ? 'Changing your email unlinks any OAuth login and requires your current password.'
+                                        : 'Set a password below before changing your email address.'
+                                }
                                 error={profileForm.errors.email}
                             >
                                 <Input
                                     type="email"
                                     required
+                                    disabled={!profile.hasPassword}
                                     autoComplete="email"
                                     value={profileForm.data.email}
                                     invalid={Boolean(profileForm.errors.email)}
                                     onChange={(e) => profileForm.setData('email', e.target.value)}
                                 />
                             </Field>
+
+                            {emailChanged && profile.hasPassword && (
+                                <Field
+                                    label="Current Password (required to change email)"
+                                    error={profileForm.errors.current_password}
+                                >
+                                    <Input
+                                        type="password"
+                                        required
+                                        autoComplete="current-password"
+                                        value={profileForm.data.current_password}
+                                        invalid={Boolean(profileForm.errors.current_password)}
+                                        onChange={(e) => profileForm.setData('current_password', e.target.value)}
+                                    />
+                                </Field>
+                            )}
 
                             <div className="flex justify-end">
                                 <Button type="submit" disabled={profileForm.processing}>

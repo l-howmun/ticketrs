@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from 'react';
 
 import BrandMark from '../components/BrandMark';
 import { Banner, ButtonLink } from '../components/ui';
-import type { SharedPageProps } from '../types/ticketing';
+import { applyBrandColor, type SharedPageProps } from '../types/ticketing';
 
 interface AppLayoutProps {
     children: ReactNode;
@@ -20,18 +20,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const showPoweredBy = page.props.site?.showPoweredBy ?? true;
 
     useEffect(() => {
-        const root = document.documentElement;
-        if (brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)) {
-            root.style.setProperty('--color-brand', brandColor);
-            root.style.setProperty('--color-brand-hover', `color-mix(in srgb, ${brandColor} 82%, white)`);
-            root.style.setProperty('--color-brand-text', `color-mix(in srgb, ${brandColor} 82%, white)`);
-            root.style.setProperty('--color-brand-soft', `color-mix(in srgb, ${brandColor} 62%, white)`);
-        } else {
-            root.style.removeProperty('--color-brand');
-            root.style.removeProperty('--color-brand-hover');
-            root.style.removeProperty('--color-brand-text');
-            root.style.removeProperty('--color-brand-soft');
-        }
+        applyBrandColor(brandColor);
     }, [brandColor]);
 
     return (

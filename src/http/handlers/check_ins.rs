@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::auth::Auth;
 use laravel::config::Section;
@@ -53,7 +53,6 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
     }
 
     let tier_names = event_tier_names(event.id).await?;
-    let order_statuses = event_order_statuses(event.id).await?;
 
     let total_issued = db::query!(
         "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
@@ -80,6 +79,8 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         .limit(INITIAL_ATTENDEE_LIMIT)
         .get()
         .await?;
+
+    let order_statuses = event_order_statuses_for(event.id, &all_tickets).await?;
 
     let attendees: Vec<ScannerAttendee> = all_tickets
         .into_iter()
@@ -158,7 +159,7 @@ pub async fn lookup(
         .await?;
 
     let tier_names = event_tier_names(event.id).await?;
-    let order_statuses = event_order_statuses(event.id).await?;
+    let order_statuses = event_order_statuses_for(event.id, &tickets).await?;
 
     let attendees: Vec<ScannerAttendee> = tickets
         .into_iter()
@@ -198,8 +199,21 @@ async fn event_tier_names(event_id: i64) -> laravel::Result<HashMap<i64, String>
     Ok(tiers.into_iter().map(|t| (t.id, t.name)).collect())
 }
 
-async fn event_order_statuses(event_id: i64) -> laravel::Result<HashMap<i64, OrderStatus>> {
-    let orders = Order::query().filter(Order::event_id.eq(event_id)).get().await?;
+async fn event_order_statuses_for(event_id: i64, tickets: &[Ticket]) -> laravel::Result<HashMap<i64, OrderStatus>> {
+    let order_ids: Vec<i64> = tickets
+        .iter()
+        .map(|ticket| ticket.order_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if order_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    let orders = Order::query()
+        .filter(Order::event_id.eq(event_id) & Order::id.is_in(order_ids))
+        .get()
+        .await?;
     Ok(orders.into_iter().map(|o| (o.id, o.status)).collect())
 }
 

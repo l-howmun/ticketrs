@@ -39,8 +39,19 @@ pub async fn show(
         .await?;
 
     let orders = Order::query().filter(Order::event_id.eq(event.id)).get().await?;
-    let order_ids: Vec<i64> = orders.iter().map(|o| o.id).collect();
     let order_statuses: HashMap<i64, OrderStatus> = orders.into_iter().map(|o| (o.id, o.status)).collect();
+
+    let exported_tickets: Vec<Ticket> = tickets
+        .into_iter()
+        .filter(|ticket| query.include_voided || order_statuses.get(&ticket.order_id) == Some(&OrderStatus::Paid))
+        .collect();
+
+    let order_ids: Vec<i64> = exported_tickets
+        .iter()
+        .map(|ticket| ticket.order_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
 
     let answers = if order_ids.is_empty() {
         Vec::new()
@@ -69,11 +80,8 @@ pub async fn show(
 
     let question_col_count = headers.len() - 6;
 
-    for ticket in tickets {
+    for ticket in exported_tickets {
         let status = order_statuses.get(&ticket.order_id).copied();
-        if !query.include_voided && status != Some(OrderStatus::Paid) {
-            continue;
-        }
 
         let order_status = match status {
             Some(OrderStatus::Paid) => "paid",

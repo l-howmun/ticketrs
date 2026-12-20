@@ -52,16 +52,17 @@ async fn find_or_create_user(profile: &social::User, ticketing: &Ticketing) -> l
     };
 
     if let Some(mut user) = User::first_where(User::email.eq(email)).await? {
-        // Clear any unverified password to prevent pre-hijacking account takeover.
+        // Clear any unverified password and overwrite OAuth link to prevent pre-hijacking account takeover.
         if user.email_verified_at.is_none() {
             update!(user {
                 password: None::<laravel::hash::PasswordHash>,
                 email_verified_at: laravel::now(),
+                provider: Some(profile.provider.clone()),
+                provider_id: Some(profile.id.clone()),
+                avatar: profile.avatar.clone(),
             })
             .await?;
-        }
-
-        if user.provider.is_none() {
+        } else if user.provider.is_none() {
             update!(user {
                 provider: Some(profile.provider.clone()),
                 provider_id: Some(profile.id.clone()),

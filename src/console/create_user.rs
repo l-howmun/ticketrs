@@ -22,7 +22,11 @@ async fn create_user(
     let name = name.trim();
     let email = email.trim().to_lowercase();
 
-    if name.is_empty() || email.is_empty() || !email.contains('@') {
+    let valid_email = email.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.')
+    });
+
+    if name.is_empty() || !valid_email {
         console.error("Provide a valid display name and email address.");
         return Ok(1);
     }

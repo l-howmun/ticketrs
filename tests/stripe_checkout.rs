@@ -224,7 +224,7 @@ async fn stripe_checkout_creates_session_and_redirects_with_exact_fields_and_sig
             && data["client_reference_id"] == order.reference
             && data["metadata[order_reference]"] == order.reference
             && data["customer_email"] == order.buyer_email
-            && expires_at.is_some_and(|ts| ts >= now_secs + 1790 && ts <= now_secs + 86400)
+            && expires_at.is_some_and(|ts| ts >= now_secs + 1850 && ts <= now_secs + 86340)
             && data["line_items[0][price_data][currency]"] == "myr"
             && data["line_items[0][price_data][unit_amount]"] == "4500"
             && data["line_items[0][price_data][product_data][name]"] == expected_product_name

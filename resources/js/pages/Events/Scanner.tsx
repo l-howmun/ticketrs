@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import jsQR from 'jsqr';
 import {
     AlertTriangle,
@@ -14,7 +14,13 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Badge, Banner, Button, ButtonLink, Card, cn, Input } from '../../components/ui';
-import type { CheckInResponse, EventRecord, ScannerAttendee } from '../../types/ticketing';
+import {
+    applyBrandColor,
+    type CheckInResponse,
+    type EventRecord,
+    type ScannerAttendee,
+    type SharedPageProps,
+} from '../../types/ticketing';
 
 interface Props {
     event: EventRecord;
@@ -40,11 +46,18 @@ export default function Scanner({
     isSignedVolunteer,
     stats,
 }: Props) {
+    const page = usePage<SharedPageProps>();
+    const brandColor = page.props.site?.brandColor ?? null;
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
     const [manualPayload, setManualPayload] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
     const [remoteAttendees, setRemoteAttendees] = useState<ScannerAttendee[] | null>(null);
+    const [remoteTotal, setRemoteTotal] = useState<number | null>(null);
     const [remoteLoading, setRemoteLoading] = useState(false);
+
+    useEffect(() => {
+        applyBrandColor(brandColor);
+    }, [brandColor]);
     const [submitting, setSubmitting] = useState(false);
     const [lastResult, setLastResult] = useState<CheckInResponse | null>(null);
     const [cameraActive, setCameraActive] = useState(false);
@@ -78,6 +91,11 @@ export default function Scanner({
                 triggerFeedback(json.outcome === 'admitted');
 
                 if (json.outcome === 'admitted') {
+                    setRemoteAttendees((prev) =>
+                        prev
+                            ? prev.map((a) => (a.code === json.code ? { ...a, checked_in_at: json.checked_in_at } : a))
+                            : null,
+                    );
                     router.reload({ only: ['attendees', 'stats'] });
                 }
             } catch {
@@ -168,10 +186,12 @@ export default function Scanner({
         const trimmed = searchQuery.trim();
         if (!trimmed) {
             setRemoteAttendees(null);
+            setRemoteTotal(null);
             return;
         }
         if (!hasMoreAttendees) {
             setRemoteAttendees(null);
+            setRemoteTotal(null);
             return;
         }
 
@@ -189,8 +209,9 @@ export default function Scanner({
                         body: JSON.stringify({ query: trimmed }),
                     });
                     if (!cancelled && response.ok) {
-                        const data = (await response.json()) as { attendees: ScannerAttendee[] };
+                        const data = (await response.json()) as { attendees: ScannerAttendee[]; total: number };
                         setRemoteAttendees(data.attendees);
+                        setRemoteTotal(data.total);
                     }
                 } catch {
                     // Fall back to locally loaded slice on transient network failure.
@@ -384,6 +405,14 @@ export default function Scanner({
                             </p>
                         )}
                         {remoteLoading && <p className="text-[11px] text-ink-muted">Searching all attendees...</p>}
+                        {!remoteLoading &&
+                            remoteAttendees !== null &&
+                            remoteTotal !== null &&
+                            remoteTotal > remoteAttendees.length && (
+                                <p className="text-[11px] text-ink-subtle">
+                                    Showing top {remoteAttendees.length} of {remoteTotal} matches — refine your search.
+                                </p>
+                            )}
 
                         <div className="space-y-2">
                             {filteredAttendees.length === 0 ? (

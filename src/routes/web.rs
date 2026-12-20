@@ -82,8 +82,12 @@ pub fn routes(route: &mut Router) {
         route.post("/logout", auth::logout);
         route.get("/dashboard", dashboard::index);
         route.get("/dashboard/account", account::edit);
-        route.put("/dashboard/account/profile", account::update_profile);
-        route.put("/dashboard/account/password", account::update_password);
+        route
+            .put("/dashboard/account/profile", account::update_profile)
+            .middleware(Throttle::per_minute(15).bucket("account_profile"));
+        route
+            .put("/dashboard/account/password", account::update_password)
+            .middleware(Throttle::per_minute(10).bucket("account_password"));
         route.get("/dashboard/events/{event}", dashboard::show);
         route.get("/dashboard/events/{event}/edit", events::edit);
         route.put("/dashboard/events/{event}", events::update);

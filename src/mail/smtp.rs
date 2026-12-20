@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use laravel::mail::{Email, SentMessage, Transport};
@@ -53,7 +54,8 @@ impl SmtpTransport {
         }
 
         let username = config.username.as_deref().map(str::trim).unwrap_or_default();
-        let password = config.password.as_deref().map(str::trim).unwrap_or_default();
+        // Preserve intentional leading/trailing whitespace in SMTP passwords.
+        let password = config.password.as_deref().unwrap_or_default();
         if !username.is_empty() || !password.is_empty() {
             builder = builder.credentials(Credentials::new(username.to_owned(), password.to_owned()));
         }
@@ -72,8 +74,13 @@ impl Transport for SmtpTransport {
             .parse()
             .map_err(|error| laravel::Error::new(500, error))?;
 
+        let mut seen = HashSet::new();
         let mut recipients = Vec::with_capacity(email.to().len() + email.cc().len() + email.bcc().len());
         for addr in email.to().iter().chain(email.cc()).chain(email.bcc()) {
+            let key = addr.email().to_ascii_lowercase();
+            if !seen.insert(key) {
+                continue;
+            }
             let parsed: Address = addr.email().parse().map_err(|error| laravel::Error::new(500, error))?;
             recipients.push(parsed);
         }
