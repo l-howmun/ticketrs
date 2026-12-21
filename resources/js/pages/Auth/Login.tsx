@@ -112,10 +112,30 @@ export default function Login() {
                     </form>
 
                     {site?.sandboxEnabled && (
-                        <Card variant="inset" padding="sm" className="mt-5 text-xs text-ink-muted">
-                            <strong className="text-ink-secondary">Demo Seeded Organizer:</strong>{' '}
-                            <code className="font-mono text-brand-text">organizer@ticketrs.my</code> /{' '}
-                            <code className="font-mono text-brand-text">password</code>
+                        <Card
+                            variant="inset"
+                            padding="sm"
+                            className="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted"
+                        >
+                            <div>
+                                <strong className="text-ink-secondary">Demo Seeded Organizer:</strong>{' '}
+                                <code className="font-mono text-brand-text">organizer@ticketrs.my</code> /{' '}
+                                <code className="font-mono text-brand-text">password</code>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="subtle"
+                                size="xs"
+                                onClick={() =>
+                                    setData((current) => ({
+                                        ...current,
+                                        email: 'organizer@ticketrs.my',
+                                        password: 'password',
+                                    }))
+                                }
+                            >
+                                Fill Demo Login
+                            </Button>
                         </Card>
                     )}
 

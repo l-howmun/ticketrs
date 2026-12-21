@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CheckCircle2, LayoutDashboard, LogIn, LogOut, Plus, UserCog } from 'lucide-react';
+import { CheckCircle2, FlaskConical, LayoutDashboard, LogIn, LogOut, Plus, UserCog } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import BrandMark from '../components/BrandMark';
@@ -18,6 +18,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const siteName = page.props.site?.name ?? page.props.name ?? 'TicketRS';
     const brandColor = page.props.site?.brandColor ?? null;
     const showPoweredBy = page.props.site?.showPoweredBy ?? true;
+    const sandboxEnabled = page.props.site?.sandboxEnabled ?? false;
 
     useEffect(() => {
         applyBrandColor(brandColor);
@@ -25,6 +26,39 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
     return (
         <div className="min-h-screen bg-canvas text-ink">
+            {sandboxEnabled && (
+                <div className="print-hide border-b border-warning/25 bg-warning/10 text-xs text-warning-text">
+                    <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+                            <strong className="font-semibold text-ink">Live Sandbox Demo</strong>
+                            <span className="text-warning-text/90">Simulated payments · data resets on idle.</span>
+                        </div>
+                        {user ? (
+                            <Link
+                                href="/dashboard"
+                                className="font-medium text-ink underline-offset-4 transition-colors hover:text-warning-text hover:underline"
+                            >
+                                Organizer Dashboard →
+                            </Link>
+                        ) : (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span>
+                                    Demo organizer: <code className="font-mono text-ink">organizer@ticketrs.my</code> /{' '}
+                                    <code className="font-mono text-ink">password</code>
+                                </span>
+                                <Link
+                                    href="/login"
+                                    className="font-medium text-ink underline-offset-4 transition-colors hover:text-warning-text hover:underline"
+                                >
+                                    Sign in →
+                                </Link>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
             <header className="print-hide sticky top-0 z-30 border-b border-line/80 bg-canvas/85 backdrop-blur-md">
                 <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
                     <div className="flex items-center gap-3">

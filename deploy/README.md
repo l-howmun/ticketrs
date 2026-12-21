@@ -10,10 +10,11 @@ ghcr.io/l-howmun/ticketrs:latest
 
 ## Choose a Deployment Option
 
-All four templates run TicketRS in **single-container mode** by default: one container serves HTTP on port `8000`, runs database migrations on startup (`TICKET_AUTO_MIGRATE=true`), and runs both the embedded queue worker (`TICKET_EMBEDDED_WORKER=true`) and scheduler (`TICKET_EMBEDDED_SCHEDULER=true`) against a persistent SQLite WAL volume mounted at `/app/storage/app`.
+All persistent templates run TicketRS in **single-container mode** by default: one container serves HTTP on port `8000` (or platform-injected `PORT`), runs database migrations on startup (`TICKET_AUTO_MIGRATE=true`), and runs both the embedded queue worker (`TICKET_EMBEDDED_WORKER=true`) and scheduler (`TICKET_EMBEDDED_SCHEDULER=true`) against a persistent SQLite WAL volume mounted at `/app/storage/app`.
 
 | Option | Best for | Database default | HTTPS | Typical cost | Template |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Render (Free Demo / PaaS)** | Zero-cost public sandbox demo with no credit card (ephemeral auto-seeded reset on idle) | SQLite WAL (ephemeral on free tier; Disk/Postgres on paid) | Automatic Render TLS | \$0 free tier (paid for persistent) | [`render/`](./render/) |
 | **Docker + Caddy (VPS)** | Full ownership on a single Linux VPS (Hetzner, DigitalOcean, Vultr, Linode) | SQLite WAL (optional PostgreSQL 18 override included) | Automatic Let's Encrypt (HTTP/2 + HTTP/3) | ~$4–6/mo | [`docker-caddy/`](./docker-caddy/) |
 | **Fly.io** | Fast global Firecracker MicroVM deployment with zero server maintenance | SQLite WAL on Fly Volume | Automatic Fly Edge TLS | ~$3–6/mo | [`fly/`](./fly/) |
 | **Coolify** | Self-hosted PaaS dashboard with 1-paste Compose & auto-generated secrets | SQLite WAL (or Coolify Managed Postgres) | Automatic Traefik / Caddy TLS | Existing Coolify host | [`coolify/`](./coolify/) |
@@ -26,12 +27,13 @@ All four templates run TicketRS in **single-container mode** by default: one con
 | Setting | Default | Notes |
 | :--- | :--- | :--- |
 | Image | `ghcr.io/l-howmun/ticketrs:latest` | Multi-arch (`amd64` + `arm64`); pin `:vX.Y.Z` in production |
-| Container port | `8000` | `SERVER_HOST=0.0.0.0`, `SERVER_PORT=8000` |
+| Container port | `8000` | `SERVER_HOST=0.0.0.0`; uses `SERVER_PORT`, falling back to `PORT` or `8000` |
 | Health check | `GET /up` | Returns HTTP `200` once booted (bypasses host checks) |
 | Persistent storage | `/app/storage/app` | Holds `ticketrs.sqlite` (WAL) and uploaded cover/bank-QR images under `/app/storage/app/private` |
 | Embedded worker | `TICKET_EMBEDDED_WORKER=true` | Runs `queue:work` in-container for Durable Workflow seat holds & queued mail |
 | Embedded scheduler | `TICKET_EMBEDDED_SCHEDULER=true` | Runs `schedule:work` in-container (`tickets:expire-holds`, `workflow:recover`, `workflow:prune`) |
 | Auto-migrate | `TICKET_AUTO_MIGRATE=true` | Runs `./ticketrs migrate --force` before starting the HTTP server |
+| Auto-seed | `TICKET_AUTO_SEED=false` | Runs `./ticketrs db:seed` on boot outside `production` (for ephemeral sandbox demos) |
 
 ## First Boot: Create Your Organizer & Admin Account
 

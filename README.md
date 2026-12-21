@@ -136,6 +136,7 @@ Open **`http://127.0.0.1:8000`** — seeded demo organizer: **`organizer@ticketr
 
 Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.md):
 
+* **Render (Free Demo / PaaS):** [`deploy/render/`](./deploy/render/) — Free-tier Blueprint (`render.yaml`, no credit card) with auto-seeded ephemeral demo resets
 * **VPS + Automatic HTTPS:** [`deploy/docker-caddy/`](./deploy/docker-caddy/) — Docker Compose + Caddy reverse proxy on a $5 VPS
 * **Fly.io:** [`deploy/fly/`](./deploy/fly/) — Single-container Firecracker MicroVM with persistent SQLite volume
 * **Coolify:** [`deploy/coolify/`](./deploy/coolify/) — Self-hosted PaaS Compose template
@@ -148,7 +149,9 @@ Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.m
 
 Want to try the full attendee + organizer + door-scanner flow without setting up Stripe or SMTP?
 
-Spin up a local or hosted sandbox in 30 seconds using [`deploy/demo/`](./deploy/demo/README.md):
+**Free hosted sandbox (no credit card):** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/l-howmun/ticketrs) — see [`deploy/render/`](./deploy/render/README.md) for details.
+
+Or spin up a local sandbox in 30 seconds using [`deploy/demo/`](./deploy/demo/README.md) (`TICKET_AUTO_SEED=true` seeds the demo organizer and 3 sample events automatically):
 
 ```bash
 cd deploy/demo
@@ -156,10 +159,9 @@ cp .env.demo .env
 echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
 echo "TICKET_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
 docker compose up -d
-docker compose exec ticketrs ./ticketrs db:seed
 ```
 
-> **Hosted Demo:** If you deploy a public TicketRS sandbox (e.g. `https://demo.ticketrs.example`), point `APP_URL` to your HTTPS domain so visitors can test rear-camera QR scanning straight from their phones.
+> **Hosted Demo:** If you deploy a public TicketRS sandbox (e.g. via Render or `https://demo.ticketrs.example`), point `APP_URL` to your HTTPS domain (`docker-entrypoint.sh` sets it automatically from `RENDER_EXTERNAL_URL` on Render) so visitors can test rear-camera QR scanning straight from their phones.
 
 What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAYMENTS=true`):
 
@@ -196,6 +198,7 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `TICKET_EMBEDDED_WORKER` | `true` | Supervise `queue:work` alongside `serve` (set `false` for multi-replica or dedicated worker setups) |
 | `TICKET_EMBEDDED_SCHEDULER` | `true` | Supervise `schedule:work` alongside `serve` when `TICKET_EMBEDDED_WORKER=true` |
 | `TICKET_AUTO_MIGRATE` | `true` *(Docker)* | Run `./ticketrs migrate --force` automatically in `docker-entrypoint.sh` before starting `serve` |
+| `TICKET_AUTO_SEED` | `false` *(Docker)* | Run `./ticketrs db:seed` automatically on boot outside `production` (set `true` for ephemeral sandbox demos) |
 | `TICKET_TAGLINE` | `"Fast, self-hosted..."` | Homepage hero subtitle &amp; default meta description |
 | `TICKET_DEFAULT_CURRENCY` / `_LOCALE` / `_TIMEZONE` / `_CITY` | `MYR` / `en-MY` / `Asia/Kuala_Lumpur` / `""` | Default currency, Intl formatting locale, timezone, and optional city for new events |
 | `TICKET_BRAND_COLOR` / `TICKET_SHOW_POWERED_BY` | *(CSS default)* / `true` | Runtime `#RRGGBB` accent override (no rebuild needed) and footer attribution toggle |
