@@ -1,8 +1,14 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
 use app::config::ticketing::Ticketing;
 use app::http::handlers::check_ins;
 use app::models::{Event, EventQuestion, Order, OrderAnswer, OrderStatus, QuestionFieldType, Ticket, TicketTier, User};
 use laravel::auth::social::{self, Provider};
 use laravel::config::Env;
+use laravel::crypt::{Cipher, Encrypter};
 use laravel::hash;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -637,4 +643,180 @@ fn brand_color_config_validates_hex_and_rejects_css_injection() {
             .normalized_brand_color()
             .is_none()
     );
+}
+
+#[laravel::test]
+async fn demo_seeder_is_idempotent_and_seeds_free_sandbox_and_manual_qr_events(
+    app: Application,
+) -> laravel::Result<()> {
+    app.command("db:seed").await.assert_successful();
+    app.command("db:seed").await.assert_successful();
+
+    let organizer = User::first_where(User::email.eq("organizer@ticketrs.my"))
+        .await?
+        .expect("demo organizer seeded");
+    assert!(organizer.is_admin);
+    assert_eq!(Event::query().count().await?, 3);
+
+    let free_event = Event::first_where(Event::slug.eq("rust-laravel-malaysia-meetup"))
+        .await?
+        .expect("free meetup event seeded");
+    assert_eq!(free_event.payment_provider, "free");
+    assert!(free_event.is_free);
+
+    let manual_qr_event = Event::first_where(Event::slug.eq("kl-pickleball-open-social"))
+        .await?
+        .expect("manual_qr pickleball event seeded");
+    assert_eq!(manual_qr_event.payment_provider, "manual_qr");
+
+    let sandbox_event = Event::first_where(Event::slug.eq("penang-coffee-matcha-cupping"))
+        .await?
+        .expect("sandbox coffee event seeded");
+    assert_eq!(sandbox_event.payment_provider, "sandbox");
+
+    Ok(())
+}
+
+struct TempDirGuard(PathBuf);
+
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn run_entrypoint(tmp_dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> Vec<String> {
+    let log_path = tmp_dir.join("calls.log");
+    let _ = fs::remove_file(&log_path);
+
+    let entrypoint = Path::new(env!("CARGO_MANIFEST_DIR")).join("docker-entrypoint.sh");
+    let mut cmd = Command::new("sh");
+    cmd.arg(entrypoint).args(args).current_dir(tmp_dir);
+
+    for key in [
+        "PORT",
+        "SERVER_PORT",
+        "APP_URL",
+        "RENDER_EXTERNAL_URL",
+        "APP_KEY",
+        "APP_ENV",
+        "TICKET_AUTO_MIGRATE",
+        "TICKET_AUTO_SEED",
+    ] {
+        cmd.env_remove(key);
+    }
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
+
+    let output = cmd.output().expect("execute docker-entrypoint.sh");
+    assert!(
+        output.status.success(),
+        "entrypoint failed: stdout={}, stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    fs::read_to_string(&log_path)
+        .expect("calls.log written by stub ticketrs")
+        .lines()
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+#[laravel::test]
+fn docker_entrypoint_normalizes_paas_env_and_auto_seeds_outside_production() {
+    let tmp_dir = std::env::temp_dir().join(format!("ticketrs-entrypoint-test-{}", laravel::str::ulid()));
+    fs::create_dir_all(&tmp_dir).expect("create temp dir");
+    let _guard = TempDirGuard(tmp_dir.clone());
+
+    let stub_path = tmp_dir.join("ticketrs");
+    fs::write(
+        &stub_path,
+        "#!/bin/sh\nprintf '%s|SERVER_PORT=%s|APP_URL=%s|APP_KEY=%s\\n' \"$*\" \"${SERVER_PORT:-}\" \"${APP_URL:-}\" \"${APP_KEY:-}\" >> calls.log\n",
+    )
+    .expect("write stub ticketrs");
+    fs::set_permissions(&stub_path, fs::Permissions::from_mode(0o755)).expect("chmod stub ticketrs");
+
+    // 1. PORT and RENDER_EXTERNAL_URL fallbacks, plus staging auto-migrate + auto-seed ordering.
+    let generated_key = Encrypter::generate_key(Cipher::Aes256Cbc);
+    let raw_b64_key = generated_key.strip_prefix("base64:").expect("base64 prefix");
+    assert_eq!(raw_b64_key.len(), 44);
+    let lines = run_entrypoint(
+        &tmp_dir,
+        &["serve"],
+        &[
+            ("PORT", "10000"),
+            ("RENDER_EXTERNAL_URL", "https://ticketrs-demo.onrender.com"),
+            ("APP_KEY", raw_b64_key),
+            ("APP_ENV", "staging"),
+            ("TICKET_AUTO_MIGRATE", "true"),
+            ("TICKET_AUTO_SEED", "true"),
+        ],
+    );
+    assert_eq!(lines.len(), 3);
+    assert!(lines[0].starts_with("migrate --force|"));
+    assert!(lines[1].starts_with("db:seed|"));
+    assert_eq!(
+        lines[2],
+        format!("serve|SERVER_PORT=10000|APP_URL=https://ticketrs-demo.onrender.com|APP_KEY={generated_key}")
+    );
+    assert!(Encrypter::new(&generated_key, Cipher::Aes256Cbc).is_ok());
+
+    // 2. Explicit SERVER_PORT and APP_URL take precedence, and URL-safe unpadded base64 APP_KEY normalizes.
+    let url_safe_key = raw_b64_key
+        .replace('+', "-")
+        .replace('/', "_")
+        .trim_end_matches('=')
+        .to_owned();
+    let lines = run_entrypoint(
+        &tmp_dir,
+        &["serve"],
+        &[
+            ("PORT", "10000"),
+            ("SERVER_PORT", "9000"),
+            ("RENDER_EXTERNAL_URL", "https://ticketrs-demo.onrender.com"),
+            ("APP_URL", "https://custom.example.com"),
+            ("APP_KEY", &url_safe_key),
+            ("APP_ENV", "production"),
+            ("TICKET_AUTO_MIGRATE", "true"),
+            ("TICKET_AUTO_SEED", "true"),
+        ],
+    );
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].starts_with("migrate --force|"));
+    assert_eq!(
+        lines[1],
+        format!("serve|SERVER_PORT=9000|APP_URL=https://custom.example.com|APP_KEY={generated_key}")
+    );
+
+    // 3. Existing base64: key, raw 32-byte ASCII key, and invalid short key stay untouched.
+    let raw_32 = "0123456789abcdef0123456789abcdef";
+    for untouched_key in [generated_key.as_str(), raw_32, "short-key"] {
+        let lines = run_entrypoint(
+            &tmp_dir,
+            &["serve"],
+            &[
+                ("APP_KEY", untouched_key),
+                ("TICKET_AUTO_MIGRATE", "false"),
+                ("TICKET_AUTO_SEED", "false"),
+            ],
+        );
+        assert_eq!(
+            lines,
+            vec![format!("serve|SERVER_PORT=|APP_URL=|APP_KEY={untouched_key}")]
+        );
+    }
+
+    // 4. Non-serve commands skip migrate and db:seed.
+    let lines = run_entrypoint(
+        &tmp_dir,
+        &["queue:work"],
+        &[
+            ("APP_ENV", "staging"),
+            ("TICKET_AUTO_MIGRATE", "true"),
+            ("TICKET_AUTO_SEED", "true"),
+        ],
+    );
+    assert_eq!(lines, vec!["queue:work|SERVER_PORT=|APP_URL=|APP_KEY="]);
 }

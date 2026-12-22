@@ -63,7 +63,7 @@ pub async fn seed_demo_events(owner_id: i64) -> laravel::Result<()> {
         is_free: false,
         payment_provider: "manual_qr".to_owned(),
         payment_reference: Some("DUITNOW-KLSMASH-01".to_owned()),
-        payment_instructions: Some("Transfer via DuitNow QR using your order code (TK-XXXXXX) as reference, or click Sandbox Pay in demo mode.".to_owned()),
+        payment_instructions: Some("Transfer via DuitNow QR using your order code (TK-XXXXXX) as reference, optionally attach a receipt note or image, and approve in 1 tap from the organizer dashboard.".to_owned()),
         published: true,
     })
     .await?;
@@ -137,9 +137,9 @@ pub async fn seed_demo_events(owner_id: i64) -> laravel::Result<()> {
         currency: "MYR".to_owned(),
         organizer_name: "Island Brew Lab".to_owned(),
         is_free: false,
-        payment_provider: "toyyibpay".to_owned(),
-        payment_reference: Some("TOYYIB-ISLANDBREW".to_owned()),
-        payment_instructions: Some("Automated FPX via ToyyibPay webhook or instant demo sandbox payment.".to_owned()),
+        payment_provider: "sandbox".to_owned(),
+        payment_reference: Some("SANDBOX-ISLANDBREW".to_owned()),
+        payment_instructions: Some("Use a 1-click Sandbox Pay button below to simulate instant payment and unlock your signed QR pass.".to_owned()),
         published: true,
     })
     .await?;

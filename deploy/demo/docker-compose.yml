@@ -5,7 +5,6 @@
 #   2. echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
 #   3. echo "TICKET_SIGNING_SECRET=$(openssl rand -hex 32)" >> .env
 #   4. docker compose up -d
-#   5. docker compose exec ticketrs ./ticketrs db:seed
 #
 # Open http://localhost:8080 (demo organizer: organizer@ticketrs.my / password)
 
@@ -28,6 +27,7 @@ services:
             TICKET_EMBEDDED_WORKER: 'true'
             TICKET_EMBEDDED_SCHEDULER: 'true'
             TICKET_AUTO_MIGRATE: 'true'
+            TICKET_AUTO_SEED: 'true'
             TICKET_ALLOW_REGISTRATION: 'true'
             TICKET_FIRST_USER_IS_ADMIN: 'false'
             MAIL_MAILER: log

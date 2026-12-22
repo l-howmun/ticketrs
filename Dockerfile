@@ -43,7 +43,6 @@ ENV APP_NAME=TicketRS
 ENV APP_ENV=production
 ENV APP_DEBUG=false
 ENV SERVER_HOST=0.0.0.0
-ENV SERVER_PORT=8000
 ENV DB_CONNECTION=sqlite
 ENV DATABASE_URL=sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
 ENV QUEUE_CONNECTION=database
@@ -52,11 +51,12 @@ ENV CACHE_STORE=database
 ENV TICKET_EMBEDDED_WORKER=true
 ENV TICKET_EMBEDDED_SCHEDULER=true
 ENV TICKET_AUTO_MIGRATE=true
+ENV TICKET_AUTO_SEED=false
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -fsS "http://127.0.0.1:${SERVER_PORT:-8000}/up" >/dev/null || exit 1
+    CMD curl -fsS "http://127.0.0.1:${SERVER_PORT:-${PORT:-8000}}/up" >/dev/null || exit 1
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["serve"]
