@@ -2,9 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     CalendarPlus,
-    Check,
     Clock,
-    Copy,
     CreditCard,
     Download,
     Printer,
@@ -17,7 +15,18 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import TicketPass from '../../components/TicketPass';
-import { Banner, Button, ButtonAnchor, ButtonLink, Card, Field, Input } from '../../components/ui';
+import {
+    Banner,
+    Button,
+    ButtonAnchor,
+    ButtonLink,
+    Card,
+    ConfirmDialog,
+    CopyButton,
+    Field,
+    FileInput,
+    Input,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatMoney,
@@ -66,8 +75,9 @@ export default function Show({
 
     const [secondsLeft, setSecondsLeft] = useState(remainingHoldSeconds);
     const [paying, setPaying] = useState(false);
-    const [copiedId, setCopiedId] = useState<number | null>(null);
-    const [copiedRef, setCopiedRef] = useState(false);
+    const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
+    const deadlineRef = useRef<number>(Date.now() + remainingHoldSeconds * 1000);
     const receiptInputRef = useRef<HTMLInputElement | null>(null);
     const receiptForm = useForm<{ receipt_note: string; receipt_image: File | null }>({
         receipt_note: order.receipt_note ?? '',
@@ -75,27 +85,38 @@ export default function Show({
     });
 
     useEffect(() => {
+        deadlineRef.current = Date.now() + remainingHoldSeconds * 1000;
         setSecondsLeft(remainingHoldSeconds);
     }, [remainingHoldSeconds]);
 
     useEffect(() => {
-        if (order.status !== 'pending' || secondsLeft <= 0) {
+        if (order.status !== 'pending' || remainingHoldSeconds <= 0) {
             return;
         }
 
-        const timer = window.setInterval(() => {
-            setSecondsLeft((prev) => {
-                if (prev <= 1) {
-                    window.clearInterval(timer);
-                    router.reload();
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
+        let reloaded = false;
+        const syncRemaining = () => {
+            const next = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+            setSecondsLeft(next);
+            if (next <= 0 && !reloaded) {
+                reloaded = true;
+                router.reload();
+            }
+        };
 
-        return () => window.clearInterval(timer);
-    }, [order.status, secondsLeft]);
+        const timer = window.setInterval(syncRemaining, 1000);
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'visible') {
+                syncRemaining();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
+    }, [order.status, remainingHoldSeconds]);
 
     function simulatePay(method: string) {
         setPaying(true);
@@ -123,7 +144,17 @@ export default function Show({
     }
 
     function cancelHold() {
-        router.post(cancelUrl);
+        setCancelling(true);
+        router.post(
+            cancelUrl,
+            {},
+            {
+                onFinish: () => {
+                    setCancelling(false);
+                    setConfirmCancelOpen(false);
+                },
+            },
+        );
     }
 
     function submitReceipt(e: FormEvent) {
@@ -141,26 +172,6 @@ export default function Show({
                 }
             },
         });
-    }
-
-    async function copyPayload(ticket: TicketRecord) {
-        try {
-            await navigator.clipboard.writeText(ticket.qr_payload);
-            setCopiedId(ticket.id);
-            window.setTimeout(() => setCopiedId(null), 2000);
-        } catch {
-            // Clipboard unavailable in insecure contexts.
-        }
-    }
-
-    async function copyOrderReference() {
-        try {
-            await navigator.clipboard.writeText(order.reference);
-            setCopiedRef(true);
-            window.setTimeout(() => setCopiedRef(false), 2000);
-        } catch {
-            // Clipboard unavailable in insecure contexts.
-        }
     }
 
     const minutes = Math.floor(secondsLeft / 60);
@@ -278,6 +289,8 @@ export default function Show({
                                                     <img
                                                         src={paymentQrUrl}
                                                         alt="Manual bank payment QR code"
+                                                        width={192}
+                                                        height={192}
                                                         className="h-48 w-48 object-contain"
                                                     />
                                                 </div>
@@ -322,23 +335,14 @@ export default function Show({
                                                         {order.reference}
                                                     </div>
                                                 </div>
-                                                <Button
+                                                <CopyButton
+                                                    value={order.reference}
+                                                    label="Copy Ref"
+                                                    copiedLabel="Copied"
+                                                    ariaLabel={`Copy transfer reference ${order.reference}`}
                                                     variant="subtle"
                                                     size="xs"
-                                                    onClick={() => void copyOrderReference()}
-                                                >
-                                                    {copiedRef ? (
-                                                        <>
-                                                            <Check className="h-3.5 w-3.5 text-brand-text" />
-                                                            <span>Copied</span>
-                                                        </>
-                                                    ) : (
-                                                        <>
-                                                            <Copy className="h-3.5 w-3.5" />
-                                                            <span>Copy Ref</span>
-                                                        </>
-                                                    )}
-                                                </Button>
+                                                />
                                             </div>
                                         </div>
                                     </div>
@@ -367,6 +371,8 @@ export default function Show({
                                                     <img
                                                         src={receiptImageUrl}
                                                         alt="Submitted payment receipt"
+                                                        width={56}
+                                                        height={56}
                                                         className="h-14 w-14 object-cover"
                                                     />
                                                 </a>
@@ -412,17 +418,17 @@ export default function Show({
                                         </Field>
 
                                         <Field
+                                            id="receipt-image"
                                             label="Receipt Screenshot (PNG, JPEG, WebP · max 5 MB)"
                                             error={receiptForm.errors.receipt_image}
                                         >
-                                            <input
+                                            <FileInput
                                                 ref={receiptInputRef}
-                                                type="file"
                                                 accept="image/png,image/jpeg,image/webp"
                                                 onChange={(e) =>
                                                     receiptForm.setData('receipt_image', e.target.files?.[0] ?? null)
                                                 }
-                                                className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                className="bg-surface"
                                             />
                                         </Field>
 
@@ -507,8 +513,8 @@ export default function Show({
                                     <Button
                                         variant="danger-ghost"
                                         size="sm"
-                                        disabled={paying}
-                                        onClick={cancelHold}
+                                        disabled={paying || cancelling}
+                                        onClick={() => setConfirmCancelOpen(true)}
                                         className="ml-auto"
                                     >
                                         Cancel &amp; Release Seats
@@ -570,8 +576,6 @@ export default function Show({
                                         event={event}
                                         tier={tier}
                                         locale={locale}
-                                        copied={copiedId === ticket.id}
-                                        onCopy={(t) => void copyPayload(t)}
                                     />
                                 ))}
                             </div>
@@ -579,6 +583,18 @@ export default function Show({
                     )}
                 </Card>
             </div>
+
+            <ConfirmDialog
+                open={confirmCancelOpen}
+                onClose={() => setConfirmCancelOpen(false)}
+                onConfirm={cancelHold}
+                title="Cancel order and release seats?"
+                description={`This will cancel order ${order.reference} and immediately return ${order.quantity} ticket(s) back to the ${tier.name} pool.`}
+                confirmLabel="Cancel & Release Seats"
+                cancelLabel="Keep Seats"
+                confirmVariant="danger"
+                processing={cancelling}
+            />
         </AppLayout>
     );
 }

@@ -49,8 +49,10 @@ export function Card({
     );
 }
 
-export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
+export function SectionLabel({ id, children, className }: { id?: string; children: ReactNode; className?: string }) {
     return (
-        <h2 className={cn('text-xs font-semibold uppercase tracking-wider text-ink-muted', className)}>{children}</h2>
+        <h2 id={id} className={cn('text-xs font-semibold uppercase tracking-wider text-ink-muted', className)}>
+            {children}
+        </h2>
     );
 }

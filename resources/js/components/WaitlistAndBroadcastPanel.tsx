@@ -1,6 +1,6 @@
 import { router, useForm } from '@inertiajs/react';
 import { Bell, Mail, Megaphone, Send, Users } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 
 import { formatEventDate, type EventBroadcast, type EventRecord, type WaitlistEntry } from '../types/ticketing';
 import { Badge, Banner, Button, Card, Field, Input, SectionLabel, Textarea } from './ui';
@@ -28,6 +28,7 @@ export default function WaitlistAndBroadcastPanel({
 }: WaitlistAndBroadcastPanelProps) {
     const [notifying, setNotifying] = useState(false);
     const [confirmingSend, setConfirmingSend] = useState(false);
+    const waitlistHeadingId = useId();
 
     const { data, setData, post, processing, errors, reset } = useForm({
         subject: '',
@@ -80,8 +81,8 @@ export default function WaitlistAndBroadcastPanel({
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <div className="flex flex-wrap items-center gap-2">
-                            <Users className="h-4 w-4 text-brand-text" />
-                            <SectionLabel>Waitlist</SectionLabel>
+                            <Users aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                            <SectionLabel id={waitlistHeadingId}>Waitlist</SectionLabel>
                             <Badge tone="neutral" mono>
                                 {waitlistCount} total
                             </Badge>
@@ -118,23 +119,37 @@ export default function WaitlistAndBroadcastPanel({
                         No waitlist signups yet. Guests see the waitlist form automatically when all tiers sell out.
                     </p>
                 ) : (
-                    <div className="mt-4 overflow-x-auto">
+                    <div
+                        tabIndex={0}
+                        role="region"
+                        aria-labelledby={waitlistHeadingId}
+                        className="mt-4 overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                    >
                         <table className="w-full text-left text-xs">
+                            <caption className="sr-only">Waitlisted guests for {event.title}</caption>
                             <thead className="border-b border-line text-[11px] uppercase tracking-wider text-ink-subtle">
                                 <tr>
-                                    <th className="py-2 pr-3 font-medium">Guest</th>
-                                    <th className="py-2 pr-3 font-medium">Tier</th>
-                                    <th className="py-2 pr-3 font-medium">Status</th>
-                                    <th className="py-2 text-right font-medium">Joined</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">
+                                        Guest
+                                    </th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">
+                                        Tier
+                                    </th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">
+                                        Status
+                                    </th>
+                                    <th scope="col" className="py-2 text-right font-medium">
+                                        Joined
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-line/70">
                                 {waitlistEntries.map((entry) => (
                                     <tr key={entry.id}>
-                                        <td className="py-2.5 pr-3">
+                                        <th scope="row" className="py-2.5 pr-3 text-left font-normal">
                                             <div className="font-medium text-ink">{entry.name}</div>
                                             <div className="font-mono text-[11px] text-ink-subtle">{entry.email}</div>
-                                        </td>
+                                        </th>
                                         <td className="py-2.5 pr-3 text-ink-muted">{entry.tier_name ?? 'Any tier'}</td>
                                         <td className="py-2.5 pr-3">
                                             {entry.notified_at ? (

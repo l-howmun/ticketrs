@@ -3,11 +3,9 @@ import {
     AlertTriangle,
     ArrowLeft,
     Ban,
-    Check,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
-    Copy,
     Download,
     ExternalLink,
     Pencil,
@@ -24,7 +22,17 @@ import OrderStatusBadge from '../../components/OrderStatusBadge';
 import PromoCodesPanel from '../../components/PromoCodesPanel';
 import RegistrationQuestionsEditor from '../../components/RegistrationQuestionsEditor';
 import WaitlistAndBroadcastPanel from '../../components/WaitlistAndBroadcastPanel';
-import { Badge, Banner, Button, ButtonAnchor, ButtonLink, Card, Input, SectionLabel } from '../../components/ui';
+import {
+    Badge,
+    Banner,
+    Button,
+    ButtonAnchor,
+    ButtonLink,
+    Card,
+    CopyButton,
+    Input,
+    SectionLabel,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventSchedule,
@@ -139,7 +147,6 @@ export default function EventShow({
 }: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
-    const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidSubmitting, setVoidSubmitting] = useState(false);
@@ -172,16 +179,6 @@ export default function EventShow({
     function handleAttendeesSearch(e: FormEvent) {
         e.preventDefault();
         applyFilter('attendees_q', attendeesSearch);
-    }
-
-    async function copyText(key: string, value: string) {
-        try {
-            await navigator.clipboard.writeText(value);
-            setCopiedKey(key);
-            window.setTimeout(() => setCopiedKey(null), 2000);
-        } catch {
-            // Clipboard unavailable.
-        }
     }
 
     function approveOrder(reference: string) {
@@ -278,14 +275,14 @@ export default function EventShow({
                                 <Share2 className="h-3.5 w-3.5" />
                                 Volunteer Mobile Scanner Link (24h Signed)
                             </span>
-                            <Button
+                            <CopyButton
+                                value={links.signedScannerUrl}
+                                label="Copy for Crew"
+                                copiedLabel="Copied!"
+                                ariaLabel="Copy signed volunteer door scanner link"
                                 variant="primary"
                                 size="xs"
-                                onClick={() => void copyText('scanner', links.signedScannerUrl)}
-                            >
-                                {copiedKey === 'scanner' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                                <span>{copiedKey === 'scanner' ? 'Copied!' : 'Copy for Crew'}</span>
-                            </Button>
+                            />
                         </div>
                         <p className="mt-1.5 text-xs text-ink-muted">
                             Share this link with door volunteers on WhatsApp — they can scan QRs on their phone without
@@ -299,14 +296,14 @@ export default function EventShow({
                                 <Webhook className="h-3.5 w-3.5 text-ink-muted" />
                                 Payment Gateway Webhook URL
                             </span>
-                            <Button
+                            <CopyButton
+                                value={links.webhookUrl}
+                                label="Copy URL"
+                                copiedLabel="Copied!"
+                                ariaLabel="Copy payment gateway webhook URL"
                                 variant="secondary"
                                 size="xs"
-                                onClick={() => void copyText('webhook', links.webhookUrl)}
-                            >
-                                {copiedKey === 'webhook' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                                <span>{copiedKey === 'webhook' ? 'Copied!' : 'Copy URL'}</span>
-                            </Button>
+                            />
                         </div>
                         <p className="mt-1.5 break-all font-mono text-[11px] text-ink-muted">{links.webhookUrl}</p>
                     </Card>
@@ -467,22 +464,34 @@ export default function EventShow({
                     <Card padding="md" className="p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
-                            <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
-                                <div className="relative">
-                                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle" />
-                                    <Input
-                                        controlSize="sm"
-                                        type="search"
-                                        value={ordersSearch}
-                                        onChange={(e) => setOrdersSearch(e.target.value)}
-                                        placeholder="Search orders..."
-                                        className="w-44 pl-8 text-xs sm:w-56"
-                                    />
-                                </div>
-                                <Button type="submit" variant="subtle" size="xs">
-                                    Find
-                                </Button>
-                            </form>
+                            <search>
+                                <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
+                                    <label htmlFor="orders-search" className="sr-only">
+                                        Search orders
+                                    </label>
+                                    <div className="relative">
+                                        <Search
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                        />
+                                        <Input
+                                            id="orders-search"
+                                            name="orders_q"
+                                            controlSize="sm"
+                                            type="search"
+                                            enterKeyHint="search"
+                                            spellCheck={false}
+                                            value={ordersSearch}
+                                            onChange={(e) => setOrdersSearch(e.target.value)}
+                                            placeholder="Search orders..."
+                                            className="w-44 pl-8 text-xs sm:w-56"
+                                        />
+                                    </div>
+                                    <Button type="submit" variant="subtle" size="xs">
+                                        Find
+                                    </Button>
+                                </form>
+                            </search>
                         </div>
 
                         {orders.length === 0 ? (
@@ -620,22 +629,34 @@ export default function EventShow({
                     <Card padding="md" className="p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
-                            <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
-                                <div className="relative">
-                                    <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle" />
-                                    <Input
-                                        controlSize="sm"
-                                        type="search"
-                                        value={attendeesSearch}
-                                        onChange={(e) => setAttendeesSearch(e.target.value)}
-                                        placeholder="Search attendees..."
-                                        className="w-44 pl-8 text-xs sm:w-56"
-                                    />
-                                </div>
-                                <Button type="submit" variant="subtle" size="xs">
-                                    Find
-                                </Button>
-                            </form>
+                            <search>
+                                <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
+                                    <label htmlFor="attendees-search" className="sr-only">
+                                        Search attendees
+                                    </label>
+                                    <div className="relative">
+                                        <Search
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                        />
+                                        <Input
+                                            id="attendees-search"
+                                            name="attendees_q"
+                                            controlSize="sm"
+                                            type="search"
+                                            enterKeyHint="search"
+                                            spellCheck={false}
+                                            value={attendeesSearch}
+                                            onChange={(e) => setAttendeesSearch(e.target.value)}
+                                            placeholder="Search attendees..."
+                                            className="w-44 pl-8 text-xs sm:w-56"
+                                        />
+                                    </div>
+                                    <Button type="submit" variant="subtle" size="xs">
+                                        Find
+                                    </Button>
+                                </form>
+                            </search>
                         </div>
 
                         {attendees.length === 0 ? (
@@ -689,24 +710,26 @@ export default function EventShow({
                 </div>
             </div>
 
-            <div className="mt-6">
+            <div className="below-fold-section mt-6">
                 <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
             </div>
 
-            <div className="mt-6">
+            <div className="below-fold-section mt-6">
                 <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
             </div>
 
-            <WaitlistAndBroadcastPanel
-                event={event}
-                totalRemaining={totalRemaining}
-                waitlistEntries={waitlistEntries}
-                waitlistCount={waitlistCount}
-                unnotifiedWaitlistCount={unnotifiedWaitlistCount}
-                paidRecipientCount={paidRecipientCount}
-                broadcasts={broadcasts}
-                locale={locale}
-            />
+            <div className="below-fold-section">
+                <WaitlistAndBroadcastPanel
+                    event={event}
+                    totalRemaining={totalRemaining}
+                    waitlistEntries={waitlistEntries}
+                    waitlistCount={waitlistCount}
+                    unnotifiedWaitlistCount={unnotifiedWaitlistCount}
+                    paidRecipientCount={paidRecipientCount}
+                    broadcasts={broadcasts}
+                    locale={locale}
+                />
+            </div>
         </AppLayout>
     );
 }

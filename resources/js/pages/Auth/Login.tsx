@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Button, ButtonLink, Card, Field, Input } from '../../components/ui';
+import { Button, ButtonLink, Card, Field, Input, PasswordInput } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -29,7 +29,7 @@ export default function Login() {
             <div className="mx-auto max-w-md py-6">
                 <Card variant="elevated" padding="lg">
                     <div className="flex items-center gap-2 text-brand-text">
-                        <Lock className="h-5 w-5" />
+                        <Lock aria-hidden="true" className="h-5 w-5" />
                         <span className="text-xs font-semibold uppercase tracking-wider">Organizer Console</span>
                     </div>
 
@@ -61,11 +61,15 @@ export default function Login() {
                     )}
 
                     <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                        <Field label="Email" error={errors.email}>
+                        <Field id="login-email" label="Email" error={errors.email}>
                             <Input
+                                name="email"
                                 type="email"
+                                inputMode="email"
                                 required
-                                autoComplete="email"
+                                autoComplete="username"
+                                spellCheck={false}
+                                enterKeyHint="next"
                                 value={data.email}
                                 invalid={Boolean(errors.email)}
                                 onChange={(e) => setData('email', e.target.value)}
@@ -74,6 +78,7 @@ export default function Login() {
                         </Field>
 
                         <Field
+                            id="login-password"
                             label="Password"
                             error={errors.password}
                             labelMeta={
@@ -85,10 +90,11 @@ export default function Login() {
                                 </Link>
                             }
                         >
-                            <Input
-                                type="password"
+                            <PasswordInput
+                                name="password"
                                 required
                                 autoComplete="current-password"
+                                enterKeyHint="done"
                                 value={data.password}
                                 invalid={Boolean(errors.password)}
                                 onChange={(e) => setData('password', e.target.value)}

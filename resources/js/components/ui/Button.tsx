@@ -13,7 +13,7 @@ const BASE =
 
 const VARIANTS: Record<ButtonVariant, string> = {
     primary: 'bg-brand font-semibold text-brand-ink hover:bg-brand-hover',
-    secondary: 'border border-line-strong bg-surface-elevated text-ink hover:border-ink-subtle hover:bg-zinc-800',
+    secondary: 'border border-line-strong bg-surface-elevated text-ink hover:border-ink-subtle hover:bg-line/70',
     subtle: 'border border-line bg-surface-inset text-ink-secondary hover:border-line-strong hover:text-ink',
     'brand-outline': 'border border-brand/40 bg-brand/10 text-brand-soft hover:bg-brand/20',
     ghost: 'text-ink-muted hover:bg-surface-elevated hover:text-ink',
@@ -26,7 +26,7 @@ const SIZES: Record<ButtonSize, string> = {
     sm: 'rounded-lg px-3 py-1.5 text-xs',
     md: 'rounded-xl px-4 py-2.5 text-sm',
     lg: 'rounded-xl px-5 py-3 text-sm',
-    icon: 'rounded-lg p-1.5',
+    icon: 'min-h-7 min-w-7 rounded-lg p-1.5',
 };
 
 export function buttonClasses({

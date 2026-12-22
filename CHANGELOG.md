@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-22
+
+### Added
+- **Accessible Shared UI Primitives (`resources/js/components/ui/`):**
+  - Added `PasswordInput` with an accessible show/hide toggle (`aria-pressed` + screen-reader warning).
+  - Added `FileInput` with consistent `FieldContext` labeling, error linkage, and `focus-visible` styling.
+  - Added `CopyButton` with `navigator.clipboard` + legacy `execCommand` fallback, visible success/failure feedback, and an external polite live region safe for repeat VoiceOver announcements.
+  - Added native `<dialog>`-based `ConfirmDialog` with modal top-layer rendering, `closedby="any"` (plus Safari light-dismiss fallback), `overscroll-behavior: contain`, safe-action `autoFocus`, and reduced-motion-safe entry animations.
+- **Skip Link, Active Navigation & Keyboard Support:**
+  - Added a keyboard skip link targeting `<main id="main-content" tabIndex={-1}>`, `aria-label="Primary"` on the header `<nav>`, `aria-current="page"` with non-color active styling, and `sr-only sm:not-sr-only` labels on icon-paired header actions.
+  - Upgraded the Door Scanner mode switcher to a keyboard-navigable WAI-ARIA `tablist` (`ArrowLeft`/`ArrowRight`/`Home`/`End`), added `aria-pressed` states on event tier/mode/visibility toggle buttons, and added `<search>` landmarks on dashboard and scanner search forms.
+  - Upgraded the Waitlist table with a keyboard-scrollable labeled region, `<caption>`, `scope="col"`, and `scope="row"` headers.
+
+### Changed
+- **Automatic Field Accessibility & Autofill Hygiene:**
+  - Refactored `Field` to link `<label htmlFor>`, hints, errors (with icon + text), and explicit `aria-invalid` states via React context and `useId()`.
+  - Added appropriate `name`, `autoComplete`, `inputMode`, `spellCheck={false}`, `enterKeyHint`, and `minLength={12}` attributes across auth, account, checkout, waitlist, recovery, and scanner forms; explicitly marked external API key / webhook secret inputs in `/dashboard` with `autoComplete="off"`.
+- **Modern CSS, Typography & Browser UI Theming:**
+  - Added `accent-color`, dark-mode `scrollbar-color` (with `@supports not` WebKit fallback), `@media (prefers-contrast: more)` and `@media (forced-colors: active)` overrides, `:user-invalid` post-interaction feedback, `:autofill` dark styling with inset ring indicator, `text-wrap: balance`/`pretty`, and `resize: vertical` on textareas.
+  - Replaced `div` capacity bars on `/` with semantic `<progress>` elements and switched custom brand color mixing in `applyBrandColor` to `color-mix(in oklab, ...)` with exact WCAG `0.179` relative luminance ink contrast threshold (plus SSR `document` guard).
+  - Replaced raw `hover:bg-zinc-800` and `ring-zinc-200` utilities with semantic tokens and ensured `>= 24px` minimum icon button target size.
+- **Performance & Resource Management:**
+  - Added explicit `width`/`height` dimensions, `decoding="async"`, and LCP `fetchPriority="high"` (without `loading="lazy"`) on above-the-fold event cover images, plus `content-visibility: auto` (`.below-fold-section`) for off-screen sections.
+  - Wrapped event card image hover zoom in `motion-safe:`.
+  - Paused Door Scanner frame polling when the tab is hidden (`visibilitychange`), switched to non-overlapping recursive `setTimeout`, and reused a single `AudioContext` (closed on unmount).
+  - Fixed pending-order hold countdown timer drift using a wall-clock deadline synchronized on `visibilitychange`.
+  - Required confirmation via `ConfirmDialog` before cancelling pending orders and releasing seats.
+
+### Security
+- Added global `web_security_headers` middleware emitting `Referrer-Policy: strict-origin-when-cross-origin`, `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Permissions-Policy: camera=(self), geolocation=(), microphone=()`, and `Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'none'`.
+- Added `<meta name="referrer" content="strict-origin-when-cross-origin">`, `crossorigin` preconnect, and `referrerpolicy="no-referrer"` on the external Bunny Fonts stylesheet in `resources/views/app.html`.
+- Added `Clear-Site-Data: "cookies", "storage", "cache"` on `POST /logout` to ensure complete browser-side session termination.
+- Updated `SECURITY.md` supported version table and pinned `deploy/` image tag examples to `v1.3.0`.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added

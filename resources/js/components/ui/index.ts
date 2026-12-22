@@ -13,15 +13,21 @@ export {
 } from './Button';
 export { Card, SectionLabel, type CardPadding, type CardProps, type CardVariant } from './Card';
 export { cn } from './cn';
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
+export { CopyButton, type CopyButtonProps } from './CopyButton';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export {
     controlClasses,
     Field,
+    FileInput,
     Input,
+    PasswordInput,
     Select,
     Textarea,
     type FieldProps,
+    type FileInputProps,
     type InputProps,
+    type PasswordInputProps,
     type SelectProps,
     type TextareaProps,
 } from './Field';
