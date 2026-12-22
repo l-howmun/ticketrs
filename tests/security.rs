@@ -1050,3 +1050,39 @@ async fn first_user_admin_can_be_opted_into(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn web_responses_include_modern_security_headers_and_logout_clears_site_data(
+    app: Application,
+) -> laravel::Result<()> {
+    let response = app.get("/").await;
+    response.assert_ok();
+    assert_eq!(response.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(response.header("x-frame-options"), Some("SAMEORIGIN"));
+    assert_eq!(
+        response.header("referrer-policy"),
+        Some("strict-origin-when-cross-origin")
+    );
+    assert_eq!(
+        response.header("cross-origin-opener-policy"),
+        Some("same-origin-allow-popups")
+    );
+    assert_eq!(
+        response.header("permissions-policy"),
+        Some("camera=(self), geolocation=(), microphone=()")
+    );
+    assert_eq!(
+        response.header("content-security-policy"),
+        Some("frame-ancestors 'self'; object-src 'none'; base-uri 'none'")
+    );
+
+    let user = User::factory().create().await?;
+    let logout = app.post("/logout").acting_as(&user).await;
+    logout.assert_redirect_to("/");
+    assert_eq!(
+        logout.header("clear-site-data"),
+        Some("\"cookies\", \"storage\", \"cache\"")
+    );
+
+    Ok(())
+}

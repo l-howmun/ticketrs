@@ -111,9 +111,11 @@ pub async fn register(
     Ok(redirect!(dashboard::index))
 }
 
-pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Response> {
     auth.logout().await?;
     inertia.clear_history();
 
-    Ok(Redirect::to("/"))
+    Ok(Redirect::to("/")
+        .with_header("clear-site-data", "\"cookies\", \"storage\", \"cache\"")
+        .into_response())
 }

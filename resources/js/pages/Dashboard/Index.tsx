@@ -23,6 +23,7 @@ import {
     Card,
     EmptyState,
     Field,
+    FileInput,
     Input,
     SectionLabel,
     Select,
@@ -311,11 +312,11 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                             </Button>
                                             <ButtonLink
                                                 href={`/events/${event.slug}`}
-                                                title="View public event page"
+                                                aria-label={`View public page for ${event.title}`}
                                                 variant="subtle"
                                                 size="icon"
                                             >
-                                                <ExternalLink className="h-3.5 w-3.5" />
+                                                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
                                             </ButtonLink>
                                         </div>
                                     </div>
@@ -384,6 +385,9 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                     <Input
                                         controlSize="sm"
                                         type="password"
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        autoCapitalize="none"
                                         invalid={Boolean(errors.payment_gateway_secret)}
                                         value={data.payment_gateway_secret}
                                         disabled={data.clear_gateway_secret}
@@ -400,7 +404,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                 type="checkbox"
                                                 checked={data.clear_gateway_secret}
                                                 onChange={(e) => setData('clear_gateway_secret', e.target.checked)}
-                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                             />
                                             <span>Clear saved gateway secret</span>
                                         </label>
@@ -452,6 +456,9 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                             <Input
                                                 controlSize="sm"
                                                 type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
                                                 invalid={Boolean(errors.stripe_secret_key)}
                                                 value={data.stripe_secret_key}
                                                 disabled={data.clear_stripe_secret_key}
@@ -470,7 +477,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                         onChange={(e) =>
                                                             setData('clear_stripe_secret_key', e.target.checked)
                                                         }
-                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                                     />
                                                     <span>Clear saved Stripe secret key</span>
                                                 </label>
@@ -492,6 +499,9 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                             <Input
                                                 controlSize="sm"
                                                 type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
                                                 invalid={Boolean(errors.stripe_webhook_secret)}
                                                 value={data.stripe_webhook_secret}
                                                 disabled={data.clear_stripe_webhook_secret}
@@ -510,7 +520,7 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                                         onChange={(e) =>
                                                             setData('clear_stripe_webhook_secret', e.target.checked)
                                                         }
-                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                                     />
                                                     <span>Clear saved Stripe webhook secret</span>
                                                 </label>
@@ -571,13 +581,15 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                                 </div>
                             )}
 
-                            <Field label="QR Image (PNG, JPEG, WebP · max 2 MB)" error={qrForm.errors.payment_qr}>
-                                <input
+                            <Field
+                                id="default-payment-qr"
+                                label="QR Image (PNG, JPEG, WebP · max 2 MB)"
+                                error={qrForm.errors.payment_qr}
+                            >
+                                <FileInput
                                     ref={qrInputRef}
-                                    type="file"
                                     accept="image/png,image/jpeg,image/webp"
                                     onChange={(e) => qrForm.setData('payment_qr', e.target.files?.[0] ?? null)}
-                                    className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                 />
                             </Field>
 

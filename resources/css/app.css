@@ -53,6 +53,10 @@
 @layer base {
     :root {
         color-scheme: dark;
+        accent-color: var(--color-brand);
+        --scrollbar-thumb: #71717a;
+        --scrollbar-track: var(--color-surface);
+        scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
     }
 
     body {
@@ -60,9 +64,151 @@
         color: var(--color-ink);
     }
 
+    h1,
+    h2,
+    h3,
+    th {
+        text-wrap: balance;
+    }
+
+    p {
+        text-wrap: pretty;
+    }
+
+    textarea {
+        resize: vertical;
+    }
+
     ::selection {
-        background-color: color-mix(in srgb, var(--color-brand) 30%, transparent);
+        background-color: color-mix(in oklab, var(--color-brand) 30%, transparent);
         color: var(--color-brand-soft);
+    }
+
+    :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='file'], [type='range']):user-invalid {
+        border-color: color-mix(in oklab, var(--color-danger) 75%, transparent);
+    }
+
+    :is(input, select, textarea):is(:autofill, :-webkit-autofill) {
+        border-color: var(--color-brand);
+        box-shadow:
+            inset 0 0 0 2px var(--color-brand),
+            inset 0 0 0 100vmax var(--color-surface-inset);
+        -webkit-text-fill-color: var(--color-ink);
+        caret-color: var(--color-ink);
+    }
+
+    :is(input, select, textarea):is(:autofill, :-webkit-autofill):focus-visible {
+        outline: 2px solid var(--color-brand);
+        outline-offset: 2px;
+    }
+
+    dialog:modal {
+        overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+        overflow: hidden;
+        overscroll-behavior: contain;
+        background-color: rgb(9 9 11 / 0.78);
+        backdrop-filter: blur(4px);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        dialog:modal {
+            opacity: 0;
+            translate: 0 0.5rem;
+            transition:
+                opacity 0.18s ease-out,
+                translate 0.18s ease-out,
+                display 0.18s,
+                overlay 0.18s;
+            transition-behavior: allow-discrete;
+        }
+
+        dialog:modal[open] {
+            opacity: 1;
+            translate: 0 0;
+
+            @starting-style {
+                opacity: 0;
+                translate: 0 0.5rem;
+            }
+        }
+    }
+}
+
+.capacity-progress {
+    appearance: none;
+    border: 0 solid;
+    overflow: clip;
+    border-radius: 9999px;
+    background: var(--color-surface-elevated);
+}
+
+.capacity-progress::-webkit-progress-bar {
+    background: transparent;
+}
+
+.capacity-progress::-webkit-progress-value {
+    background: var(--progress-bar-fill, var(--color-brand));
+    border-radius: 9999px;
+}
+
+.capacity-progress::-moz-progress-bar {
+    background: var(--progress-bar-fill, var(--color-brand));
+    border-radius: 9999px;
+}
+
+.below-fold-section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto none auto 32rem;
+}
+
+@supports not (scrollbar-color: auto) {
+    :root::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+    }
+
+    :root::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+    }
+
+    :root::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --scrollbar-thumb: #fafafa;
+        --scrollbar-track: #09090b;
+        --color-line: #52525b;
+        --color-line-strong: #a1a1aa;
+    }
+}
+
+@media (forced-colors: active) {
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    [aria-current='page'] {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+    }
+
+    .capacity-progress {
+        border: 1px solid CanvasText;
+    }
+
+    .capacity-progress::-webkit-progress-value {
+        background: Highlight;
+    }
+
+    .capacity-progress::-moz-progress-bar {
+        background: Highlight;
     }
 }
 

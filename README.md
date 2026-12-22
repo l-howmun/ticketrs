@@ -136,7 +136,7 @@ Open **`http://127.0.0.1:8000`** — seeded demo organizer: **`organizer@ticketr
 
 Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.md):
 
-* **Render (Free Demo / PaaS):** [`deploy/render/`](./deploy/render/) — Free-tier Blueprint (`render.yaml`, no credit card) with auto-seeded ephemeral demo resets
+* **Render (Free Demo / PaaS):** [`deploy/render/`](./deploy/render/) — Free **Web Service (Existing Image)** (no credit card) or Blueprint (`render.yaml`, card required) with auto-seeded ephemeral demo resets
 * **VPS + Automatic HTTPS:** [`deploy/docker-caddy/`](./deploy/docker-caddy/) — Docker Compose + Caddy reverse proxy on a $5 VPS
 * **Fly.io:** [`deploy/fly/`](./deploy/fly/) — Single-container Firecracker MicroVM with persistent SQLite volume
 * **Coolify:** [`deploy/coolify/`](./deploy/coolify/) — Self-hosted PaaS Compose template
@@ -149,7 +149,9 @@ Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.m
 
 Want to try the full attendee + organizer + door-scanner flow without setting up Stripe or SMTP?
 
-**Free hosted sandbox (no credit card):** [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/l-howmun/ticketrs) — see [`deploy/render/`](./deploy/render/README.md) for details.
+**Free hosted sandbox:** Deploy on Render via **New → Web Service → Existing Image** (no credit card required) or use the Blueprint button below (note: Render Blueprints prompt for a payment method on file even on `plan: free`) — see [`deploy/render/`](./deploy/render/README.md) for details.
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/l-howmun/ticketrs)
 
 Or spin up a local sandbox in 30 seconds using [`deploy/demo/`](./deploy/demo/README.md) (`TICKET_AUTO_SEED=true` seeds the demo organizer and 3 sample events automatically):
 

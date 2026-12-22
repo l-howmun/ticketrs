@@ -19,6 +19,8 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const brandColor = page.props.site?.brandColor ?? null;
     const showPoweredBy = page.props.site?.showPoweredBy ?? true;
     const sandboxEnabled = page.props.site?.sandboxEnabled ?? false;
+    const currentPath = page.url.split('?')[0] || '/';
+    const activeNavClass = 'bg-surface-elevated text-ink ring-1 ring-line-strong';
 
     useEffect(() => {
         applyBrandColor(brandColor);
@@ -26,11 +28,18 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
     return (
         <div className="min-h-screen bg-canvas text-ink">
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-ink focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand/60 focus:ring-offset-2 focus:ring-offset-canvas"
+            >
+                Skip to main content
+            </a>
+
             {sandboxEnabled && (
                 <div className="print-hide border-b border-warning/25 bg-warning/10 text-xs text-warning-text">
                     <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+                            <FlaskConical aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                             <strong className="font-semibold text-ink">Live Sandbox Demo</strong>
                             <span className="text-warning-text/90">Simulated payments · data resets on idle.</span>
                         </div>
@@ -73,8 +82,15 @@ export default function AppLayout({ children }: AppLayoutProps) {
                         </Link>
                     </div>
 
-                    <nav className="flex items-center gap-2 sm:gap-2.5">
-                        <ButtonLink href="/" prefetch variant="ghost" size="sm" className="text-sm text-ink-secondary">
+                    <nav aria-label="Primary" className="flex items-center gap-2 sm:gap-2.5">
+                        <ButtonLink
+                            href="/"
+                            prefetch
+                            variant="ghost"
+                            size="sm"
+                            aria-current={currentPath === '/' ? 'page' : undefined}
+                            className={currentPath === '/' ? `text-sm ${activeNavClass}` : 'text-sm text-ink-secondary'}
+                        >
                             Events
                         </ButtonLink>
                         <ButtonLink
@@ -82,7 +98,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
                             prefetch
                             variant="ghost"
                             size="sm"
-                            className="text-sm text-ink-secondary"
+                            aria-current={currentPath === '/tickets/recover' ? 'page' : undefined}
+                            className={
+                                currentPath === '/tickets/recover'
+                                    ? `text-sm ${activeNavClass}`
+                                    : 'text-sm text-ink-secondary'
+                            }
                         >
                             Find my ticket
                         </ButtonLink>
@@ -94,10 +115,15 @@ export default function AppLayout({ children }: AppLayoutProps) {
                                     prefetch
                                     variant="ghost"
                                     size="sm"
-                                    className="text-sm text-ink-secondary"
+                                    aria-current={currentPath === '/dashboard' ? 'page' : undefined}
+                                    className={
+                                        currentPath === '/dashboard'
+                                            ? `text-sm ${activeNavClass}`
+                                            : 'text-sm text-ink-secondary'
+                                    }
                                 >
-                                    <LayoutDashboard className="h-4 w-4 text-brand-text" />
-                                    <span className="hidden sm:inline">Organizer</span>
+                                    <LayoutDashboard aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                                    <span className="sr-only sm:not-sr-only">Organizer</span>
                                 </ButtonLink>
 
                                 <ButtonLink
@@ -105,43 +131,53 @@ export default function AppLayout({ children }: AppLayoutProps) {
                                     prefetch
                                     variant="ghost"
                                     size="sm"
-                                    title={`Account settings (${user.email})`}
-                                    className="hidden text-sm text-ink-secondary md:inline-flex"
+                                    aria-current={currentPath === '/dashboard/account' ? 'page' : undefined}
+                                    className={
+                                        currentPath === '/dashboard/account'
+                                            ? `hidden text-sm md:inline-flex ${activeNavClass}`
+                                            : 'hidden text-sm text-ink-secondary md:inline-flex'
+                                    }
                                 >
-                                    <UserCog className="h-4 w-4 text-ink-muted" />
+                                    <UserCog aria-hidden="true" className="h-4 w-4 text-ink-muted" />
                                     <span>Account</span>
                                 </ButtonLink>
 
-                                <ButtonLink href="/events/create" variant="primary" size="sm" className="text-sm">
-                                    <Plus className="h-4 w-4" />
-                                    <span className="hidden sm:inline">Host Event</span>
+                                <ButtonLink
+                                    href="/events/create"
+                                    variant="primary"
+                                    size="sm"
+                                    aria-current={currentPath === '/events/create' ? 'page' : undefined}
+                                    className="text-sm"
+                                >
+                                    <Plus aria-hidden="true" className="h-4 w-4" />
+                                    <span className="sr-only sm:not-sr-only">Host Event</span>
                                 </ButtonLink>
 
-                                <ButtonLink
-                                    href="/logout"
-                                    method="post"
-                                    as="button"
-                                    title={`Sign out (${user.email})`}
-                                    variant="subtle"
-                                    size="sm"
-                                >
-                                    <LogOut className="h-3.5 w-3.5" />
-                                    <span className="hidden md:inline">Sign Out</span>
+                                <ButtonLink href="/logout" method="post" as="button" variant="subtle" size="sm">
+                                    <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
+                                    <span className="sr-only md:not-sr-only">Sign Out</span>
                                 </ButtonLink>
                             </>
                         ) : (
                             <>
-                                <ButtonLink href="/login" variant="secondary" size="sm" className="text-sm">
-                                    <LogIn className="h-4 w-4" />
+                                <ButtonLink
+                                    href="/login"
+                                    variant="secondary"
+                                    size="sm"
+                                    aria-current={currentPath === '/login' ? 'page' : undefined}
+                                    className="text-sm"
+                                >
+                                    <LogIn aria-hidden="true" className="h-4 w-4" />
                                     <span>Sign In</span>
                                 </ButtonLink>
                                 <ButtonLink
                                     href="/events/create"
                                     variant="primary"
                                     size="sm"
+                                    aria-current={currentPath === '/events/create' ? 'page' : undefined}
                                     className="hidden text-sm sm:inline-flex"
                                 >
-                                    <Plus className="h-4 w-4" />
+                                    <Plus aria-hidden="true" className="h-4 w-4" />
                                     <span>Host Event</span>
                                 </ButtonLink>
                             </>
@@ -153,7 +189,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
             {typeof toast === 'string' && (
                 <div className="print-hide mx-auto max-w-6xl px-4 pt-4 sm:px-6">
                     <Banner tone="success" role="status" className="flex items-center gap-2.5">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-brand-text" />
+                        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-text" />
                         <span>{toast}</span>
                     </Banner>
                 </div>
@@ -167,7 +203,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 </div>
             )}
 
-            <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
+            <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 focus:outline-none sm:px-6">
+                {children}
+            </main>
 
             <footer className="print-hide mt-16 border-t border-line/60 py-8 text-center text-xs text-ink-subtle">
                 <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 sm:flex-row sm:px-6">

@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, KeyRound, ShieldCheck, UserCog } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Badge, Button, Card, Field, Input, SectionLabel } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, PasswordInput, SectionLabel } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -59,7 +59,7 @@ export default function Account({ profile }: Props) {
                     href="/dashboard"
                     className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                 >
-                    <ArrowLeft className="h-4 w-4" />
+                    <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     <span>Back to Organizer Dashboard</span>
                 </Link>
 
@@ -71,7 +71,7 @@ export default function Account({ profile }: Props) {
                     <div className="flex items-center gap-2">
                         {profile.isAdmin && (
                             <Badge tone="brand">
-                                <ShieldCheck className="h-3.5 w-3.5" />
+                                <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                                 Admin
                             </Badge>
                         )}
@@ -82,14 +82,16 @@ export default function Account({ profile }: Props) {
                 <div className="mt-6 space-y-6">
                     <Card padding="md">
                         <div className="flex items-center gap-2">
-                            <UserCog className="h-4 w-4 text-brand-text" />
+                            <UserCog aria-hidden="true" className="h-4 w-4 text-brand-text" />
                             <SectionLabel>Profile</SectionLabel>
                         </div>
 
                         <form onSubmit={saveProfile} className="mt-4 space-y-4">
-                            <Field label="Display Name" error={profileForm.errors.name}>
+                            <Field id="account-name" label="Display Name" error={profileForm.errors.name}>
                                 <Input
+                                    name="name"
                                     type="text"
+                                    autoComplete="name"
                                     required
                                     value={profileForm.data.name}
                                     invalid={Boolean(profileForm.errors.name)}
@@ -98,6 +100,7 @@ export default function Account({ profile }: Props) {
                             </Field>
 
                             <Field
+                                id="account-email"
                                 label="Email Address"
                                 hint={
                                     profile.hasPassword
@@ -107,10 +110,13 @@ export default function Account({ profile }: Props) {
                                 error={profileForm.errors.email}
                             >
                                 <Input
+                                    name="email"
                                     type="email"
+                                    inputMode="email"
                                     required
                                     disabled={!profile.hasPassword}
                                     autoComplete="email"
+                                    spellCheck={false}
                                     value={profileForm.data.email}
                                     invalid={Boolean(profileForm.errors.email)}
                                     onChange={(e) => profileForm.setData('email', e.target.value)}
@@ -119,11 +125,12 @@ export default function Account({ profile }: Props) {
 
                             {emailChanged && profile.hasPassword && (
                                 <Field
+                                    id="account-profile-current-password"
                                     label="Current Password (required to change email)"
                                     error={profileForm.errors.current_password}
                                 >
-                                    <Input
-                                        type="password"
+                                    <PasswordInput
+                                        name="current_password"
                                         required
                                         autoComplete="current-password"
                                         value={profileForm.data.current_password}
@@ -143,7 +150,7 @@ export default function Account({ profile }: Props) {
 
                     <Card padding="md">
                         <div className="flex items-center gap-2">
-                            <KeyRound className="h-4 w-4 text-brand-text" />
+                            <KeyRound aria-hidden="true" className="h-4 w-4 text-brand-text" />
                             <SectionLabel>{profile.hasPassword ? 'Change Password' : 'Set Password'}</SectionLabel>
                         </div>
                         {!profile.hasPassword && (
@@ -155,9 +162,13 @@ export default function Account({ profile }: Props) {
 
                         <form onSubmit={savePassword} className="mt-4 space-y-4">
                             {profile.hasPassword && (
-                                <Field label="Current Password" error={passwordForm.errors.current_password}>
-                                    <Input
-                                        type="password"
+                                <Field
+                                    id="account-current-password"
+                                    label="Current Password"
+                                    error={passwordForm.errors.current_password}
+                                >
+                                    <PasswordInput
+                                        name="current_password"
                                         required
                                         autoComplete="current-password"
                                         value={passwordForm.data.current_password}
@@ -168,13 +179,15 @@ export default function Account({ profile }: Props) {
                             )}
 
                             <Field
+                                id="account-new-password"
                                 label="New Password"
                                 hint="At least 12 characters with upper, lower, number, and symbol."
                                 error={passwordForm.errors.password}
                             >
-                                <Input
-                                    type="password"
+                                <PasswordInput
+                                    name="password"
                                     required
+                                    minLength={12}
                                     autoComplete="new-password"
                                     value={passwordForm.data.password}
                                     invalid={Boolean(passwordForm.errors.password)}
@@ -182,10 +195,11 @@ export default function Account({ profile }: Props) {
                                 />
                             </Field>
 
-                            <Field label="Confirm New Password">
-                                <Input
-                                    type="password"
+                            <Field id="account-new-password-confirmation" label="Confirm New Password">
+                                <PasswordInput
+                                    name="password_confirmation"
                                     required
+                                    minLength={12}
                                     autoComplete="new-password"
                                     value={passwordForm.data.password_confirmation}
                                     onChange={(e) => passwordForm.setData('password_confirmation', e.target.value)}

@@ -361,7 +361,7 @@ export default function RegistrationQuestionsEditor({ eventSlug, questions }: Pr
                             type="checkbox"
                             checked={data.is_required}
                             onChange={(e) => setData('is_required', e.target.checked)}
-                            className="h-4 w-4 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                            className="h-4 w-4 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                         />
                         <span>Required before checkout</span>
                     </label>

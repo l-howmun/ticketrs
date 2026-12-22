@@ -11,7 +11,7 @@ import {
     ShieldAlert,
     Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import { Badge, Banner, Button, ButtonLink, Card, cn, Input } from '../../components/ui';
 import {
@@ -66,7 +66,49 @@ export default function Scanner({
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
+    const audioCtxRef = useRef<AudioContext | null>(null);
+    const cameraTabRef = useRef<HTMLButtonElement | null>(null);
+    const lookupTabRef = useRef<HTMLButtonElement | null>(null);
     const cooldownRef = useRef<{ value: string; until: number }>({ value: '', until: 0 });
+
+    const playFeedback = useCallback((success: boolean) => {
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate(success ? 80 : [100, 60, 100]);
+        }
+
+        try {
+            const AudioCtx = window.AudioContext;
+            if (!AudioCtx) {
+                return;
+            }
+            if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+                audioCtxRef.current = new AudioCtx();
+            }
+            const ctx = audioCtxRef.current;
+            if (ctx.state === 'suspended') {
+                void ctx.resume();
+            }
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = success ? 880 : 240;
+            gain.gain.value = 0.08;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + (success ? 0.14 : 0.28));
+        } catch {
+            // Audio blocked before user interaction.
+        }
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+                void audioCtxRef.current.close();
+            }
+        };
+    }, []);
 
     const submitPayload = useCallback(
         async (raw: string) => {
@@ -88,7 +130,7 @@ export default function Scanner({
 
                 const json = (await response.json()) as CheckInResponse;
                 setLastResult(json);
-                triggerFeedback(json.outcome === 'admitted');
+                playFeedback(json.outcome === 'admitted');
 
                 if (json.outcome === 'admitted') {
                     setRemoteAttendees((prev) =>
@@ -99,7 +141,7 @@ export default function Scanner({
                     router.reload({ only: ['attendees', 'stats'] });
                 }
             } catch {
-                triggerFeedback(false);
+                playFeedback(false);
                 setLastResult({
                     outcome: 'invalid_signature',
                     reason: 'Network error while verifying ticket.',
@@ -108,7 +150,7 @@ export default function Scanner({
                 setSubmitting(false);
             }
         },
-        [checkInUrl],
+        [checkInUrl, playFeedback],
     );
 
     const stopCamera = useCallback(() => {
@@ -145,36 +187,64 @@ export default function Scanner({
             return;
         }
 
-        const interval = window.setInterval(() => {
+        let cancelled = false;
+        let timeoutId: number | null = null;
+
+        const scheduleNext = () => {
+            if (!cancelled && document.visibilityState === 'visible') {
+                timeoutId = window.setTimeout(scanFrame, 120);
+            }
+        };
+
+        const scanFrame = () => {
+            if (cancelled || document.visibilityState !== 'visible') {
+                return;
+            }
+
             const video = videoRef.current;
             const canvas = canvasRef.current;
-            if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
-                return;
-            }
+            if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                if (ctx) {
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imageData.data, imageData.width, imageData.height);
 
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            if (!ctx) {
-                return;
-            }
-
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height);
-
-            if (code?.data) {
-                const now = Date.now();
-                if (code.data === cooldownRef.current.value && now < cooldownRef.current.until) {
-                    return;
+                    if (code?.data) {
+                        const now = Date.now();
+                        if (code.data !== cooldownRef.current.value || now >= cooldownRef.current.until) {
+                            cooldownRef.current = { value: code.data, until: now + 3000 };
+                            void submitPayload(code.data);
+                        }
+                    }
                 }
-
-                cooldownRef.current = { value: code.data, until: now + 3000 };
-                void submitPayload(code.data);
             }
-        }, 120);
 
-        return () => window.clearInterval(interval);
+            scheduleNext();
+        };
+
+        const handleVisibilityChange = () => {
+            if (timeoutId !== null) {
+                window.clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+            if (document.visibilityState === 'visible') {
+                scheduleNext();
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        scheduleNext();
+
+        return () => {
+            cancelled = true;
+            if (timeoutId !== null) {
+                window.clearTimeout(timeoutId);
+            }
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+        };
     }, [cameraActive, tab, submitPayload]);
 
     useEffect(() => () => stopCamera(), [stopCamera]);
@@ -251,6 +321,24 @@ export default function Scanner({
         setManualPayload('');
     }
 
+    function selectTab(nextTab: 'camera' | 'lookup') {
+        if (nextTab === 'lookup') {
+            stopCamera();
+        }
+        setTab(nextTab);
+    }
+
+    function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') {
+            return;
+        }
+        event.preventDefault();
+        const nextTab: 'camera' | 'lookup' =
+            event.key === 'Home' ? 'camera' : event.key === 'End' ? 'lookup' : tab === 'camera' ? 'lookup' : 'camera';
+        selectTab(nextTab);
+        (nextTab === 'camera' ? cameraTabRef : lookupTabRef).current?.focus();
+    }
+
     const pct = stats.issued > 0 ? Math.round((stats.checkedIn / stats.issued) * 100) : 0;
 
     return (
@@ -285,32 +373,45 @@ export default function Scanner({
             </header>
 
             <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4">
-                <div className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1">
+                <div
+                    role="tablist"
+                    aria-label="Scanner check-in mode"
+                    className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1"
+                >
                     <button
+                        ref={cameraTabRef}
+                        id="scanner-tab-camera"
                         type="button"
-                        onClick={() => setTab('camera')}
+                        role="tab"
+                        aria-selected={tab === 'camera'}
+                        tabIndex={tab === 'camera' ? 0 : -1}
+                        onClick={() => selectTab('camera')}
+                        onKeyDown={handleTabKeyDown}
                         className={cn(
                             'flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
                             tab === 'camera' ? 'bg-brand text-brand-ink' : 'text-ink-muted hover:text-ink',
                         )}
                     >
-                        <QrCode className="h-4 w-4" />
+                        <QrCode aria-hidden="true" className="h-4 w-4" />
                         <span>QR Camera</span>
                     </button>
                     <button
+                        ref={lookupTabRef}
+                        id="scanner-tab-lookup"
                         type="button"
-                        onClick={() => {
-                            stopCamera();
-                            setTab('lookup');
-                        }}
+                        role="tab"
+                        aria-selected={tab === 'lookup'}
+                        tabIndex={tab === 'lookup' ? 0 : -1}
+                        onClick={() => selectTab('lookup')}
+                        onKeyDown={handleTabKeyDown}
                         className={cn(
                             'flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition-colors',
                             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
                             tab === 'lookup' ? 'bg-brand text-brand-ink' : 'text-ink-muted hover:text-ink',
                         )}
                     >
-                        <Users className="h-4 w-4" />
+                        <Users aria-hidden="true" className="h-4 w-4" />
                         <span className="tabular-nums">Name Lookup ({totalAttendees})</span>
                     </button>
                 </div>
@@ -318,7 +419,7 @@ export default function Scanner({
                 {lastResult && <ScanResultBanner result={lastResult} />}
 
                 {tab === 'camera' ? (
-                    <div className="flex flex-1 flex-col gap-4">
+                    <div role="tabpanel" aria-labelledby="scanner-tab-camera" className="flex flex-1 flex-col gap-4">
                         <div className="relative overflow-hidden rounded-3xl border border-line bg-black">
                             <video
                                 ref={videoRef}
@@ -367,9 +468,17 @@ export default function Scanner({
                         {cameraError && <p className="text-xs text-warning-soft">{cameraError}</p>}
 
                         <form onSubmit={handleManualSubmit} className="flex gap-2">
+                            <label htmlFor="scanner-manual-payload" className="sr-only">
+                                Ticket token or code
+                            </label>
                             <Input
+                                id="scanner-manual-payload"
+                                name="payload"
                                 type="text"
                                 mono
+                                autoComplete="off"
+                                spellCheck={false}
+                                enterKeyHint="go"
                                 value={manualPayload}
                                 onChange={(e) => setManualPayload(e.target.value)}
                                 placeholder="Paste TK1... token or TKT-... code"
@@ -386,17 +495,29 @@ export default function Scanner({
                         </form>
                     </div>
                 ) : (
-                    <div className="space-y-3">
-                        <div className="relative">
-                            <Search className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-ink-subtle" />
-                            <Input
-                                type="search"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Search attendee name, email, or ticket code..."
-                                className="pl-10"
-                            />
-                        </div>
+                    <div role="tabpanel" aria-labelledby="scanner-tab-lookup" className="space-y-3">
+                        <search>
+                            <label htmlFor="scanner-attendee-search" className="sr-only">
+                                Search attendees
+                            </label>
+                            <div className="relative">
+                                <Search
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute top-3 left-3.5 h-4 w-4 text-ink-subtle"
+                                />
+                                <Input
+                                    id="scanner-attendee-search"
+                                    name="q"
+                                    type="search"
+                                    enterKeyHint="search"
+                                    spellCheck={false}
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    placeholder="Search attendee name, email, or ticket code..."
+                                    className="pl-10"
+                                />
+                            </div>
+                        </search>
 
                         {hasMoreAttendees && !searchQuery.trim() && (
                             <p className="text-[11px] text-ink-subtle">
@@ -465,31 +586,6 @@ export default function Scanner({
             </main>
         </div>
     );
-}
-
-function triggerFeedback(success: boolean) {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        navigator.vibrate(success ? 80 : [100, 60, 100]);
-    }
-
-    try {
-        const AudioCtx = window.AudioContext;
-        if (!AudioCtx) {
-            return;
-        }
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = success ? 880 : 240;
-        gain.gain.value = 0.08;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + (success ? 0.14 : 0.28));
-    } catch {
-        // Audio blocked before user interaction.
-    }
 }
 
 function ScanResultBanner({ result }: { result: CheckInResponse }) {

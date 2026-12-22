@@ -63,7 +63,7 @@ export default function RegistrationQuestionsFields({ questions, answers, errors
                                     required={question.is_required}
                                     checked={checked}
                                     onChange={(e) => onChange(question.id, e.target.checked ? 'true' : 'false')}
-                                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                 />
                                 <span>
                                     {question.label}

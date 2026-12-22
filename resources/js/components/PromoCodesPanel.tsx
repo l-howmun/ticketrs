@@ -461,7 +461,7 @@ export default function PromoCodesPanel({ event, tiers, promoCodes, locale }: Pr
                             type="checkbox"
                             checked={data.is_active}
                             onChange={(e) => setData('is_active', e.target.checked)}
-                            className="h-4 w-4 rounded border-line-strong bg-surface-inset text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                            className="h-4 w-4 rounded border-line-strong bg-surface-inset accent-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                         />
                         <span>Active and redeemable at checkout</span>
                     </label>

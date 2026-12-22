@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Calendar, MapPin, ShieldCheck, Ticket } from 'lucide-react';
+import type { CSSProperties } from 'react';
 
 import { Badge, ButtonAnchor, ButtonLink, Card, EmptyState, StatCard } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
@@ -18,10 +19,21 @@ interface Props {
     stats: Stats;
 }
 
-function EventCardItem({ event, locale, isPast }: { event: EventCard; locale: string; isPast: boolean }) {
+function EventCardItem({
+    event,
+    locale,
+    isPast,
+    index,
+}: {
+    event: EventCard;
+    locale: string;
+    isPast: boolean;
+    index: number;
+}) {
     const sold = Math.max(0, event.total_capacity - event.total_remaining);
     const pct = event.total_capacity > 0 ? Math.min(100, Math.round((sold / event.total_capacity) * 100)) : 0;
     const isSoldOut = event.total_remaining === 0;
+    const isAboveFold = !isPast && index < 2;
 
     return (
         <Card interactive padding="none" className="flex flex-col overflow-hidden">
@@ -34,8 +46,12 @@ function EventCardItem({ event, locale, isPast }: { event: EventCard; locale: st
                     <img
                         src={event.cover_image_url}
                         alt={event.title}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                        width={1280}
+                        height={720}
+                        decoding="async"
+                        loading={isAboveFold ? undefined : 'lazy'}
+                        fetchPriority={!isPast && index === 0 ? 'high' : undefined}
+                        className="h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.02]"
                     />
                 ) : (
                     <div className="flex h-full w-full flex-col justify-between bg-gradient-to-br from-surface-elevated via-surface-inset to-brand/15 p-4">
@@ -43,7 +59,7 @@ function EventCardItem({ event, locale, isPast }: { event: EventCard; locale: st
                             <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                                 {event.organizer_name}
                             </span>
-                            <Ticket className="h-4 w-4 text-brand-text/70" />
+                            <Ticket aria-hidden="true" className="h-4 w-4 text-brand-text/70" />
                         </div>
                         <div className="line-clamp-1 text-sm font-medium text-ink-muted">{event.venue}</div>
                     </div>
@@ -76,15 +92,15 @@ function EventCardItem({ event, locale, isPast }: { event: EventCard; locale: st
 
                     <div className="mt-4 space-y-1.5 text-xs text-ink-muted">
                         <div className="flex items-center gap-2">
-                            <Calendar className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                            <Calendar aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                             <span>{formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <MapPin className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                            <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                             <span>{event.venue}</span>
                         </div>
                         <div className="flex items-center gap-2">
-                            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
+                            <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                             <span>By {event.organizer_name}</span>
                         </div>
                     </div>
@@ -109,14 +125,21 @@ function EventCardItem({ event, locale, isPast }: { event: EventCard; locale: st
                         </span>
                         <span className="font-mono text-ink-subtle">{pct}% claimed</span>
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated">
-                        <div
-                            className={`h-full rounded-full transition-all ${
-                                isPast ? 'bg-ink-subtle' : isSoldOut ? 'bg-danger' : 'bg-brand'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                        />
-                    </div>
+                    <progress
+                        value={pct}
+                        max={100}
+                        aria-label={`${pct}% of tickets claimed for ${event.title}`}
+                        className="capacity-progress block h-1.5 w-full"
+                        style={
+                            {
+                                '--progress-bar-fill': isPast
+                                    ? 'var(--color-ink-subtle)'
+                                    : isSoldOut
+                                      ? 'var(--color-danger)'
+                                      : 'var(--color-brand)',
+                            } as CSSProperties
+                        }
+                    />
 
                     <div className="mt-4">
                         <ButtonLink
@@ -197,22 +220,22 @@ export default function Index({ events, pastEvents, stats }: Props) {
                     />
                 ) : (
                     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                        {events.map((event) => (
-                            <EventCardItem key={event.id} event={event} locale={locale} isPast={false} />
+                        {events.map((event, index) => (
+                            <EventCardItem key={event.id} event={event} locale={locale} isPast={false} index={index} />
                         ))}
                     </div>
                 )}
             </section>
 
             {pastEvents.length > 0 && (
-                <section className="mt-14 border-t border-line/60 pt-10">
+                <section className="below-fold-section mt-14 border-t border-line/60 pt-10">
                     <div className="mb-6">
                         <h2 className="text-lg font-semibold tracking-tight text-ink-secondary">Past Events</h2>
                         <p className="mt-1 text-sm text-ink-subtle">Previously held events on {siteName}.</p>
                     </div>
                     <div className="grid gap-5 opacity-85 md:grid-cols-2 lg:grid-cols-3">
-                        {pastEvents.map((event) => (
-                            <EventCardItem key={event.id} event={event} locale={locale} isPast={true} />
+                        {pastEvents.map((event, index) => (
+                            <EventCardItem key={event.id} event={event} locale={locale} isPast={true} index={index} />
                         ))}
                     </div>
                 </section>

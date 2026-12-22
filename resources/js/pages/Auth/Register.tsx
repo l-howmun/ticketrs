@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { UserPlus } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Button, ButtonLink, Card, Field, Input } from '../../components/ui';
+import { Button, ButtonLink, Card, Field, Input, PasswordInput } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -30,7 +30,7 @@ export default function Register() {
             <div className="mx-auto max-w-md py-6">
                 <Card variant="elevated" padding="lg">
                     <div className="flex items-center gap-2 text-brand-text">
-                        <UserPlus className="h-5 w-5" />
+                        <UserPlus aria-hidden="true" className="h-5 w-5" />
                         <span className="text-xs font-semibold uppercase tracking-wider">Get Started</span>
                     </div>
 
@@ -61,9 +61,12 @@ export default function Register() {
                     )}
 
                     <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                        <Field label="Your Name or Club Name" error={errors.name}>
+                        <Field id="register-name" label="Your Name or Club Name" error={errors.name}>
                             <Input
+                                name="name"
                                 type="text"
+                                autoComplete="name"
+                                enterKeyHint="next"
                                 required
                                 value={data.name}
                                 invalid={Boolean(errors.name)}
@@ -72,11 +75,15 @@ export default function Register() {
                             />
                         </Field>
 
-                        <Field label="Email" error={errors.email}>
+                        <Field id="register-email" label="Email" error={errors.email}>
                             <Input
+                                name="email"
                                 type="email"
+                                inputMode="email"
                                 required
-                                autoComplete="email"
+                                autoComplete="username"
+                                spellCheck={false}
+                                enterKeyHint="next"
                                 value={data.email}
                                 invalid={Boolean(errors.email)}
                                 onChange={(e) => setData('email', e.target.value)}
@@ -85,25 +92,30 @@ export default function Register() {
                         </Field>
 
                         <Field
+                            id="register-password"
                             label="Password"
                             hint="At least 12 characters with upper, lower, number, and symbol."
                             error={errors.password}
                         >
-                            <Input
-                                type="password"
+                            <PasswordInput
+                                name="password"
                                 required
+                                minLength={12}
                                 autoComplete="new-password"
+                                enterKeyHint="next"
                                 value={data.password}
                                 invalid={Boolean(errors.password)}
                                 onChange={(e) => setData('password', e.target.value)}
                             />
                         </Field>
 
-                        <Field label="Confirm Password">
-                            <Input
-                                type="password"
+                        <Field id="register-password-confirmation" label="Confirm Password">
+                            <PasswordInput
+                                name="password_confirmation"
                                 required
+                                minLength={12}
                                 autoComplete="new-password"
+                                enterKeyHint="done"
                                 value={data.password_confirmation}
                                 onChange={(e) => setData('password_confirmation', e.target.value)}
                             />

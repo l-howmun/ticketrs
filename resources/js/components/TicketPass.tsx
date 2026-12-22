@@ -1,8 +1,6 @@
-import { Check, Copy } from 'lucide-react';
-
 import { formatEventDate, type EventRecord, type TicketRecord, type TicketTier } from '../types/ticketing';
 import QrCode from './QrCode';
-import { Badge, Button } from './ui';
+import { Badge, CopyButton } from './ui';
 
 interface TicketPassProps {
     ticket: TicketRecord;
@@ -10,11 +8,9 @@ interface TicketPassProps {
     event: EventRecord;
     tier: TicketTier;
     locale: string;
-    copied: boolean;
-    onCopy: (ticket: TicketRecord) => void;
 }
 
-export default function TicketPass({ ticket, index, event, tier, locale, copied, onCopy }: TicketPassProps) {
+export default function TicketPass({ ticket, index, event, tier, locale }: TicketPassProps) {
     return (
         <article className="ticket-pass relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface-inset">
             <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 text-xs">
@@ -48,25 +44,16 @@ export default function TicketPass({ ticket, index, event, tier, locale, copied,
                     <div className="mt-0.5 text-xs text-ink-subtle">{formatEventDate(event.starts_at, locale)}</div>
                 </div>
 
-                <Button
+                <CopyButton
+                    value={ticket.qr_payload}
+                    label="Copy Signed QR Token"
+                    copiedLabel="Copied signed TK1 token!"
+                    ariaLabel={`Copy signed QR token for pass ${ticket.code}`}
                     variant="subtle"
                     size="sm"
                     fullWidth
-                    onClick={() => onCopy(ticket)}
                     className="print-hide mt-4 font-mono text-[11px]"
-                >
-                    {copied ? (
-                        <>
-                            <Check className="h-3.5 w-3.5 text-brand-text" />
-                            <span>Copied signed TK1 token!</span>
-                        </>
-                    ) : (
-                        <>
-                            <Copy className="h-3.5 w-3.5" />
-                            <span>Copy Signed QR Token</span>
-                        </>
-                    )}
-                </Button>
+                />
             </div>
         </article>
     );

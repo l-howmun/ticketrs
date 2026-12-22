@@ -88,7 +88,7 @@ Always use semantic tokens instead of raw `zinc-*` / `emerald-*` utilities in ne
   * Cards, panels, alerts, ticket passes: `rounded-2xl`
   * Hero banner & signature featured containers: `rounded-3xl`
 * **Focus States:** Every interactive control uses `focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas`.
-* **Native Dark Controls:** `:root { color-scheme: dark; }` ensures native scrollbars, date/number controls, and `<select>` dropdowns match the dark theme across OSes.
+* **Native Dark Controls & Scrollbars:** `:root { color-scheme: dark; accent-color: var(--color-brand); }` plus `scrollbar-color` (with WebKit fallback), `:autofill` dark styling, `@media (prefers-contrast: more)`, and `@media (forced-colors: active)` ensure native browser UI matches TicketRS across OSes and contrast modes.
 * **Touch Targets:** Primary actions and mobile scanner controls maintain `>= 40–44px` height (`py-2.5` or `py-3`).
 
 ---
@@ -102,7 +102,9 @@ Always use semantic tokens instead of raw `zinc-*` / `emerald-*` utilities in ne
 | `Card`, `SectionLabel` | Consistent surface containers (`default`, `elevated`, `inset`, `hero`, `dashed`) and uppercase section headings. |
 | `Badge` | Compact pill labels with semantic tones (`neutral`, `brand`, `success`, `warning`, `danger`, `info`) and optional `mono` styling. |
 | `Banner` | Unified feedback component for flash toasts, session notices, hold countdown containers, expired states, and high-emphasis scanner results. |
-| `Field`, `Input`, `Textarea`, `Select` | Standardized form controls with label, inline hint, error message, and focus-visible ring. |
+| `Field`, `Input`, `PasswordInput`, `FileInput`, `Textarea`, `Select` | Standardized form controls with automatic `useId()` label/hint/error/`aria-invalid` linkage, accessible password visibility toggle, file upload control, and focus-visible ring. |
+| `CopyButton` | Accessible clipboard copy button with legacy `execCommand` fallback, non-disabled visual feedback, and polite live-region announcements. |
+| `ConfirmDialog` | Native `<dialog>` confirmation modal with modal top-layer rendering, `closedby="any"` light dismiss, scroll containment, safe-action `autoFocus`, and reduced-motion-safe animation. |
 | `StatCard` | Metric/KPI tile with uppercase label and `font-mono tabular-nums` value. |
 | `EmptyState` | Centered dashed-border placeholder with icon, title, copy, and optional action. |
 
