@@ -21,6 +21,7 @@ import {
     Card,
     cn,
     Field,
+    FileInput,
     Input,
     SectionLabel,
     Select,
@@ -247,6 +248,7 @@ export default function Create({ defaults }: Props) {
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
+                                    aria-pressed={data.is_free}
                                     onClick={() => setData('is_free', true)}
                                     className={cn(
                                         'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
@@ -265,6 +267,7 @@ export default function Create({ defaults }: Props) {
 
                                 <button
                                     type="button"
+                                    aria-pressed={!data.is_free}
                                     onClick={() => setData('is_free', false)}
                                     className={cn(
                                         'flex cursor-pointer flex-col items-start rounded-2xl border p-4 text-left transition-all',
@@ -368,12 +371,10 @@ export default function Create({ defaults }: Props) {
                                     )}
 
                                     <div className="flex items-center gap-3">
-                                        <input
+                                        <FileInput
                                             ref={coverInputRef}
-                                            type="file"
                                             accept="image/png,image/jpeg,image/webp"
                                             onChange={(e) => setData('cover_image', e.target.files?.[0] ?? null)}
-                                            className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                         />
                                         {!coverPreviewUrl && (
                                             <ImageIcon className="hidden h-5 w-5 shrink-0 text-ink-subtle sm:block" />
@@ -534,12 +535,10 @@ export default function Create({ defaults }: Props) {
                                                 </div>
                                             )}
 
-                                            <input
+                                            <FileInput
                                                 ref={qrInputRef}
-                                                type="file"
                                                 accept="image/png,image/jpeg,image/webp"
                                                 onChange={(e) => setData('payment_qr', e.target.files?.[0] ?? null)}
-                                                className="block w-full cursor-pointer rounded-xl border border-line-strong bg-surface-inset px-3 py-2 text-xs text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-line-strong file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink hover:file:border-ink-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                             />
                                         </div>
                                     </Field>
@@ -715,6 +714,7 @@ export default function Create({ defaults }: Props) {
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
+                                    aria-pressed={data.published}
                                     onClick={() => setData('published', true)}
                                     className={cn(
                                         'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
@@ -735,6 +735,7 @@ export default function Create({ defaults }: Props) {
 
                                 <button
                                     type="button"
+                                    aria-pressed={!data.published}
                                     onClick={() => setData('published', false)}
                                     className={cn(
                                         'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',

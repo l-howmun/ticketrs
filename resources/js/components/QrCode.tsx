@@ -43,7 +43,7 @@ export default function QrCode({ value, size = 196 }: QrCodeProps) {
     }
 
     return (
-        <div className="inline-block rounded-2xl bg-white p-3 shadow-lg ring-1 ring-zinc-200">
+        <div className="inline-block rounded-2xl bg-white p-3 shadow-lg ring-1 ring-black/10">
             <img src={dataUrl} alt="Signed QR Ticket" width={size} height={size} className="block rounded-lg" />
         </div>
     );

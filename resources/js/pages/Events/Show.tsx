@@ -229,7 +229,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                     href="/"
                     className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                 >
-                    <ArrowLeft className="h-4 w-4" />
+                    <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     <span>All events</span>
                 </Link>
 
@@ -265,7 +265,15 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                     <Card variant="default" padding="none" className="overflow-hidden rounded-3xl">
                         {coverImageUrl && (
                             <div className="aspect-[16/9] max-h-[380px] w-full overflow-hidden border-b border-line bg-surface-inset">
-                                <img src={coverImageUrl} alt={event.title} className="h-full w-full object-cover" />
+                                <img
+                                    src={coverImageUrl}
+                                    alt={event.title}
+                                    width={1280}
+                                    height={720}
+                                    fetchPriority="high"
+                                    decoding="async"
+                                    className="h-full w-full object-cover"
+                                />
                             </div>
                         )}
 
@@ -300,8 +308,8 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                         </div>
                     </Card>
 
-                    <div className="space-y-3">
-                        <SectionLabel>Select Ticket Tier</SectionLabel>
+                    <div className="space-y-3" role="group" aria-labelledby="ticket-tier-heading">
+                        <SectionLabel id="ticket-tier-heading">Select Ticket Tier</SectionLabel>
 
                         {tiers.map((tier) => {
                             const selected = selectedTier?.id === tier.id;
@@ -311,6 +319,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                 <button
                                     key={tier.id}
                                     type="button"
+                                    aria-pressed={selected}
                                     disabled={soldOut}
                                     onClick={() => handleTierSelect(tier)}
                                     className={cn(
@@ -328,7 +337,10 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                             <div className="flex items-center gap-2">
                                                 <span className="font-semibold text-ink">{tier.name}</span>
                                                 {selected && !soldOut && (
-                                                    <CheckCircle2 className="h-4 w-4 text-brand-text" />
+                                                    <CheckCircle2
+                                                        aria-hidden="true"
+                                                        className="h-4 w-4 text-brand-text"
+                                                    />
                                                 )}
                                             </div>
                                             {tier.description && (
@@ -357,7 +369,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                             <form onSubmit={handleWaitlistSubmit}>
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-ink">
-                                        <Bell className="h-5 w-5 text-brand-text" />
+                                        <Bell aria-hidden="true" className="h-5 w-5 text-brand-text" />
                                         <h2 className="text-lg font-semibold">Join Waitlist</h2>
                                     </div>
                                     <Badge tone="danger" mono>
@@ -372,9 +384,16 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                 {event.published ? (
                                     <>
                                         <div className="mt-5 space-y-4">
-                                            <Field label="Full Name" error={waitlistForm.errors.name}>
+                                            <Field
+                                                id="waitlist-name"
+                                                label="Full Name"
+                                                error={waitlistForm.errors.name}
+                                            >
                                                 <Input
+                                                    name="name"
                                                     type="text"
+                                                    autoComplete="name"
+                                                    enterKeyHint="next"
                                                     required
                                                     maxLength={120}
                                                     value={waitlistForm.data.name}
@@ -384,9 +403,18 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                                 />
                                             </Field>
 
-                                            <Field label="Email Address" error={waitlistForm.errors.email}>
+                                            <Field
+                                                id="waitlist-email"
+                                                label="Email Address"
+                                                error={waitlistForm.errors.email}
+                                            >
                                                 <Input
+                                                    name="email"
                                                     type="email"
+                                                    inputMode="email"
+                                                    autoComplete="email"
+                                                    spellCheck={false}
+                                                    enterKeyHint="next"
                                                     required
                                                     maxLength={160}
                                                     value={waitlistForm.data.email}
@@ -440,7 +468,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                         ) : (
                             <form onSubmit={handleSubmit}>
                                 <div className="flex items-center gap-2 text-ink">
-                                    <Ticket className="h-5 w-5 text-brand-text" />
+                                    <Ticket aria-hidden="true" className="h-5 w-5 text-brand-text" />
                                     <h2 className="text-lg font-semibold">
                                         {totalSen === 0 ? 'Claim Free Pass' : 'Reserve Tickets'}
                                     </h2>
@@ -452,9 +480,16 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                 </p>
 
                                 <div className="mt-5 space-y-4">
-                                    <Field label="Full Name (printed on QR pass)" error={errors.buyer_name}>
+                                    <Field
+                                        id="checkout-buyer-name"
+                                        label="Full Name (printed on QR pass)"
+                                        error={errors.buyer_name}
+                                    >
                                         <Input
+                                            name="buyer_name"
                                             type="text"
+                                            autoComplete="name"
+                                            enterKeyHint="next"
                                             required
                                             value={data.buyer_name}
                                             invalid={Boolean(errors.buyer_name)}
@@ -463,9 +498,14 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                         />
                                     </Field>
 
-                                    <Field label="Email Address" error={errors.buyer_email}>
+                                    <Field id="checkout-buyer-email" label="Email Address" error={errors.buyer_email}>
                                         <Input
+                                            name="buyer_email"
                                             type="email"
+                                            inputMode="email"
+                                            autoComplete="email"
+                                            spellCheck={false}
+                                            enterKeyHint="next"
                                             required
                                             value={data.buyer_email}
                                             invalid={Boolean(errors.buyer_email)}
@@ -474,9 +514,15 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                         />
                                     </Field>
 
-                                    <Field label="Quantity" error={errors.quantity ?? errors.ticket_tier_id}>
+                                    <Field
+                                        id="checkout-quantity"
+                                        label="Quantity"
+                                        error={errors.quantity ?? errors.ticket_tier_id}
+                                    >
                                         <Input
+                                            name="quantity"
                                             type="number"
+                                            inputMode="numeric"
                                             mono
                                             min={1}
                                             max={Math.max(1, maxQty)}
@@ -490,10 +536,19 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                     </Field>
 
                                     {subtotalSen > 0 && (
-                                        <Field label="Promo Code (Optional)" error={formErrors.promo_code}>
+                                        <Field
+                                            id="checkout-promo-code"
+                                            label="Promo Code (Optional)"
+                                            error={formErrors.promo_code}
+                                        >
                                             <div className="flex items-center gap-2">
                                                 <Input
+                                                    name="promo_code"
                                                     type="text"
+                                                    autoComplete="off"
+                                                    spellCheck={false}
+                                                    autoCapitalize="characters"
+                                                    enterKeyHint="done"
                                                     mono
                                                     maxLength={40}
                                                     value={promoInput}
@@ -632,7 +687,7 @@ function InfoItem({
     return (
         <Card variant="inset" padding="none" className="p-3">
             <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
-                <Icon className="h-3.5 w-3.5 text-brand-text" />
+                <Icon aria-hidden="true" className="h-3.5 w-3.5 text-brand-text" />
                 <span>{label}</span>
             </div>
             <div className="mt-1 text-xs font-medium text-ink-secondary">{value}</div>

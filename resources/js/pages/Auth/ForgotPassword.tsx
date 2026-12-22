@@ -31,14 +31,14 @@ export default function ForgotPassword() {
                         href="/login"
                         className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                         <span>Back to Sign In</span>
                     </Link>
                 </div>
 
                 <Card variant="elevated" padding="lg">
                     <div className="flex items-center gap-2 text-brand-text">
-                        <KeyRound className="h-5 w-5" />
+                        <KeyRound aria-hidden="true" className="h-5 w-5" />
                         <span className="text-xs font-semibold uppercase tracking-wider">Password Reset</span>
                     </div>
 
@@ -49,11 +49,15 @@ export default function ForgotPassword() {
                     </p>
 
                     <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                        <Field label="Email" error={errors.email}>
+                        <Field id="forgot-email" label="Email" error={errors.email}>
                             <Input
+                                name="email"
                                 type="email"
+                                inputMode="email"
                                 required
                                 autoComplete="email"
+                                spellCheck={false}
+                                enterKeyHint="done"
                                 value={data.email}
                                 invalid={Boolean(errors.email)}
                                 onChange={(e) => setData('email', e.target.value)}

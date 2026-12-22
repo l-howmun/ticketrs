@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { ArrowLeft, KeyRound } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Banner, Button, ButtonLink, Card, Field, Input } from '../../components/ui';
+import { Banner, Button, ButtonLink, Card, Field, Input, PasswordInput } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -38,14 +38,14 @@ export default function ResetPassword({ token, email, tokenValid }: Props) {
                         href="/login"
                         className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                     >
-                        <ArrowLeft className="h-4 w-4" />
+                        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                         <span>Back to Sign In</span>
                     </Link>
                 </div>
 
                 <Card variant="elevated" padding="lg">
                     <div className="flex items-center gap-2 text-brand-text">
-                        <KeyRound className="h-5 w-5" />
+                        <KeyRound aria-hidden="true" className="h-5 w-5" />
                         <span className="text-xs font-semibold uppercase tracking-wider">Set New Password</span>
                     </div>
 
@@ -68,12 +68,14 @@ export default function ResetPassword({ token, email, tokenValid }: Props) {
                             </p>
 
                             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                                <Field label="Email" error={errors.email}>
+                                <Field id="reset-email" label="Email" error={errors.email}>
                                     <Input
+                                        name="email"
                                         type="email"
                                         required
                                         readOnly
                                         autoComplete="username"
+                                        spellCheck={false}
                                         value={data.email}
                                         invalid={Boolean(errors.email)}
                                         className="text-ink-muted"
@@ -81,25 +83,30 @@ export default function ResetPassword({ token, email, tokenValid }: Props) {
                                 </Field>
 
                                 <Field
+                                    id="reset-password"
                                     label="New Password"
                                     hint="At least 12 characters with upper, lower, number, and symbol."
                                     error={errors.password}
                                 >
-                                    <Input
-                                        type="password"
+                                    <PasswordInput
+                                        name="password"
                                         required
+                                        minLength={12}
                                         autoComplete="new-password"
+                                        enterKeyHint="next"
                                         value={data.password}
                                         invalid={Boolean(errors.password)}
                                         onChange={(e) => setData('password', e.target.value)}
                                     />
                                 </Field>
 
-                                <Field label="Confirm New Password">
-                                    <Input
-                                        type="password"
+                                <Field id="reset-password-confirmation" label="Confirm New Password">
+                                    <PasswordInput
+                                        name="password_confirmation"
                                         required
+                                        minLength={12}
                                         autoComplete="new-password"
+                                        enterKeyHint="done"
                                         value={data.password_confirmation}
                                         onChange={(e) => setData('password_confirmation', e.target.value)}
                                     />
