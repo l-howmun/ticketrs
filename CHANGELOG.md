@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-22
+
+### Added
+- **Render Free-Tier Demo, Auto-Seed & PaaS Env Normalization ([#39](https://github.com/l-howmun/ticketrs/pull/39)):**
+  - Added Render Free Web Service guide (`deploy/render/README.md`) and root Blueprint (`render.yaml`) targeting `ghcr.io/l-howmun/ticketrs:latest`.
+  - Added `TICKET_AUTO_SEED` (default `false` in `Dockerfile`, `true` in `deploy/demo/` and `render.yaml`) to run idempotent `db:seed` automatically on `serve` startup outside `production`.
+  - Updated `docker-entrypoint.sh` to fall back `PORT` → `SERVER_PORT`, `RENDER_EXTERNAL_URL` → `APP_URL`, and normalize Render-generated base64 `APP_KEY` values to Laravel's `base64:` prefix.
+  - Added a print-hidden **Live Sandbox Demo** top banner in `AppLayout.tsx` and a 1-click **Fill Demo Login** button on `/login` when `TICKET_ENABLE_SANDBOX_PAYMENTS=true`.
+
+### Changed
+- Updated seeded demo events so *Penang Specialty Coffee & Matcha Cupping* uses `sandbox` checkout out of the box (covering `free`, `manual_qr`, and `sandbox` flows on boot), enabled `TICKET_AUTO_SEED=true` in `deploy/demo/`, and updated pinned `deploy/` image tag examples to `v1.3.1`.
+
+### Fixed
+- Serialized the SQLite WAL `Security Regression Suite` CI job (`-- --test-threads=1`) in `.github/workflows/security.yml` to prevent intermittent `SQLITE_BUSY` boot flakes during parallel `refresh_database` slot reuse.
+
 ## [1.3.0] - 2026-12-22
 
 ### Added

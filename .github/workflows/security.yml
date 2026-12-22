@@ -59,7 +59,7 @@ jobs:
               run: mkdir -p storage/app
 
             - name: Run security regression tests (SQLite WAL)
-              run: cargo test --test security
+              run: cargo test --test security -- --test-threads=1
 
     npm-audit:
         name: Frontend Dependency Audit
