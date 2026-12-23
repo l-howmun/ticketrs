@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 - Updated custom login throttling (`POST /login`) and reservation network anti-scalping caps (`POST /events/{event}/orders`, `POST /api/events/{event}/reserve`) to key on `request.ip_network()` so rotating IPv6 addresses within a `/64` subnet share a single rate-limit/hold bucket.
+- Updated frontend lockfile dependencies (`es-toolkit`, `semver`) to patch `GHSA-mc5p-3gj7-h877` (high) and `GHSA-rfgr-cjwv-66j6` (moderate).
 
 ## [1.3.1] - 2026-12-22
 
