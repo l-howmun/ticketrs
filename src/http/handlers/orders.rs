@@ -40,7 +40,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         buyer_name: form.buyer_name,
         buyer_email: form.buyer_email,
         quantity: form.quantity,
-        client_ip: request.ip().to_string(),
+        client_ip: request.ip_network().to_string(),
         promo_code: form.promo_code,
         answers: form.answers,
     })

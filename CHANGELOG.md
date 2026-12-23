@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-23
+
+### Changed
+- Upgraded framework dependency from `laravel-rust 0.4.0` to **`laravel-rust 0.5.0`** (bringing automatic single retry and 1-second idle liveness pings on lost database connections, built-in IPv6 `/64` guest/login rate limiting, `APP_LOCALE` / `APP_FALLBACK_LOCALE` localization config support, and boxed scoped futures preventing debug-build stack overflows).
+- Added `APP_LOCALE` and `APP_FALLBACK_LOCALE` defaults to `.env.example`, synced upstream Laravel Rust `.agents/skills/`, and updated pinned `deploy/` image tag examples to `v1.3.2`.
+
+### Security
+- Updated custom login throttling (`POST /login`) and reservation network anti-scalping caps (`POST /events/{event}/orders`, `POST /api/events/{event}/reserve`) to key on `request.ip_network()` so rotating IPv6 addresses within a `/64` subnet share a single rate-limit/hold bucket.
+
 ## [1.3.1] - 2026-12-22
 
 ### Added

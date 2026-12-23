@@ -1086,3 +1086,77 @@ async fn web_responses_include_modern_security_headers_and_logout_clears_site_da
 
     Ok(())
 }
+
+#[laravel::test]
+async fn ipv6_rate_limits_and_network_holds_group_by_64_subnet(app: Application) -> laravel::Result<()> {
+    use std::net::Ipv6Addr;
+
+    let _workflows = workflow::fake();
+    let event = Event::factory().create().await?;
+    let tier = TicketTier::factory()
+        .for_(TicketTier::event, &event)
+        .with_capacity(10)
+        .create()
+        .await?;
+
+    for i in 1..=4 {
+        let ip = Ipv6Addr::new(0x2001, 0xdb8, 0xabcd, 0xef01, 0, 0, 0, i);
+        let email = format!("ipv6-hold-{i}@example.my");
+        app.post(format!("/api/events/{}/reserve", event.slug))
+            .with_ip(ip)
+            .json(json!({
+                "ticket_tier_id": tier.id,
+                "buyer_name": "IPv6 Buyer",
+                "buyer_email": email,
+                "quantity": 1,
+            }))
+            .await
+            .assert_created();
+
+        let order = Order::first_where(Order::event_id.eq(event.id) & Order::buyer_email.eq(email))
+            .await?
+            .expect("order exists");
+        assert_eq!(order.client_ip.as_deref(), Some("2001:db8:abcd:ef01::/64"));
+    }
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0xabcd, 0xef01, 0, 0, 0, 5))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "IPv6 Rotated",
+            "buyer_email": "ipv6-hold-5@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS)
+        .assert_json(json!({ "error": "too_many_holds_from_network" }));
+
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0xabcd, 0xef02, 0, 0, 0, 1))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Other Subnet",
+            "buyer_email": "ipv6-other-subnet@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_created();
+
+    let user = User::factory().create().await?;
+    for i in 1..=10 {
+        let ip = Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2222, 0, 0, 0, i);
+        app.post("/login")
+            .with_ip(ip)
+            .form([("email", user.email.as_str()), ("password", "Wrong!Pass#2026")])
+            .await
+            .assert_redirect();
+    }
+
+    app.post("/login")
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2222, 0, 0, 0, 11))
+        .form([("email", user.email.as_str()), ("password", "Wrong!Pass#2026")])
+        .await
+        .assert_status(StatusCode::TOO_MANY_REQUESTS);
+
+    Ok(())
+}

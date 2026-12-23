@@ -44,7 +44,7 @@ pub async fn show_login() -> Page {
 
 pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel::Result<Redirect> {
     let email = input.email.to_lowercase();
-    let ip = input.request().ip();
+    let ip = input.request().ip_network();
 
     let pair_limit = Limit::per_minute(10);
     let ip_limit = Limit::per_minute(25);
