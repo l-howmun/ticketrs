@@ -78,7 +78,7 @@ Once live, visit your `https://<service>.onrender.com` URL:
 
 Do **not** run real ticket sales on the Free ephemeral sandbox configuration. To run production events on Render:
 
-1. Pin a release tag instead of `:latest` (for example, `ghcr.io/l-howmun/ticketrs:v1.3.1`).
+1. Pin a release tag instead of `:latest` (for example, `ghcr.io/l-howmun/ticketrs:v1.3.2`).
 2. Upgrade to a paid compute plan so the service stays always-on (keeping the embedded `HoldReservation` worker and scheduler running continuously) and either:
    - Attach a **Render Disk** mounted at `/app/storage/app` for SQLite WAL + uploads, **or**
    - Switch to **PostgreSQL** (`DB_CONNECTION=postgres`, `DATABASE_URL=...`) and S3/R2 storage (`FILESYSTEM_DISK=s3`).

@@ -38,7 +38,7 @@ pub async fn store(
         buyer_name: input.buyer_name,
         buyer_email: input.buyer_email,
         quantity: input.quantity,
-        client_ip: request.ip().to_string(),
+        client_ip: request.ip_network().to_string(),
         promo_code: input.promo_code,
         answers: input.answers,
     })
