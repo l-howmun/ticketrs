@@ -1,0 +1,27 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your pass for {{ event_title }}</h1>
+    <p>Hi {{ attendee_name }}, <strong>{{ from_name }}</strong> has transferred a ticket to you. Your fresh, signed QR pass is ready below.</p>
+
+    {% call mail.panel() %}
+        <strong>{{ event_title }}</strong><br>
+        <strong>When:</strong> {{ event_date }}<br>
+        <strong>Where:</strong> {{ venue_location }}<br>
+        <strong>Tier:</strong> {{ tier_name }}<br>
+        <strong>Ticket Code:</strong> <code>{{ ticket_code }}</code>
+    {% endcall %}
+
+    {{ mail.button("Open Your QR Pass", pass_url) }}
+
+    <p>For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.</p>
+    <p>We've attached a calendar invite (<code>.ics</code>) to this email so you can save the event directly to your calendar.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser: <a href="{{ pass_url }}">{{ pass_url }}</a><br>
+        Calendar invite: <a href="{{ calendar_url }}">{{ calendar_url }}</a>
+    {% endcall %}
+{% endblock %}

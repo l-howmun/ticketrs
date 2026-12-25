@@ -1,7 +1,8 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowLeft,
+    ArrowRightLeft,
     Ban,
     CheckCircle2,
     ChevronLeft,
@@ -50,6 +51,7 @@ import {
     type PromoCodeRecord,
     type SharedPageProps,
     type TicketTier,
+    type TicketTransferRow,
     type WaitlistEntry,
 } from '../../types/ticketing';
 
@@ -84,6 +86,8 @@ interface AttendeeRow {
     attendee_email: string;
     tier_name: string;
     checked_in_at: string | null;
+    transfer_count: number;
+    transferred_at: string | null;
     is_voided: boolean;
     answers: OrderAnswer[];
 }
@@ -109,6 +113,7 @@ interface Props {
     attendees: AttendeeRow[];
     attendeesPagination: PaginationMeta;
     recentUndoAudits: CheckInAuditRow[];
+    recentTicketTransfers: TicketTransferRow[];
     filters: {
         ordersQ: string;
         attendeesQ: string;
@@ -143,6 +148,7 @@ export default function EventShow({
     attendees,
     attendeesPagination,
     recentUndoAudits,
+    recentTicketTransfers,
     filters,
     waitlistEntries,
     waitlistCount,
@@ -160,8 +166,54 @@ export default function EventShow({
     const [undoTarget, setUndoTarget] = useState<AttendeeRow | null>(null);
     const [undoReason, setUndoReason] = useState('');
     const [undoSubmitting, setUndoSubmitting] = useState(false);
+    const [editTicketTarget, setEditTicketTarget] = useState<AttendeeRow | null>(null);
+    const [transferTicketTarget, setTransferTicketTarget] = useState<AttendeeRow | null>(null);
     const [ordersSearch, setOrdersSearch] = useState(filters.ordersQ ?? '');
     const [attendeesSearch, setAttendeesSearch] = useState(filters.attendeesQ ?? '');
+
+    const editTicketForm = useForm({
+        attendee_name: '',
+        attendee_email: '',
+    });
+    const transferTicketForm = useForm({
+        to_name: '',
+        to_email: '',
+    });
+
+    function openEditAttendee(attendee: AttendeeRow) {
+        editTicketForm.setData({
+            attendee_name: attendee.attendee_name,
+            attendee_email: attendee.attendee_email,
+        });
+        editTicketForm.clearErrors();
+        setEditTicketTarget(attendee);
+    }
+
+    function openTransferAttendee(attendee: AttendeeRow) {
+        transferTicketForm.reset();
+        transferTicketForm.clearErrors();
+        setTransferTicketTarget(attendee);
+    }
+
+    function submitEditAttendee() {
+        if (!editTicketTarget) {
+            return;
+        }
+        editTicketForm.put(`/dashboard/events/${event.slug}/tickets/${editTicketTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setEditTicketTarget(null),
+        });
+    }
+
+    function submitTransferAttendee() {
+        if (!transferTicketTarget) {
+            return;
+        }
+        transferTicketForm.post(`/dashboard/events/${event.slug}/tickets/${transferTicketTarget.id}/transfers`, {
+            preserveScroll: true,
+            onSuccess: () => setTransferTicketTarget(null),
+        });
+    }
 
     function submitUndoCheckIn() {
         if (!undoTarget) {
@@ -734,9 +786,34 @@ export default function EventShow({
                                                 </Button>
                                             </div>
                                         ) : (
-                                            <Badge tone="neutral" className="text-ink-muted">
-                                                Not Yet Scanned
-                                            </Badge>
+                                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                <Badge tone="neutral" className="text-ink-muted">
+                                                    Not Yet Scanned
+                                                </Badge>
+                                                {attendee.transfer_count > 0 && (
+                                                    <Badge tone="info" mono>
+                                                        {attendee.transfer_count}× moved
+                                                    </Badge>
+                                                )}
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    onClick={() => openEditAttendee(attendee)}
+                                                >
+                                                    <Pencil className="h-3 w-3" />
+                                                    <span>Edit</span>
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    onClick={() => openTransferAttendee(attendee)}
+                                                >
+                                                    <ArrowRightLeft className="h-3 w-3" />
+                                                    <span>Transfer</span>
+                                                </Button>
+                                            </div>
                                         )}
                                     </div>
                                 ))}
@@ -747,6 +824,46 @@ export default function EventShow({
                             <PaginationControls meta={attendeesPagination} label="attendees" />
                         )}
                     </Card>
+
+                    {recentTicketTransfers.length > 0 && (
+                        <Card padding="md" className="p-5">
+                            <SectionLabel>Ticket Transfer Audit ({recentTicketTransfers.length})</SectionLabel>
+                            <div className="mt-3 divide-y divide-line/80">
+                                {recentTicketTransfers.map((transfer) => (
+                                    <div
+                                        key={transfer.id}
+                                        className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-mono text-ink-subtle line-through">
+                                                    {transfer.previous_code}
+                                                </span>
+                                                <span className="text-ink-subtle">→</span>
+                                                <span className="font-mono font-semibold text-brand-text">
+                                                    {transfer.new_code}
+                                                </span>
+                                                <span className="text-ink-muted">by {transfer.actor_label}</span>
+                                            </div>
+                                            <div className="mt-1 text-ink-secondary">
+                                                {transfer.from_name}{' '}
+                                                <span className="font-mono text-[11px] text-ink-subtle">
+                                                    ({transfer.from_email})
+                                                </span>{' '}
+                                                → {transfer.to_name}{' '}
+                                                <span className="font-mono text-[11px] text-ink-subtle">
+                                                    ({transfer.to_email})
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                            {formatEventDate(transfer.transferred_at, locale, event.timezone)}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </Card>
+                    )}
 
                     {recentUndoAudits.length > 0 && (
                         <Card padding="md" className="p-5">
@@ -829,6 +946,96 @@ export default function EventShow({
                         placeholder="e.g. Scanned wrong ticket in line"
                     />
                 </Field>
+            </ConfirmDialog>
+
+            <ConfirmDialog
+                open={editTicketTarget !== null}
+                onClose={() => {
+                    if (!editTicketForm.processing) {
+                        setEditTicketTarget(null);
+                    }
+                }}
+                onConfirm={submitEditAttendee}
+                title="Edit attendee details"
+                description={
+                    editTicketTarget
+                        ? `Update attendee name or email on pass ${editTicketTarget.code}. The QR code remains unchanged.`
+                        : ''
+                }
+                confirmLabel="Save Changes"
+                confirmVariant="primary"
+                processing={editTicketForm.processing}
+            >
+                <div className="space-y-3">
+                    <Field label="Attendee Name" error={editTicketForm.errors.attendee_name}>
+                        <Input
+                            name="attendee_name"
+                            type="text"
+                            maxLength={120}
+                            value={editTicketForm.data.attendee_name}
+                            invalid={Boolean(editTicketForm.errors.attendee_name)}
+                            onChange={(e) => editTicketForm.setData('attendee_name', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Attendee Email" error={editTicketForm.errors.attendee_email}>
+                        <Input
+                            name="attendee_email"
+                            type="email"
+                            maxLength={160}
+                            value={editTicketForm.data.attendee_email}
+                            invalid={Boolean(editTicketForm.errors.attendee_email)}
+                            onChange={(e) => editTicketForm.setData('attendee_email', e.target.value)}
+                        />
+                    </Field>
+                </div>
+            </ConfirmDialog>
+
+            <ConfirmDialog
+                open={transferTicketTarget !== null}
+                onClose={() => {
+                    if (!transferTicketForm.processing) {
+                        setTransferTicketTarget(null);
+                    }
+                }}
+                onConfirm={submitTransferAttendee}
+                title="Transfer ticket?"
+                description={
+                    transferTicketTarget
+                        ? `This rotates pass ${transferTicketTarget.code} to a brand-new QR code, invalidates the old screenshot, and emails the new holder.`
+                        : ''
+                }
+                confirmLabel="Transfer & Rotate QR"
+                confirmVariant="danger"
+                processing={transferTicketForm.processing}
+            >
+                <div className="space-y-3">
+                    <Field label="Recipient Name" error={transferTicketForm.errors.to_name}>
+                        <Input
+                            name="to_name"
+                            type="text"
+                            maxLength={120}
+                            value={transferTicketForm.data.to_name}
+                            invalid={Boolean(transferTicketForm.errors.to_name)}
+                            onChange={(e) => transferTicketForm.setData('to_name', e.target.value)}
+                            placeholder="Full name"
+                        />
+                    </Field>
+                    <Field
+                        label="Recipient Email"
+                        hint="Receives the fresh QR pass and calendar invite."
+                        error={transferTicketForm.errors.to_email}
+                    >
+                        <Input
+                            name="to_email"
+                            type="email"
+                            maxLength={160}
+                            value={transferTicketForm.data.to_email}
+                            invalid={Boolean(transferTicketForm.errors.to_email)}
+                            onChange={(e) => transferTicketForm.setData('to_email', e.target.value)}
+                            placeholder="attendee@example.com"
+                        />
+                    </Field>
+                </div>
             </ConfirmDialog>
         </AppLayout>
     );

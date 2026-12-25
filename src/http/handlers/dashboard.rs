@@ -14,7 +14,7 @@ use crate::http::handlers::check_ins;
 use crate::models::{
     CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
     EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView,
-    Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
+    Ticket, TicketTier, TicketTransfer, TicketTransferView, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
 
@@ -101,6 +101,8 @@ struct AttendeeRow {
     attendee_email: String,
     tier_name: String,
     checked_in_at: Option<String>,
+    transfer_count: i32,
+    transferred_at: Option<String>,
     is_voided: bool,
     answers: Vec<OrderAnswerView>,
 }
@@ -402,6 +404,8 @@ pub async fn show(
                     .cloned()
                     .unwrap_or_else(|| "General".to_owned()),
                 checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
+                transfer_count: t.transfer_count,
+                transferred_at: t.transferred_at.map(|ts| ts.to_string()),
                 is_voided: order_statuses.get(&t.order_id).copied() != Some(OrderStatus::Paid),
                 answers,
             }
@@ -451,6 +455,17 @@ pub async fn show(
                 .unwrap_or_else(|| ("UNKNOWN".to_owned(), "Unknown Attendee".to_owned()));
             CheckInAuditView::from_model(audit, code, name)
         })
+        .collect();
+
+    let recent_ticket_transfers: Vec<TicketTransferView> = TicketTransfer::query()
+        .filter(TicketTransfer::event_id.eq(event.id))
+        .order_by(TicketTransfer::transferred_at.desc())
+        .order_by(TicketTransfer::id.desc())
+        .limit(20)
+        .get()
+        .await?
+        .into_iter()
+        .map(TicketTransferView::from)
         .collect();
 
     let waitlist_count = WaitlistEntry::query()
@@ -514,6 +529,7 @@ pub async fn show(
             attendees,
             attendeesPagination => attendees_pagination,
             recentUndoAudits => recent_undo_audits,
+            recentTicketTransfers => recent_ticket_transfers,
             filters => json!({
                 "ordersQ": orders_q.unwrap_or_default(),
                 "attendeesQ": attendees_q.unwrap_or_default(),

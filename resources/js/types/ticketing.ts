@@ -187,6 +187,25 @@ export interface TicketRecord {
     attendee_email: string;
     qr_payload: string;
     checked_in_at: string | null;
+    transfer_count?: number;
+    transferred_at?: string | null;
+    is_transferred_away?: boolean;
+    pass_url?: string | null;
+    update_url?: string | null;
+    transfer_url?: string | null;
+}
+
+export interface TicketTransferRow {
+    id: number;
+    ticket_id: number;
+    previous_code: string;
+    new_code: string;
+    from_name: string;
+    from_email: string;
+    to_name: string;
+    to_email: string;
+    actor_label: string;
+    transferred_at: string;
 }
 
 export interface ScannerAttendee {

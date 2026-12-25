@@ -4,11 +4,12 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    account, attendee_exports, auth, check_ins, comp_orders, dashboard, event_broadcasts, event_cover_images,
-    event_duplications, event_payment_qrs, event_questions, events, media, order_approvals, order_calendars,
-    order_cancellations, order_payments, order_receipts, order_refund_resolutions, order_voids, orders, passwords,
-    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_check_ins, ticket_recoveries,
-    waitlists, web_manifests,
+    account, attendee_exports, auth, check_ins, comp_orders, dashboard, dashboard_ticket_transfers, dashboard_tickets,
+    event_broadcasts, event_cover_images, event_duplications, event_payment_qrs, event_questions, events, media,
+    order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
+    order_ticket_transfers, order_tickets, order_voids, orders, passwords, payment_qr_images, payment_settings,
+    promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries,
+    ticket_transfers, waitlists, web_manifests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -51,6 +52,36 @@ pub fn routes(route: &mut Router) {
         .middleware(ValidateSignature)
         .middleware(Throttle::per_minute(10).bucket("order_receipts"));
     route.get("/orders/{order}/receipt-image", order_receipts::show);
+    route
+        .put("/orders/{order}/tickets/{ticket:code}", order_tickets::update)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(15).bucket("ticket_update"));
+    route
+        .post(
+            "/orders/{order}/tickets/{ticket:code}/transfers",
+            order_ticket_transfers::store,
+        )
+        .middleware(ValidateSignature)
+        .middleware(
+            Throttle::per_minute(5)
+                .and(Limit::per_hour(20))
+                .bucket("ticket_transfer"),
+        );
+
+    route.get("/passes/{ticket:code}", ticket_passes::show);
+    route.get("/passes/{ticket:code}/calendar.ics", ticket_calendars::show);
+    route
+        .put("/passes/{ticket:code}", ticket_passes::update)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(15).bucket("ticket_update"));
+    route
+        .post("/passes/{ticket:code}/transfers", ticket_transfers::store)
+        .middleware(ValidateSignature)
+        .middleware(
+            Throttle::per_minute(5)
+                .and(Limit::per_hour(20))
+                .bucket("ticket_transfer"),
+        );
 
     // Door QR scanner page (accessible by organizer via EventPolicy OR volunteer via signed URL)
     route.get("/events/{event}/scanner", check_ins::index);
@@ -133,6 +164,11 @@ pub fn routes(route: &mut Router) {
         route
             .post("/dashboard/events/{event}/broadcasts", event_broadcasts::store)
             .middleware(Throttle::per_hour(5).bucket("event_broadcasts"));
+        route.put("/dashboard/events/{event}/tickets/{ticket}", dashboard_tickets::update);
+        route.post(
+            "/dashboard/events/{event}/tickets/{ticket}/transfers",
+            dashboard_ticket_transfers::store,
+        );
         route.delete(
             "/dashboard/events/{event}/tickets/{ticket}/check-in",
             ticket_check_ins::destroy,
