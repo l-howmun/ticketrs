@@ -49,6 +49,7 @@ interface Props {
         paymentProvider: string;
         paymentInstructions: string | null;
         defaultPaymentQrUrl: string | null;
+        canPublishEvents?: boolean;
     };
 }
 
@@ -71,6 +72,7 @@ function makeTierKey(): string {
 
 export default function Create({ defaults }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const canPublishEvents = defaults.canPublishEvents ?? true;
     const defaultTimezone = defaults.timezone || props.site?.defaultTimezone || 'Asia/Kuala_Lumpur';
     const timezoneOptions = getTimezoneOptions(defaultTimezone);
 
@@ -90,7 +92,7 @@ export default function Create({ defaults }: Props) {
         payment_instructions: defaults.paymentInstructions ?? '',
         max_capacity: '',
         send_reminders: true,
-        published: true,
+        published: canPublishEvents,
         cover_image: null as File | null,
         payment_qr: null as File | null,
         tiers: [
@@ -860,17 +862,26 @@ export default function Create({ defaults }: Props) {
 
                         <div className="space-y-3 border-t border-line pt-5">
                             <SectionLabel>Visibility</SectionLabel>
+                            {!canPublishEvents && (
+                                <Banner tone="warning">
+                                    Your organizer account is pending admin approval. Save this event as a{' '}
+                                    <strong>Draft</strong> now — publishing unlocks once approved.
+                                </Banner>
+                            )}
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
+                                    disabled={!canPublishEvents}
                                     aria-pressed={data.published}
-                                    onClick={() => setData('published', true)}
+                                    onClick={() => canPublishEvents && setData('published', true)}
                                     className={cn(
-                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
                                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                                        data.published
-                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
-                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                        !canPublishEvents
+                                            ? 'cursor-not-allowed border-line bg-surface-inset opacity-50'
+                                            : data.published
+                                              ? 'cursor-pointer border-brand bg-brand/10 ring-1 ring-brand/40'
+                                              : 'cursor-pointer border-line bg-surface-inset hover:border-line-strong',
                                     )}
                                 >
                                     <Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />

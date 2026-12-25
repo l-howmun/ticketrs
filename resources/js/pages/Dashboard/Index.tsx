@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import {
     Badge,
+    Banner,
     Button,
     ButtonLink,
     Card,
@@ -60,6 +61,16 @@ interface CurrencyRevenue {
     amount_sen: number;
 }
 
+interface HubOrganizerRow {
+    id: number;
+    name: string;
+    email: string;
+    organizer_handle: string | null;
+    is_approved_organizer: boolean;
+    events_count: number;
+    created_at: string;
+}
+
 interface Props {
     events: OrganizerEventRow[];
     summary: {
@@ -67,6 +78,13 @@ interface Props {
         revenueByCurrency: CurrencyRevenue[];
         ticketsIssued: number;
         ticketsCheckedIn: number;
+    };
+    hubModeration?: {
+        required: boolean;
+        canPublishEvents: boolean;
+        isApprovedOrganizer: boolean;
+        organizerHandle: string | null;
+        organizers: HubOrganizerRow[];
     };
     paymentSettings: {
         defaultProvider: string;
@@ -81,11 +99,13 @@ interface Props {
     };
 }
 
-export default function Index({ events, summary, paymentSettings }: Props) {
+export default function Index({ events, summary, hubModeration, paymentSettings }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
     const defaultCurrency = site?.defaultCurrency ?? 'MYR';
     const defaultLocale = site?.defaultLocale ?? 'en-MY';
+    const isAdmin = Boolean(props.auth?.user?.is_admin);
+    const [busyOrganizerId, setBusyOrganizerId] = useState<number | null>(null);
 
     const { data, setData, put, processing, errors } = useForm({
         default_payment_provider: paymentSettings.defaultProvider || 'manual_qr',
@@ -166,6 +186,23 @@ export default function Index({ events, summary, paymentSettings }: Props) {
         router.post(`/dashboard/events/${slug}/duplicate`);
     }
 
+    function updateOrganizerApproval(organizerId: number, approved: boolean) {
+        setBusyOrganizerId(organizerId);
+        router.post(
+            `/dashboard/admin/organizers/${organizerId}/approval`,
+            { approved },
+            {
+                preserveScroll: true,
+                onFinish: () => setBusyOrganizerId(null),
+            },
+        );
+    }
+
+    const showModerationCard =
+        isAdmin &&
+        hubModeration &&
+        (hubModeration.required || hubModeration.organizers.some((item) => !item.is_approved_organizer));
+
     return (
         <AppLayout>
             <Head title={`Organizer Dashboard — ${site?.name ?? 'TicketRS'}`} />
@@ -180,6 +217,12 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {hubModeration?.organizerHandle && hubModeration.canPublishEvents && (
+                        <ButtonLink href={`/o/${hubModeration.organizerHandle}`} variant="secondary" size="md">
+                            <ExternalLink className="h-4 w-4" />
+                            <span>Public Profile</span>
+                        </ButtonLink>
+                    )}
                     <ButtonLink href="/dashboard/account" variant="secondary" size="md">
                         <UserCog className="h-4 w-4" />
                         <span>Account</span>
@@ -190,6 +233,13 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                     </ButtonLink>
                 </div>
             </div>
+
+            {hubModeration && !hubModeration.canPublishEvents && (
+                <Banner tone="warning" className="mt-5 p-4">
+                    Your organizer account is pending admin approval. You can prepare and preview draft events now —
+                    public listings and your <code>/o/handle</code> page unlock once approved.
+                </Banner>
+            )}
 
             <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <StatCard
@@ -206,6 +256,63 @@ export default function Index({ events, summary, paymentSettings }: Props) {
                 <StatCard label="QR Tickets Issued" value={String(summary.ticketsIssued)} />
                 <StatCard label="Checked In at Door" value={String(summary.ticketsCheckedIn)} />
             </div>
+
+            {showModerationCard && hubModeration && (
+                <Card padding="md" className="mt-6 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            <ShieldCheck aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                            <SectionLabel>Hub Organizer Approvals ({hubModeration.organizers.length})</SectionLabel>
+                        </div>
+                        <Badge tone={hubModeration.required ? 'warning' : 'neutral'}>
+                            {hubModeration.required ? 'Approval Required' : 'Open Publishing'}
+                        </Badge>
+                    </div>
+                    {hubModeration.organizers.length === 0 ? (
+                        <p className="mt-3 text-xs text-ink-muted">No non-admin organizer accounts registered yet.</p>
+                    ) : (
+                        <div className="mt-4 divide-y divide-line/80 rounded-2xl border border-line bg-surface-inset px-3">
+                            {hubModeration.organizers.map((account) => {
+                                const busy = busyOrganizerId === account.id;
+                                return (
+                                    <div
+                                        key={account.id}
+                                        className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs"
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-semibold text-ink">{account.name}</span>
+                                                {account.organizer_handle && (
+                                                    <Badge tone="neutral" mono>
+                                                        @{account.organizer_handle}
+                                                    </Badge>
+                                                )}
+                                                <Badge tone={account.is_approved_organizer ? 'success' : 'warning'}>
+                                                    {account.is_approved_organizer ? 'Approved' : 'Pending'}
+                                                </Badge>
+                                            </div>
+                                            <div className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                                                {account.email} · {account.events_count} event(s)
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant={account.is_approved_organizer ? 'danger-ghost' : 'secondary'}
+                                            size="xs"
+                                            disabled={busy}
+                                            onClick={() =>
+                                                updateOrganizerApproval(account.id, !account.is_approved_organizer)
+                                            }
+                                        >
+                                            {account.is_approved_organizer ? 'Revoke' : 'Approve'}
+                                        </Button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </Card>
+            )}
 
             <div className="mt-8 grid gap-8 lg:grid-cols-3">
                 <section className="space-y-4 lg:col-span-2">

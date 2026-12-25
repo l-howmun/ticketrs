@@ -61,6 +61,7 @@ interface EditTierRow {
 interface Props {
     event: EventRecord;
     tiers: EditTierRow[];
+    canPublishEvents?: boolean;
     schedule: {
         startsAtLocal: string;
         endsAtLocal: string | null;
@@ -105,7 +106,7 @@ function formatMajorPrice(priceSen: number, currency: string): string {
     return Number.isInteger(major) ? String(major) : major.toFixed(2);
 }
 
-export default function Edit({ event, tiers, schedule, activity, media }: Props) {
+export default function Edit({ event, tiers, canPublishEvents = true, schedule, activity, media }: Props) {
     const { props } = usePage<SharedPageProps>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -507,17 +508,26 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                     <form onSubmit={handleSubmit} className="space-y-6">
                         <div className="space-y-3">
                             <SectionLabel>Publishing Status</SectionLabel>
+                            {!canPublishEvents && (
+                                <Banner tone="warning">
+                                    Your organizer account is pending admin approval. Keep this event as a{' '}
+                                    <strong>Draft</strong> until approved.
+                                </Banner>
+                            )}
                             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <button
                                     type="button"
+                                    disabled={!canPublishEvents}
                                     aria-pressed={data.published}
-                                    onClick={() => setData('published', true)}
+                                    onClick={() => canPublishEvents && setData('published', true)}
                                     className={cn(
-                                        'flex cursor-pointer items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
+                                        'flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all',
                                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                                        data.published
-                                            ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
-                                            : 'border-line bg-surface-inset hover:border-line-strong',
+                                        !canPublishEvents
+                                            ? 'cursor-not-allowed border-line bg-surface-inset opacity-50'
+                                            : data.published
+                                              ? 'cursor-pointer border-brand bg-brand/10 ring-1 ring-brand/40'
+                                              : 'cursor-pointer border-line bg-surface-inset hover:border-line-strong',
                                     )}
                                 >
                                     <Globe className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />

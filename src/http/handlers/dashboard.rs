@@ -11,6 +11,7 @@ use serde_json::json;
 
 use crate::actions::{check_ins as check_in_actions, orders};
 use crate::config::services::Stripe;
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
 use crate::models::{
     CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
@@ -129,7 +130,11 @@ struct AttendeeRow {
 }
 
 #[laravel::auth::page(home)]
-pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Stripe>) -> laravel::Result<Page> {
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    stripe: Section<Stripe>,
+    ticketing: Section<Ticketing>,
+) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
 
     let events = if user.is_admin {
@@ -219,6 +224,34 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
     let webhook_base = url::to("/api/webhooks");
     let stripe_webhook_url = url::to("/api/webhooks/stripe/checkout");
 
+    let mut organizers_for_moderation = Vec::new();
+    if user.is_admin {
+        let accounts = User::query()
+            .filter(User::is_admin.eq(false))
+            .order_by(User::is_approved_organizer.asc())
+            .order_by(User::created_at.desc())
+            .get()
+            .await?;
+
+        for account in accounts {
+            let events_count = Event::query()
+                .filter(Event::user_id.eq(Some(account.id)))
+                .count()
+                .await?;
+            organizers_for_moderation.push(json!({
+                "id": account.id,
+                "name": account.name,
+                "email": account.email,
+                "organizer_handle": account.organizer_handle,
+                "is_approved_organizer": account.is_approved_organizer,
+                "events_count": events_count,
+                "created_at": account.created_at.to_string(),
+            }));
+        }
+    }
+
+    let can_publish_events = user.can_publish_events(&ticketing);
+
     Ok(inertia::render(
         "Dashboard/Index",
         props! {
@@ -228,6 +261,13 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
                 "revenueByCurrency": revenue_by_currency,
                 "ticketsIssued": grand_tickets,
                 "ticketsCheckedIn": grand_checked_in,
+            }),
+            hubModeration => json!({
+                "required": ticketing.require_organizer_approval,
+                "canPublishEvents": can_publish_events,
+                "isApprovedOrganizer": user.is_approved_organizer,
+                "organizerHandle": user.organizer_handle,
+                "organizers": organizers_for_moderation,
             }),
             paymentSettings => json!({
                 "defaultProvider": user.default_payment_provider,

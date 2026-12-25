@@ -1,8 +1,8 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, KeyRound, ShieldCheck, UserCog } from 'lucide-react';
+import { ArrowLeft, ExternalLink, KeyRound, ShieldCheck, UserCog } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Badge, Button, Card, Field, Input, PasswordInput, SectionLabel } from '../../components/ui';
+import { Badge, Button, Card, Field, Input, PasswordInput, SectionLabel, Textarea } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -13,16 +13,25 @@ interface Props {
         hasPassword: boolean;
         provider: string | null;
         isAdmin: boolean;
+        organizerHandle?: string | null;
+        organizerBio?: string | null;
+        organizerWebsite?: string | null;
+        isApprovedOrganizer?: boolean;
+        canPublishEvents?: boolean;
     };
 }
 
 export default function Account({ profile }: Props) {
     const { props } = usePage<SharedPageProps>();
     const siteName = props.site?.name ?? 'TicketRS';
+    const canPublish = profile.canPublishEvents ?? true;
 
     const profileForm = useForm({
         name: profile.name,
         email: profile.email,
+        organizer_handle: profile.organizerHandle ?? '',
+        organizer_bio: profile.organizerBio ?? '',
+        organizer_website: profile.organizerWebsite ?? '',
         current_password: '',
     });
 
@@ -66,15 +75,20 @@ export default function Account({ profile }: Props) {
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight text-ink">Account Settings</h1>
-                        <p className="mt-1 text-sm text-ink-muted">Update your organizer profile and password.</p>
+                        <p className="mt-1 text-sm text-ink-muted">
+                            Update your organizer profile, public page, and password.
+                        </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         {profile.isAdmin && (
                             <Badge tone="brand">
                                 <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
                                 Admin
                             </Badge>
                         )}
+                        <Badge tone={canPublish ? 'success' : 'warning'}>
+                            {canPublish ? 'Approved Organizer' : 'Pending Approval'}
+                        </Badge>
                         {profile.provider && <Badge tone="info">OAuth: {profile.provider}</Badge>}
                     </div>
                 </div>
@@ -83,7 +97,7 @@ export default function Account({ profile }: Props) {
                     <Card padding="md">
                         <div className="flex items-center gap-2">
                             <UserCog aria-hidden="true" className="h-4 w-4 text-brand-text" />
-                            <SectionLabel>Profile</SectionLabel>
+                            <SectionLabel>Profile &amp; Public Organizer Page</SectionLabel>
                         </div>
 
                         <form onSubmit={saveProfile} className="mt-4 space-y-4">
@@ -139,6 +153,76 @@ export default function Account({ profile }: Props) {
                                     />
                                 </Field>
                             )}
+
+                            <div className="space-y-4 border-t border-line pt-4">
+                                <Field
+                                    id="account-organizer-handle"
+                                    label="Public Organizer Handle"
+                                    hint="Lowercase letters, numbers, and hyphens (3–40 chars). Published at /o/{handle}."
+                                    error={profileForm.errors.organizer_handle}
+                                    labelMeta={
+                                        profile.organizerHandle && canPublish ? (
+                                            <Link
+                                                href={`/o/${profile.organizerHandle}`}
+                                                className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-text hover:underline"
+                                            >
+                                                <span>/o/{profile.organizerHandle}</span>
+                                                <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                                            </Link>
+                                        ) : null
+                                    }
+                                >
+                                    <Input
+                                        name="organizer_handle"
+                                        type="text"
+                                        mono
+                                        maxLength={40}
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        value={profileForm.data.organizer_handle}
+                                        invalid={Boolean(profileForm.errors.organizer_handle)}
+                                        onChange={(e) =>
+                                            profileForm.setData('organizer_handle', e.target.value.toLowerCase())
+                                        }
+                                        placeholder="e.g. penang-rust"
+                                    />
+                                </Field>
+
+                                <Field
+                                    id="account-organizer-bio"
+                                    label="Organizer Bio (Optional)"
+                                    hint="Short summary shown on your public organizer profile page."
+                                    error={profileForm.errors.organizer_bio}
+                                >
+                                    <Textarea
+                                        name="organizer_bio"
+                                        rows={3}
+                                        maxLength={500}
+                                        value={profileForm.data.organizer_bio}
+                                        invalid={Boolean(profileForm.errors.organizer_bio)}
+                                        onChange={(e) => profileForm.setData('organizer_bio', e.target.value)}
+                                        placeholder="Community meetup organizers hosting monthly talks and workshops."
+                                    />
+                                </Field>
+
+                                <Field
+                                    id="account-organizer-website"
+                                    label="Website URL (Optional)"
+                                    hint="Must use HTTPS."
+                                    error={profileForm.errors.organizer_website}
+                                >
+                                    <Input
+                                        name="organizer_website"
+                                        type="url"
+                                        maxLength={255}
+                                        spellCheck={false}
+                                        value={profileForm.data.organizer_website}
+                                        invalid={Boolean(profileForm.errors.organizer_website)}
+                                        onChange={(e) => profileForm.setData('organizer_website', e.target.value)}
+                                        placeholder="https://community.example.org"
+                                    />
+                                </Field>
+                            </div>
 
                             <div className="flex justify-end">
                                 <Button type="submit" disabled={profileForm.processing}>

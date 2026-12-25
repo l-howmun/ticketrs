@@ -25,25 +25,80 @@ use crate::support::media;
 const DEFAULT_MAX_PER_ORDER: i32 = 5;
 
 #[derive(Serialize)]
-struct EventCard {
-    id: i64,
-    title: String,
-    slug: String,
-    description: String,
-    venue: String,
-    city: String,
-    starts_at: String,
-    ends_at: Option<String>,
-    timezone: String,
-    currency: String,
-    organizer_name: String,
-    is_free: bool,
-    payment_provider: String,
-    cover_image_url: Option<String>,
-    min_price_sen: i64,
-    total_capacity: i64,
-    total_remaining: i64,
-    tiers_count: usize,
+pub struct EventCard {
+    pub id: i64,
+    pub title: String,
+    pub slug: String,
+    pub description: String,
+    pub venue: String,
+    pub city: String,
+    pub starts_at: String,
+    pub ends_at: Option<String>,
+    pub timezone: String,
+    pub currency: String,
+    pub organizer_name: String,
+    pub organizer_handle: Option<String>,
+    pub is_free: bool,
+    pub payment_provider: String,
+    pub cover_image_url: Option<String>,
+    pub min_price_sen: i64,
+    pub total_capacity: i64,
+    pub total_remaining: i64,
+    pub tiers_count: usize,
+}
+
+pub fn partition_event_cards(
+    events: Vec<Event>,
+    now_ts: Timestamp,
+    resolve_handle: impl Fn(Option<i64>) -> Option<String>,
+) -> (Vec<EventCard>, Vec<EventCard>, i64) {
+    let mut upcoming = Vec::new();
+    let mut past = Vec::new();
+    let mut available_seats = 0_i64;
+
+    for event in events {
+        let is_past = event.ends_at.unwrap_or(event.starts_at) < now_ts;
+        let public_tiers: Vec<&TicketTier> = event.ticket_tiers.iter().filter(|t| !t.is_hidden).collect();
+        let min_price_sen = public_tiers.iter().map(|t| t.price_sen).min().unwrap_or(0);
+        let total_capacity = event.public_effective_capacity(&event.ticket_tiers);
+        let total_remaining = event.public_effective_remaining(&event.ticket_tiers, now_ts);
+        let tiers_count = public_tiers.len();
+        let organizer_handle = resolve_handle(event.user_id);
+
+        let card = EventCard {
+            id: event.id,
+            title: event.title,
+            slug: event.slug,
+            description: event.description,
+            venue: event.venue,
+            city: event.city,
+            starts_at: event.starts_at.to_string(),
+            ends_at: event.ends_at.map(|ts| ts.to_string()),
+            timezone: event.timezone,
+            currency: event.currency,
+            organizer_name: event.organizer_name,
+            organizer_handle,
+            is_free: event.is_free,
+            payment_provider: event.payment_provider,
+            cover_image_url: media::public_url(event.cover_image_path.as_deref()),
+            min_price_sen,
+            total_capacity,
+            total_remaining,
+            tiers_count,
+        };
+
+        if is_past {
+            past.push((event.starts_at, event.id, card));
+        } else {
+            available_seats += total_remaining.max(0);
+            upcoming.push(card);
+        }
+    }
+
+    past.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    let past_cards: Vec<EventCard> = past.into_iter().take(12).map(|(_, _, card)| card).collect();
+
+    (upcoming, past_cards, available_seats)
 }
 
 #[derive(Serialize)]
@@ -194,7 +249,7 @@ pub struct UpdateEvent {
     pub tiers: Vec<UpdateTierInput>,
 }
 
-pub async fn index() -> laravel::Result<Page> {
+pub async fn index(ticketing: Section<Ticketing>) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
 
     let events = Event::query()
@@ -205,50 +260,29 @@ pub async fn index() -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let owner_ids: Vec<i64> = events
+        .iter()
+        .filter_map(|event| event.user_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let handles_by_user: HashMap<i64, String> = if owner_ids.is_empty() {
+        HashMap::new()
+    } else {
+        User::query()
+            .filter(User::id.is_in(owner_ids))
+            .get()
+            .await?
+            .into_iter()
+            .filter(|owner| owner.can_publish_events(&ticketing))
+            .filter_map(|owner| owner.organizer_handle.map(|handle| (owner.id, handle)))
+            .collect()
+    };
+
     let now_ts = laravel::now().timestamp();
-    let mut upcoming = Vec::new();
-    let mut past = Vec::new();
-    let mut available_seats = 0_i64;
-
-    for event in events {
-        let is_past = event.ends_at.unwrap_or(event.starts_at) < now_ts;
-        let public_tiers: Vec<&TicketTier> = event.ticket_tiers.iter().filter(|t| !t.is_hidden).collect();
-        let min_price_sen = public_tiers.iter().map(|t| t.price_sen).min().unwrap_or(0);
-        let total_capacity = event.public_effective_capacity(&event.ticket_tiers);
-        let total_remaining = event.public_effective_remaining(&event.ticket_tiers, now_ts);
-        let tiers_count = public_tiers.len();
-
-        let card = EventCard {
-            id: event.id,
-            title: event.title,
-            slug: event.slug,
-            description: event.description,
-            venue: event.venue,
-            city: event.city,
-            starts_at: event.starts_at.to_string(),
-            ends_at: event.ends_at.map(|ts| ts.to_string()),
-            timezone: event.timezone,
-            currency: event.currency,
-            organizer_name: event.organizer_name,
-            is_free: event.is_free,
-            payment_provider: event.payment_provider,
-            cover_image_url: media::public_url(event.cover_image_path.as_deref()),
-            min_price_sen,
-            total_capacity,
-            total_remaining,
-            tiers_count,
-        };
-
-        if is_past {
-            past.push((event.starts_at, event.id, card));
-        } else {
-            available_seats += total_remaining.max(0);
-            upcoming.push(card);
-        }
-    }
-
-    past.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    let past_cards: Vec<EventCard> = past.into_iter().take(12).map(|(_, _, card)| card).collect();
+    let (upcoming, past_cards, available_seats) = partition_event_cards(events, now_ts, |user_id| {
+        user_id.and_then(|id| handles_by_user.get(&id).cloned())
+    });
 
     let total_issued_tickets = db::query!(
         "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE orders.status = 'paid'"
@@ -267,7 +301,6 @@ pub async fn index() -> laravel::Result<Page> {
     let events_count = upcoming.len();
 
     let config = laravel::config();
-    let ticketing = config.section::<Ticketing>();
     head::merge(
         Head::new()
             .exact_title(format!("{} — Event Ticketing", config.app.name))
@@ -299,6 +332,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, ticketing: Section
         .plus(14.days())
         .date();
     let default_starts_at = format!("{default_date}T19:00");
+    let can_publish_events = user.can_publish_events(&ticketing);
 
     inertia::render(
         "Events/Create",
@@ -312,6 +346,7 @@ pub async fn create(Authenticated(user): Authenticated<User>, ticketing: Section
                 "paymentProvider": user.default_payment_provider,
                 "paymentInstructions": user.payment_instructions,
                 "defaultPaymentQrUrl": media::public_url(user.payment_qr_path.as_deref()),
+                "canPublishEvents": can_publish_events,
             }),
         },
     )
@@ -319,8 +354,15 @@ pub async fn create(Authenticated(user): Authenticated<User>, ticketing: Section
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
+    ticketing: Section<Ticketing>,
     Valid(form): Valid<StoreEvent>,
 ) -> laravel::Result<Redirect> {
+    let can_publish_events = user.can_publish_events(&ticketing);
+    let published = form.published.unwrap_or(can_publish_events);
+    if published && !can_publish_events {
+        invalid!(published => "Your organizer account is pending admin approval. Save as Draft until approved.");
+    }
+
     let (starts_at, ends_at) = parse_schedule(&form.starts_at, form.ends_at.as_deref(), &form.timezone)?;
     let mut tier_errors = InvalidInput::new();
     let mut parsed_tiers = Vec::with_capacity(form.tiers.len());
@@ -351,7 +393,6 @@ pub async fn store(
     };
 
     let slug = slugify(&form.title);
-    let published = form.published.unwrap_or(true);
     let payment_provider = if form.is_free {
         "free".to_owned()
     } else {
@@ -451,7 +492,7 @@ pub async fn store(
     Ok(redirect!(show, &event))
 }
 
-pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
+pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>) -> laravel::Result<Page> {
     let can_manage = match auth.user().await? {
         Some(user) => user.can(EventPolicy::manage, &event).await?,
         None => false,
@@ -489,6 +530,21 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .into_iter()
         .map(EventQuestionView::from)
         .collect();
+
+    let organizer_profile = match event.user_id {
+        Some(owner_id) => User::find(owner_id)
+            .await?
+            .filter(|owner| owner.can_publish_events(&ticketing))
+            .and_then(|owner| {
+                owner.organizer_handle.map(|handle| {
+                    json!({
+                        "handle": handle,
+                        "name": owner.name,
+                    })
+                })
+            }),
+        None => None,
+    };
 
     let tickets_issued = db::query!(
         "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
@@ -542,6 +598,7 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
             }),
             questions,
             coverImageUrl => cover_image_url,
+            organizerProfile => organizer_profile,
             canManage => can_manage,
             attendance => json!({
                 "issued": tickets_issued,
@@ -551,7 +608,11 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Page> {
+pub async fn edit(
+    Authenticated(user): Authenticated<User>,
+    event: Event,
+    ticketing: Section<Ticketing>,
+) -> laravel::Result<Page> {
     user.authorize(EventPolicy::manage, &event).await?;
     let _ = orders::release_all_expired().await;
 
@@ -612,12 +673,14 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
     };
     let cover_image_url = media::public_url(event.cover_image_path.as_deref());
     let payment_qr_url = media::public_url(event.payment_qr_path.as_deref());
+    let can_publish_events = user.can_publish_events(&ticketing);
 
     Ok(inertia::render(
         "Events/Edit",
         props! {
             event,
             tiers => tier_rows,
+            canPublishEvents => can_publish_events,
             schedule => json!({
                 "startsAtLocal": starts_at_local,
                 "endsAtLocal": ends_at_local,
@@ -639,9 +702,14 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     mut event: Event,
+    ticketing: Section<Ticketing>,
     Valid(form): Valid<UpdateEvent>,
 ) -> laravel::Result<Redirect> {
     user.authorize(EventPolicy::manage, &event).await?;
+
+    if form.published && !user.can_publish_events(&ticketing) {
+        invalid!(published => "Your organizer account is pending admin approval. Keep this event as Draft until approved.");
+    }
 
     let (starts_at, ends_at) = parse_schedule(&form.starts_at, form.ends_at.as_deref(), &form.timezone)?;
     let mut tier_errors = InvalidInput::new();

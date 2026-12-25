@@ -27,6 +27,8 @@ pub mod order_ticket_transfers;
 pub mod order_tickets;
 pub mod order_voids;
 pub mod orders;
+pub mod organizer_approvals;
+pub mod organizer_profiles;
 pub mod passwords;
 pub mod payment_qr_images;
 pub mod payment_settings;

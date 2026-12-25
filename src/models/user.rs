@@ -2,9 +2,34 @@ use laravel::auth::social::Provider;
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
+use laravel::http::client::reqwest;
 use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
+
+use crate::config::ticketing::Ticketing;
+
+const RESERVED_ORGANIZER_HANDLES: &[&str] = &[
+    "admin",
+    "api",
+    "auth",
+    "dashboard",
+    "events",
+    "forgot-password",
+    "login",
+    "logout",
+    "manifest.webmanifest",
+    "media",
+    "o",
+    "orders",
+    "passes",
+    "register",
+    "reset-password",
+    "settings",
+    "tickets",
+    "up",
+    "webhooks",
+];
 
 #[model]
 #[derive(Authenticatable)]
@@ -22,6 +47,11 @@ pub struct User {
     pub avatar: Option<String>,
     #[default]
     pub is_admin: bool,
+    pub organizer_handle: Option<String>,
+    pub organizer_bio: Option<String>,
+    pub organizer_website: Option<String>,
+    #[default]
+    pub is_approved_organizer: bool,
     #[default]
     pub default_payment_provider: String,
     pub payment_instructions: Option<String>,
@@ -34,6 +64,52 @@ pub struct User {
     pub stripe_webhook_secret: Option<Encrypted<String>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    pub fn can_publish_events(&self, ticketing: &Ticketing) -> bool {
+        self.is_admin || !ticketing.require_organizer_approval || self.is_approved_organizer
+    }
+
+    pub fn normalize_handle(raw: &str) -> Result<String, &'static str> {
+        let handle = raw.trim().to_ascii_lowercase();
+        if !(3..=40).contains(&handle.len()) {
+            return Err("Organizer handle must be between 3 and 40 characters.");
+        }
+        if !handle
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            return Err("Organizer handle may only contain lowercase letters, numbers, and hyphens.");
+        }
+        if handle.starts_with('-') || handle.ends_with('-') {
+            return Err("Organizer handle must start and end with a letter or number.");
+        }
+        if handle.contains("--") {
+            return Err("Organizer handle cannot contain consecutive hyphens.");
+        }
+        if RESERVED_ORGANIZER_HANDLES.contains(&handle.as_str()) {
+            return Err("That organizer handle is reserved. Please choose another.");
+        }
+
+        Ok(handle)
+    }
+
+    pub fn normalize_website(raw: &str) -> Result<String, &'static str> {
+        let trimmed = raw.trim();
+        if trimmed.len() > 255 {
+            return Err("Website URL must be 255 characters or fewer.");
+        }
+        let parsed = reqwest::Url::parse(trimmed).map_err(|_| "Enter a valid HTTPS website URL.")?;
+        if parsed.scheme() != "https" || parsed.host_str().is_none() {
+            return Err("Website URL must start with https:// and include a valid host.");
+        }
+        if !parsed.username().is_empty() || parsed.password().is_some() {
+            return Err("Website URL must not include embedded credentials.");
+        }
+
+        Ok(parsed.to_string())
+    }
 }
 
 impl From<&User> for Address {
@@ -56,6 +132,10 @@ impl UserFactory {
             provider_id: None::<String>,
             avatar: None::<String>,
             is_admin: false,
+            organizer_handle: None::<String>,
+            organizer_bio: None::<String>,
+            organizer_website: None::<String>,
+            is_approved_organizer: true,
             default_payment_provider: "manual_qr".to_owned(),
             payment_instructions: None::<String>,
             payment_qr_path: None::<String>,
@@ -67,6 +147,10 @@ impl UserFactory {
 
     pub fn admin(self) -> Self {
         self.state(|user, _| user.is_admin(true))
+    }
+
+    pub fn pending_approval(self) -> Self {
+        self.state(|user, _| user.is_approved_organizer(false))
     }
 
     pub fn unverified(self) -> Self {

@@ -16,7 +16,16 @@ import {
     Ticket,
     X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentType,
+    type FormEvent,
+    type ReactNode,
+} from 'react';
 
 import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
 import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select } from '../../components/ui';
@@ -69,6 +78,7 @@ interface Props {
     capacityInfo?: CapacityInfo;
     questions: EventQuestion[];
     coverImageUrl: string | null;
+    organizerProfile?: { handle: string; name: string } | null;
     canManage: boolean;
     attendance: {
         issued: number;
@@ -89,6 +99,7 @@ export default function Show({
     capacityInfo = DEFAULT_CAPACITY_INFO,
     questions,
     coverImageUrl,
+    organizerProfile = null,
     canManage,
     attendance,
 }: Props) {
@@ -512,7 +523,22 @@ export default function Show({
                                     value={formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}
                                 />
                                 <InfoItem icon={MapPin} label="Venue" value={event.venue} />
-                                <InfoItem icon={ShieldCheck} label="Organizer" value={event.organizer_name} />
+                                <InfoItem
+                                    icon={ShieldCheck}
+                                    label="Organizer"
+                                    value={
+                                        organizerProfile ? (
+                                            <Link
+                                                href={`/o/${organizerProfile.handle}`}
+                                                className="text-brand-text hover:underline"
+                                            >
+                                                {event.organizer_name}
+                                            </Link>
+                                        ) : (
+                                            event.organizer_name
+                                        )
+                                    }
+                                />
                             </div>
                         </div>
                     </Card>
@@ -1034,7 +1060,7 @@ function InfoItem({
 }: {
     icon: ComponentType<{ className?: string }>;
     label: string;
-    value: string;
+    value: ReactNode;
 }) {
     return (
         <Card variant="inset" padding="none" className="p-3">

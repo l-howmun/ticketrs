@@ -35,7 +35,15 @@ pub async fn callback(
     };
 
     auth.login(&user).remember(true).await?;
-    inertia::flash("toast", format!("Signed in as {}.", user.name))?;
+    let toast = if user.can_publish_events(&ticketing) {
+        format!("Signed in as {}.", user.name)
+    } else {
+        format!(
+            "Signed in as {}. Your organizer account is pending admin approval — you can save drafts in the meantime.",
+            user.name
+        )
+    };
+    inertia::flash("toast", toast)?;
 
     Ok(Redirect::intended(dashboard::index, ()))
 }
@@ -80,6 +88,7 @@ async fn find_or_create_user(profile: &social::User, ticketing: &Ticketing) -> l
 
     let user = db::transaction(async |_tx| {
         let is_admin = ticketing.first_user_is_admin && !User::query().exists().await?;
+        let is_approved_organizer = is_admin || !ticketing.require_organizer_approval;
 
         create!(User {
             name: profile.name.as_deref().unwrap_or(email).to_owned(),
@@ -90,6 +99,7 @@ async fn find_or_create_user(profile: &social::User, ticketing: &Ticketing) -> l
             provider_id: Some(profile.id.clone()),
             avatar: profile.avatar.clone(),
             is_admin,
+            is_approved_organizer,
         })
         .await
     })
