@@ -181,7 +181,7 @@ jobs:
 
             - name: Upload platform digest
               if: needs.prepare.outputs.publish == 'true'
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: docker-digest-${{ matrix.arch }}
                   path: ${{ runner.temp }}/digests/*
@@ -368,7 +368,7 @@ jobs:
                   tar -tzf "${out_dir}/${package}.tar.gz" | awk 'NR <= 30'
 
             - name: Upload release archive
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v7
               with:
                   name: binary-${{ matrix.target }}
                   path: ${{ runner.temp }}/dist/ticketrs-*.tar.gz
