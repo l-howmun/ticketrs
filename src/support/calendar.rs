@@ -1,11 +1,29 @@
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::{Event, Order};
+use crate::models::{Event, Order, Ticket};
 
 const DEFAULT_DURATION_HOURS: i64 = 2;
 
 pub fn build_event_invite(event: &Event, order: &Order, pass_url: &str) -> String {
+    let uid = format!("order-{}@ticketrs", sanitize_identifier(&order.reference));
+    let description = format!(
+        "Order Reference: {}\nAttendee: {}\nTickets: {}\nView your QR pass: {}",
+        order.reference, order.buyer_name, order.quantity, pass_url
+    );
+    build_calendar_ics(event, &uid, &description, pass_url)
+}
+
+pub fn build_ticket_invite(event: &Event, ticket: &Ticket, pass_url: &str) -> String {
+    let uid = format!("ticket-{}@ticketrs", sanitize_identifier(&ticket.code));
+    let description = format!(
+        "Ticket Code: {}\nAttendee: {}\nView your QR pass: {}",
+        ticket.code, ticket.attendee_name, pass_url
+    );
+    build_calendar_ics(event, &uid, &description, pass_url)
+}
+
+fn build_calendar_ics(event: &Event, uid: &str, description_raw: &str, pass_url: &str) -> String {
     let dtstamp = format_utc(laravel::now().timestamp());
     let dtstart = format_utc(event.starts_at);
     let ends_at = event
@@ -14,13 +32,9 @@ pub fn build_event_invite(event: &Event, order: &Order, pass_url: &str) -> Strin
         .unwrap_or_else(|| event.starts_at.plus(DEFAULT_DURATION_HOURS.hours()));
     let dtend = format_utc(ends_at);
 
-    let uid = format!("order-{}@ticketrs", sanitize_identifier(&order.reference));
     let summary = escape_text(&event.title);
     let location = escape_text(&format_location(&event.venue, &event.city));
-    let description = escape_text(&format!(
-        "Order Reference: {}\nAttendee: {}\nTickets: {}\nView your QR pass: {}",
-        order.reference, order.buyer_name, order.quantity, pass_url
-    ));
+    let description = escape_text(description_raw);
 
     let lines = [
         "BEGIN:VCALENDAR".to_owned(),
@@ -54,6 +68,18 @@ pub fn invite_filename(event: &Event, order: &Order) -> String {
         (false, false) => format!("{slug}-{reference}.ics"),
         (false, true) => format!("{slug}.ics"),
         (true, false) => format!("ticket-{reference}.ics"),
+        (true, true) => "ticket.ics".to_owned(),
+    }
+}
+
+pub fn ticket_invite_filename(event: &Event, ticket: &Ticket) -> String {
+    let slug = sanitize_identifier(&event.slug);
+    let code = sanitize_identifier(&ticket.code);
+
+    match (slug.is_empty(), code.is_empty()) {
+        (false, false) => format!("{slug}-{code}.ics"),
+        (false, true) => format!("{slug}.ics"),
+        (true, false) => format!("ticket-{code}.ics"),
         (true, true) => "ticket.ics".to_owned(),
     }
 }

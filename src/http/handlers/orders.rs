@@ -6,13 +6,37 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::{ValidRequest, invalid};
+use serde::Serialize;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
+use crate::actions::tickets::MAX_SELF_SERVICE_TRANSFERS;
 use crate::config::services::Stripe;
-use crate::http::handlers::{order_calendars, order_cancellations, order_payments, order_receipts, stripe_checkouts};
+use crate::http::handlers::{
+    order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers, order_tickets,
+    stripe_checkouts, ticket_passes,
+};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
 use crate::services::stripe;
 use crate::support::media;
+
+#[derive(Serialize)]
+struct OrderTicketView {
+    id: i64,
+    code: String,
+    order_id: i64,
+    event_id: i64,
+    ticket_tier_id: i64,
+    attendee_name: String,
+    attendee_email: String,
+    qr_payload: String,
+    checked_in_at: Option<String>,
+    transfer_count: i32,
+    transferred_at: Option<String>,
+    is_transferred_away: bool,
+    pass_url: Option<String>,
+    update_url: Option<String>,
+    transfer_url: Option<String>,
+}
 
 #[laravel::input]
 #[validate(anyone)]
@@ -99,12 +123,15 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let event = Event::find_or_fail(order.event_id).await?;
 
-    if !request.has_valid_signature() {
-        match auth.user().await? {
-            Some(user) => user.authorize(EventPolicy::manage, &event).await?,
-            None => return Err(laravel::abort(403)),
+    let is_organizer = match auth.user().await? {
+        Some(user) if !request.has_valid_signature() => {
+            user.authorize(EventPolicy::manage, &event).await?;
+            true
         }
-    }
+        Some(user) => user.authorize(EventPolicy::manage, &event).await.is_ok(),
+        None if !request.has_valid_signature() => return Err(laravel::abort(403)),
+        None => false,
+    };
 
     let _ = orders::release_all_expired().await;
 
@@ -163,13 +190,59 @@ pub async fn show(
         None
     };
 
+    let mut ticket_views = Vec::with_capacity(tickets.len());
+    for ticket in tickets {
+        let is_transferred_away = ticket.is_transferred_away_from(&order);
+        let mask_ticket = is_transferred_away && !is_organizer;
+        let can_self_manage = order.is_paid() && !ticket.is_checked_in() && !is_transferred_away;
+
+        let qr_payload = if mask_ticket { String::new() } else { ticket.qr_payload };
+        let pass_url = if order.is_paid() && !mask_ticket {
+            Some(url::signed_route(ticket_passes::show, &ticket.code)?)
+        } else {
+            None
+        };
+        let update_url = if can_self_manage {
+            Some(url::signed_route(order_tickets::update, (&order, &ticket.code))?)
+        } else {
+            None
+        };
+        let transfer_url = if can_self_manage && ticket.transfer_count < MAX_SELF_SERVICE_TRANSFERS {
+            Some(url::signed_route(
+                order_ticket_transfers::store,
+                (&order, &ticket.code),
+            )?)
+        } else {
+            None
+        };
+
+        ticket_views.push(OrderTicketView {
+            id: ticket.id,
+            code: ticket.code,
+            order_id: ticket.order_id,
+            event_id: ticket.event_id,
+            ticket_tier_id: ticket.ticket_tier_id,
+            attendee_name: ticket.attendee_name,
+            attendee_email: ticket.attendee_email,
+            qr_payload,
+            checked_in_at: ticket.checked_in_at.map(|ts| ts.to_string()),
+            transfer_count: ticket.transfer_count,
+            transferred_at: ticket.transferred_at.map(|ts| ts.to_string()),
+            is_transferred_away,
+            pass_url,
+            update_url,
+            transfer_url,
+        });
+    }
+
     Ok(inertia::render(
         "Orders/Show",
         props! {
             order,
             event,
             tier,
-            tickets,
+            tickets => ticket_views,
+            maxTransfers => MAX_SELF_SERVICE_TRANSFERS,
             remainingHoldSeconds => remaining_hold_seconds,
             paymentUrl => payment_url,
             cancelUrl => cancel_url,

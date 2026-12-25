@@ -7,6 +7,7 @@ mod order_answer;
 mod promo_code;
 mod ticket;
 mod ticket_tier;
+mod ticket_transfer;
 mod user;
 mod waitlist_entry;
 
@@ -19,5 +20,6 @@ pub use order_answer::{OrderAnswer, OrderAnswerView};
 pub use promo_code::{MAX_PROMO_CODE_LEN, PromoCode, PromoCodeFactory, PromoCodeView, PromoDiscountType};
 pub use ticket::{Ticket, TicketFactory};
 pub use ticket_tier::{TicketTier, TicketTierFactory};
+pub use ticket_transfer::{TicketTransfer, TicketTransferView};
 pub use user::{User, UserFactory};
 pub use waitlist_entry::{WaitlistEntry, WaitlistEntryFactory, WaitlistEntryView};

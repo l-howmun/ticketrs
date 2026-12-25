@@ -14,6 +14,9 @@ pub struct Ticket {
     pub attendee_email: String,
     pub qr_payload: String,
     pub checked_in_at: Option<Timestamp>,
+    #[default]
+    pub transfer_count: i32,
+    pub transferred_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -28,6 +31,11 @@ pub struct Ticket {
 impl Ticket {
     pub fn is_checked_in(&self) -> bool {
         self.checked_in_at.is_some()
+    }
+
+    pub fn is_transferred_away_from(&self, order: &Order) -> bool {
+        self.transferred_at.is_some()
+            && self.attendee_email.trim().to_lowercase() != order.buyer_email.trim().to_lowercase()
     }
 }
 
@@ -48,6 +56,8 @@ impl TicketFactory {
             attendee_email: fake.email(),
             qr_payload: format!("TK1.{code}.1.1.0000000000000000"),
             checked_in_at: None::<Timestamp>,
+            transfer_count: 0_i32,
+            transferred_at: None::<Timestamp>,
         })
     }
 }

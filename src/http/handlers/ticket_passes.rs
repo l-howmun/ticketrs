@@ -1,0 +1,87 @@
+use laravel::auth::Auth;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::url;
+use laravel::validation::invalid;
+
+use crate::actions::tickets::{self, MAX_SELF_SERVICE_TRANSFERS, TicketActionError};
+use crate::http::handlers::{ticket_calendars, ticket_transfers};
+use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateTicketAttendeeInput {
+    #[validate(required, max_length(120))]
+    pub attendee_name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(160))]
+    pub attendee_email: String,
+}
+
+pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel::Result<Page> {
+    let event = Event::find_or_fail(ticket.event_id).await?;
+
+    if !request.has_valid_signature() {
+        match auth.user().await? {
+            Some(user) => user.authorize(EventPolicy::manage, &event).await?,
+            None => return Err(laravel::abort(403)),
+        }
+    }
+
+    let order = Order::find_or_fail(ticket.order_id).await?;
+    let tier = TicketTier::find_or_fail(ticket.ticket_tier_id).await?;
+
+    let is_paid = order.is_paid();
+    let can_manage = is_paid && !ticket.is_checked_in();
+
+    let calendar_url = if is_paid {
+        Some(url::signed_route(ticket_calendars::show, &ticket.code)?)
+    } else {
+        None
+    };
+    let update_url = if can_manage {
+        Some(url::signed_route(update, &ticket.code)?)
+    } else {
+        None
+    };
+    let transfer_url = if can_manage && ticket.transfer_count < MAX_SELF_SERVICE_TRANSFERS {
+        Some(url::signed_route(ticket_transfers::store, &ticket.code)?)
+    } else {
+        None
+    };
+
+    Ok(inertia::render(
+        "Tickets/Show",
+        props! {
+            event,
+            tier,
+            ticket,
+            orderStatus => order.status,
+            orderVoidReason => order.void_reason,
+            calendarUrl => calendar_url,
+            updateUrl => update_url,
+            transferUrl => transfer_url,
+            maxTransfers => MAX_SELF_SERVICE_TRANSFERS,
+        },
+    ))
+}
+
+pub async fn update(ticket: Ticket, Valid(form): Valid<UpdateTicketAttendeeInput>) -> laravel::Result<Redirect> {
+    let updated = match tickets::update_attendee(ticket.id, form.attendee_name, form.attendee_email).await {
+        Ok(updated) => updated,
+        Err(TicketActionError::OrderNotPaid) => {
+            invalid!(attendee_name => "Only paid tickets can be updated.");
+        }
+        Err(TicketActionError::AlreadyCheckedIn) => {
+            invalid!(attendee_name => "This ticket has already been checked in and cannot be edited.");
+        }
+        Err(TicketActionError::TransferLimitReached(max)) => {
+            invalid!(attendee_name => format!("Maximum of {max} self-service transfers reached."));
+        }
+        Err(TicketActionError::Unexpected(err)) => return Err(err),
+    };
+
+    inertia::flash("toast", "Attendee details updated.")?;
+
+    Ok(Redirect::to(url::signed_route(show, &updated.code)?))
+}

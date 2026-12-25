@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Event, Order, OrderStatus, User};
+use crate::models::{Event, Order, OrderStatus, Ticket, User};
 
 #[model]
 pub struct EventBroadcast {
@@ -27,16 +27,47 @@ pub struct EventBroadcast {
 
 impl EventBroadcast {
     pub async fn recipient_emails(event_id: i64) -> laravel::Result<Vec<String>> {
-        let emails = Order::query()
+        let paid_orders = Order::query()
             .filter(Order::event_id.eq(event_id) & Order::status.eq(OrderStatus::Paid))
-            .pluck(Order::buyer_email)
+            .get()
             .await?;
 
-        let unique: BTreeSet<String> = emails
-            .into_iter()
-            .map(|email| email.trim().to_lowercase())
-            .filter(|email| !email.is_empty())
-            .collect();
+        if paid_orders.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let order_ids: Vec<i64> = paid_orders.iter().map(|order| order.id).collect();
+        let tickets = Ticket::query()
+            .filter(Ticket::event_id.eq(event_id) & Ticket::order_id.is_in(order_ids))
+            .get()
+            .await?;
+
+        let mut ticket_emails_by_order: HashMap<i64, Vec<String>> = HashMap::new();
+        for ticket in tickets {
+            ticket_emails_by_order
+                .entry(ticket.order_id)
+                .or_default()
+                .push(ticket.attendee_email);
+        }
+
+        let mut unique = BTreeSet::new();
+        for order in paid_orders {
+            if let Some(emails) = ticket_emails_by_order.get(&order.id)
+                && !emails.is_empty()
+            {
+                for email in emails {
+                    let normalized = email.trim().to_lowercase();
+                    if !normalized.is_empty() {
+                        unique.insert(normalized);
+                    }
+                }
+            } else {
+                let normalized = order.buyer_email.trim().to_lowercase();
+                if !normalized.is_empty() {
+                    unique.insert(normalized);
+                }
+            }
+        }
 
         Ok(unique.into_iter().collect())
     }

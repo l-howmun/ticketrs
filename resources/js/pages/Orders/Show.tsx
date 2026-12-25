@@ -51,6 +51,7 @@ interface Props {
     receiptImageUrl: string | null;
     stripeCheckoutUrl: string | null;
     stripeConfigured: boolean;
+    maxTransfers: number;
 }
 
 export default function Show({
@@ -67,6 +68,7 @@ export default function Show({
     receiptImageUrl,
     stripeCheckoutUrl,
     stripeConfigured,
+    maxTransfers,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
@@ -77,12 +79,57 @@ export default function Show({
     const [paying, setPaying] = useState(false);
     const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
     const [cancelling, setCancelling] = useState(false);
+    const [editTarget, setEditTarget] = useState<TicketRecord | null>(null);
+    const [transferTarget, setTransferTarget] = useState<TicketRecord | null>(null);
     const deadlineRef = useRef<number>(Date.now() + remainingHoldSeconds * 1000);
     const receiptInputRef = useRef<HTMLInputElement | null>(null);
     const receiptForm = useForm<{ receipt_note: string; receipt_image: File | null }>({
         receipt_note: order.receipt_note ?? '',
         receipt_image: null,
     });
+    const editForm = useForm({
+        attendee_name: '',
+        attendee_email: '',
+    });
+    const transferForm = useForm({
+        to_name: '',
+        to_email: '',
+    });
+
+    function openEditTicket(ticket: TicketRecord) {
+        editForm.setData({
+            attendee_name: ticket.attendee_name,
+            attendee_email: ticket.attendee_email,
+        });
+        editForm.clearErrors();
+        setEditTarget(ticket);
+    }
+
+    function openTransferTicket(ticket: TicketRecord) {
+        transferForm.reset();
+        transferForm.clearErrors();
+        setTransferTarget(ticket);
+    }
+
+    function submitEditTicket() {
+        if (!editTarget?.update_url) {
+            return;
+        }
+        editForm.put(editTarget.update_url, {
+            preserveScroll: true,
+            onSuccess: () => setEditTarget(null),
+        });
+    }
+
+    function submitTransferTicket() {
+        if (!transferTarget?.transfer_url) {
+            return;
+        }
+        transferForm.post(transferTarget.transfer_url, {
+            preserveScroll: true,
+            onSuccess: () => setTransferTarget(null),
+        });
+    }
 
     useEffect(() => {
         deadlineRef.current = Date.now() + remainingHoldSeconds * 1000;
@@ -576,6 +623,8 @@ export default function Show({
                                         event={event}
                                         tier={tier}
                                         locale={locale}
+                                        onEdit={ticket.update_url ? () => openEditTicket(ticket) : undefined}
+                                        onTransfer={ticket.transfer_url ? () => openTransferTicket(ticket) : undefined}
                                     />
                                 ))}
                             </div>
@@ -595,6 +644,96 @@ export default function Show({
                 confirmVariant="danger"
                 processing={cancelling}
             />
+
+            <ConfirmDialog
+                open={editTarget !== null}
+                onClose={() => {
+                    if (!editForm.processing) {
+                        setEditTarget(null);
+                    }
+                }}
+                onConfirm={submitEditTicket}
+                title="Edit attendee details"
+                description={
+                    editTarget
+                        ? `Update the name or email printed on pass ${editTarget.code}. The QR code stays the same.`
+                        : ''
+                }
+                confirmLabel="Save Changes"
+                confirmVariant="primary"
+                processing={editForm.processing}
+            >
+                <div className="space-y-3">
+                    <Field label="Attendee Name" error={editForm.errors.attendee_name}>
+                        <Input
+                            name="attendee_name"
+                            type="text"
+                            maxLength={120}
+                            value={editForm.data.attendee_name}
+                            invalid={Boolean(editForm.errors.attendee_name)}
+                            onChange={(e) => editForm.setData('attendee_name', e.target.value)}
+                        />
+                    </Field>
+                    <Field label="Attendee Email" error={editForm.errors.attendee_email}>
+                        <Input
+                            name="attendee_email"
+                            type="email"
+                            maxLength={160}
+                            value={editForm.data.attendee_email}
+                            invalid={Boolean(editForm.errors.attendee_email)}
+                            onChange={(e) => editForm.setData('attendee_email', e.target.value)}
+                        />
+                    </Field>
+                </div>
+            </ConfirmDialog>
+
+            <ConfirmDialog
+                open={transferTarget !== null}
+                onClose={() => {
+                    if (!transferForm.processing) {
+                        setTransferTarget(null);
+                    }
+                }}
+                onConfirm={submitTransferTicket}
+                title="Transfer this pass?"
+                description={
+                    transferTarget
+                        ? `This immediately invalidates pass ${transferTarget.code} and emails a fresh QR code and private pass link to the new attendee. (${transferTarget.transfer_count ?? 0}/${maxTransfers} self-service transfers used.)`
+                        : ''
+                }
+                confirmLabel="Transfer & Rotate QR"
+                confirmVariant="danger"
+                processing={transferForm.processing}
+            >
+                <div className="space-y-3">
+                    <Field label="Recipient Name" error={transferForm.errors.to_name}>
+                        <Input
+                            name="to_name"
+                            type="text"
+                            maxLength={120}
+                            value={transferForm.data.to_name}
+                            invalid={Boolean(transferForm.errors.to_name)}
+                            onChange={(e) => transferForm.setData('to_name', e.target.value)}
+                            placeholder="Full name"
+                        />
+                    </Field>
+                    <Field
+                        label="Recipient Email"
+                        hint="They will receive a fresh QR code and calendar invite. Your previous pass will be masked."
+                        error={transferForm.errors.to_email}
+                    >
+                        <Input
+                            name="to_email"
+                            type="email"
+                            maxLength={160}
+                            value={transferForm.data.to_email}
+                            invalid={Boolean(transferForm.errors.to_email)}
+                            onChange={(e) => transferForm.setData('to_email', e.target.value)}
+                            placeholder="friend@example.com"
+                        />
+                    </Field>
+                </div>
+            </ConfirmDialog>
         </AppLayout>
     );
 }

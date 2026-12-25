@@ -4,8 +4,8 @@ use laravel::mail::{Attachment, Mailable};
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{order_calendars, orders};
-use crate::models::{Event, EventBroadcast, Order, Ticket, TicketTier, WaitlistEntry};
+use crate::http::handlers::{order_calendars, orders, ticket_calendars, ticket_passes};
+use crate::models::{Event, EventBroadcast, Order, Ticket, TicketTier, TicketTransfer, WaitlistEntry};
 use crate::support::calendar;
 
 #[derive(Mailable)]
@@ -54,6 +54,53 @@ impl OrderConfirmation {
     }
 }
 
+#[derive(Mailable)]
+#[mail(
+    subject = "Your pass for {event_title} ({ticket_code})",
+    view = "mail.ticket-transferred"
+)]
+pub struct TicketTransferredMail {
+    pub event_title: String,
+    pub ticket_code: String,
+    pub attendee_name: String,
+    pub from_name: String,
+    pub tier_name: String,
+    pub event_date: String,
+    pub venue_location: String,
+    pub pass_url: String,
+    pub calendar_url: String,
+    #[mail(attach)]
+    pub calendar_invite: Attachment,
+}
+
+impl TicketTransferredMail {
+    pub fn for_transfer(
+        ticket: &Ticket,
+        transfer: &TicketTransfer,
+        event: &Event,
+        tier: &TicketTier,
+    ) -> laravel::Result<Self> {
+        let pass_url = url::signed_route(ticket_passes::show, &ticket.code)?;
+        let calendar_url = url::signed_route(ticket_calendars::show, &ticket.code)?;
+        let ics = calendar::build_ticket_invite(event, ticket, &pass_url);
+        let filename = calendar::ticket_invite_filename(event, ticket);
+        let calendar_invite = Attachment::from_bytes(ics, filename).content_type("text/calendar");
+
+        Ok(Self {
+            event_title: event.title.clone(),
+            ticket_code: ticket.code.clone(),
+            attendee_name: ticket.attendee_name.clone(),
+            from_name: transfer.from_name.clone(),
+            tier_name: tier.name.clone(),
+            event_date: calendar::format_event_schedule(event),
+            venue_location: calendar::format_location(&event.venue, &event.city),
+            pass_url,
+            calendar_url,
+            calendar_invite,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct RecoveredOrderItem {
     pub order_reference: String,
@@ -75,7 +122,11 @@ pub struct TicketRecovery {
 
 impl TicketRecovery {
     pub fn for_orders(email: String, orders: &[Order]) -> laravel::Result<Self> {
-        let mut items = Vec::with_capacity(orders.len());
+        Self::for_orders_and_tickets(email, orders, &[])
+    }
+
+    pub fn for_orders_and_tickets(email: String, orders: &[Order], tickets: &[Ticket]) -> laravel::Result<Self> {
+        let mut items = Vec::with_capacity(orders.len() + tickets.len());
 
         for order in orders {
             let event = &order.event;
@@ -88,6 +139,21 @@ impl TicketRecovery {
                 event_date: calendar::format_event_schedule(event),
                 quantity: order.quantity,
                 total_display: calendar::format_money(order.total_sen, &event.currency),
+                pass_url,
+            });
+        }
+
+        for ticket in tickets {
+            let event = &ticket.event;
+            let pass_url = url::signed_route(ticket_passes::show, &ticket.code)?;
+
+            items.push(RecoveredOrderItem {
+                order_reference: ticket.code.clone(),
+                event_title: event.title.clone(),
+                venue_location: calendar::format_location(&event.venue, &event.city),
+                event_date: calendar::format_event_schedule(event),
+                quantity: 1,
+                total_display: "Transferred Pass".to_owned(),
                 pass_url,
             });
         }
