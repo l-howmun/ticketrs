@@ -63,6 +63,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
             cover_image_path: duplicated_cover.clone(),
             payment_qr_path: duplicated_qr.clone(),
             max_capacity: event.max_capacity,
+            send_reminders: event.send_reminders,
             published: true,
         })
         .await?;

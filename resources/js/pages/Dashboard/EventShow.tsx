@@ -23,6 +23,7 @@ import { useState, type FormEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
+import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
 import PromoCodesPanel from '../../components/PromoCodesPanel';
 import RegistrationQuestionsEditor from '../../components/RegistrationQuestionsEditor';
 import WaitlistAndBroadcastPanel from '../../components/WaitlistAndBroadcastPanel';
@@ -51,10 +52,13 @@ import {
     type OrderAnswer,
     type OrderStatus,
     type PromoCodeRecord,
+    type ReminderSummary,
     type SharedPageProps,
     type TicketTier,
     type TicketTransferRow,
     type WaitlistEntry,
+    type WebhookDeliveryRecord,
+    type WebhookEndpointRecord,
 } from '../../types/ticketing';
 
 interface OrderRow {
@@ -111,6 +115,9 @@ interface Props {
         totalAllocated: number;
         sharedRemaining: number | null;
     };
+    reminderSummary?: ReminderSummary;
+    webhookEndpoints?: WebhookEndpointRecord[];
+    webhookDeliveries?: WebhookDeliveryRecord[];
     questions: EventQuestion[];
     promoCodes: PromoCodeRecord[];
     pendingOrders: OrderRow[];
@@ -147,6 +154,9 @@ export default function EventShow({
     event,
     tiers,
     capacitySummary,
+    reminderSummary,
+    webhookEndpoints = [],
+    webhookDeliveries = [],
     questions,
     promoCodes,
     pendingOrders,
@@ -330,6 +340,13 @@ export default function EventShow({
                             <Badge tone={event.is_free ? 'info' : 'brand'}>
                                 {event.is_free ? 'Free RSVP Event' : `Paid · ${event.payment_provider}`}
                             </Badge>
+                            {reminderSummary && (
+                                <Badge tone={reminderSummary.enabled ? 'neutral' : 'warning'} mono>
+                                    {reminderSummary.enabled
+                                        ? `24h Reminders On (${reminderSummary.sentCount}/${reminderSummary.sentCount + reminderSummary.pendingCount} sent)`
+                                        : '24h Reminders Off'}
+                                </Badge>
+                            )}
                         </div>
                         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">{event.title}</h1>
                         <p className="mt-1 text-xs text-ink-muted">
@@ -983,6 +1000,15 @@ export default function EventShow({
                     unnotifiedWaitlistCount={unnotifiedWaitlistCount}
                     paidRecipientCount={paidRecipientCount}
                     broadcasts={broadcasts}
+                    locale={locale}
+                />
+            </div>
+
+            <div className="below-fold-section mt-6">
+                <OrganizerWebhooksPanel
+                    event={event}
+                    endpoints={webhookEndpoints}
+                    deliveries={webhookDeliveries}
                     locale={locale}
                 />
             </div>

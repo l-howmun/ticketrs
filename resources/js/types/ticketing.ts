@@ -69,7 +69,46 @@ export interface EventRecord {
     payment_reference: string | null;
     payment_instructions: string | null;
     max_capacity?: number | null;
+    send_reminders?: boolean;
     published: boolean;
+}
+
+export type WebhookEventType = 'order.paid' | 'order.voided' | 'ticket.checked_in' | 'ticket.transferred';
+
+export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
+
+export interface WebhookEndpointRecord {
+    id: number;
+    event_id: number;
+    url: string;
+    events: string[];
+    is_active: boolean;
+    description: string | null;
+    secret_hint: string;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface WebhookDeliveryRecord {
+    id: number;
+    webhook_endpoint_id: number;
+    endpoint_url: string;
+    delivery_id: string;
+    event_type: string;
+    status: WebhookDeliveryStatus;
+    attempts: number;
+    response_status: number | null;
+    response_excerpt: string | null;
+    error_message: string | null;
+    last_attempted_at: string | null;
+    delivered_at: string | null;
+    created_at: string;
+}
+
+export interface ReminderSummary {
+    enabled: boolean;
+    sentCount: number;
+    pendingCount: number;
 }
 
 export type TierSalesStatus = 'on_sale' | 'scheduled' | 'ended' | 'sold_out';

@@ -17,6 +17,7 @@ pub struct Ticket {
     #[default]
     pub transfer_count: i32,
     pub transferred_at: Option<Timestamp>,
+    pub reminder_sent_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -58,6 +59,7 @@ impl TicketFactory {
             checked_in_at: None::<Timestamp>,
             transfer_count: 0_i32,
             transferred_at: None::<Timestamp>,
+            reminder_sent_at: None::<Timestamp>,
         })
     }
 }

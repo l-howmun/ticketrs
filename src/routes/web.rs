@@ -9,7 +9,7 @@ use crate::http::handlers::{
     order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
     order_ticket_transfers, order_tickets, order_voids, orders, passwords, payment_qr_images, payment_settings,
     promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries,
-    ticket_transfers, tier_unlocks, waitlists, web_manifests,
+    ticket_transfers, tier_unlocks, waitlists, web_manifests, webhook_deliveries, webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -167,6 +167,27 @@ pub fn routes(route: &mut Router) {
         route
             .post("/dashboard/events/{event}/broadcasts", event_broadcasts::store)
             .middleware(Throttle::per_hour(5).bucket("event_broadcasts"));
+        route.post("/dashboard/events/{event}/webhooks", webhook_endpoints::store);
+        route.put(
+            "/dashboard/events/{event}/webhooks/{endpoint}",
+            webhook_endpoints::update,
+        );
+        route.delete(
+            "/dashboard/events/{event}/webhooks/{endpoint}",
+            webhook_endpoints::destroy,
+        );
+        route
+            .post(
+                "/dashboard/events/{event}/webhooks/{endpoint}/test",
+                webhook_tests::store,
+            )
+            .middleware(Throttle::per_minute(10).bucket("webhook_test"));
+        route
+            .post(
+                "/dashboard/events/{event}/webhook-deliveries/{delivery}/redeliver",
+                webhook_deliveries::store,
+            )
+            .middleware(Throttle::per_minute(15).bucket("webhook_redeliver"));
         route.put("/dashboard/events/{event}/tickets/{ticket}", dashboard_tickets::update);
         route.post(
             "/dashboard/events/{event}/tickets/{ticket}/transfers",

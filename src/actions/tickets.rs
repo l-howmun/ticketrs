@@ -236,6 +236,15 @@ pub async fn transfer_ticket(
         }
     }
 
+    if let Err(error) = (crate::events::TicketTransferred {
+        transfer_id: transfer.id,
+    })
+    .dispatch()
+    .await
+    {
+        tracing::error!(%error, transfer_id = transfer.id, "Failed to dispatch TicketTransferred event");
+    }
+
     Ok((updated_ticket, transfer))
 }
 

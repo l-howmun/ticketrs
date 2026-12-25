@@ -10,6 +10,7 @@ mod ticket_tier;
 mod ticket_transfer;
 mod user;
 mod waitlist_entry;
+mod webhook_endpoint;
 
 pub use check_in_audit::{CheckInAudit, CheckInAuditAction, CheckInAuditView};
 pub use event::{Event, EventFactory, EventPolicy};
@@ -23,3 +24,7 @@ pub use ticket_tier::{MAX_ACCESS_CODE_LEN, PublicTicketTierView, TicketTier, Tic
 pub use ticket_transfer::{TicketTransfer, TicketTransferView};
 pub use user::{User, UserFactory};
 pub use waitlist_entry::{WaitlistEntry, WaitlistEntryFactory, WaitlistEntryView};
+pub use webhook_endpoint::{
+    WebhookDelivery, WebhookDeliveryStatus, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointFactory,
+    WebhookEndpointView, WebhookEventType,
+};

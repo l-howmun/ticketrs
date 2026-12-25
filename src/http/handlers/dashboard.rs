@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::Authenticated;
 use laravel::config::Section;
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -15,6 +16,7 @@ use crate::models::{
     CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
     EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView,
     Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus, User, WaitlistEntry, WaitlistEntryView,
+    WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
 };
 use crate::support::media;
 
@@ -562,6 +564,52 @@ pub async fn show(
         })
         .collect();
 
+    let webhook_endpoints_raw = WebhookEndpoint::query()
+        .filter(WebhookEndpoint::event_id.eq(event.id))
+        .order_by(WebhookEndpoint::created_at.desc())
+        .order_by(WebhookEndpoint::id.desc())
+        .get()
+        .await?;
+    let endpoint_urls: HashMap<i64, String> = webhook_endpoints_raw
+        .iter()
+        .map(|endpoint| (endpoint.id, endpoint.url.clone()))
+        .collect();
+    let webhook_endpoints: Vec<WebhookEndpointView> = webhook_endpoints_raw
+        .into_iter()
+        .map(WebhookEndpointView::from)
+        .collect();
+
+    let webhook_deliveries: Vec<WebhookDeliveryView> = WebhookDelivery::query()
+        .filter(WebhookDelivery::event_id.eq(event.id))
+        .order_by(WebhookDelivery::created_at.desc())
+        .order_by(WebhookDelivery::id.desc())
+        .limit(25)
+        .get()
+        .await?
+        .into_iter()
+        .map(|delivery| {
+            let url = endpoint_urls
+                .get(&delivery.webhook_endpoint_id)
+                .cloned()
+                .unwrap_or_else(|| "Deleted endpoint".to_owned());
+            WebhookDeliveryView::from_delivery(delivery, url)
+        })
+        .collect();
+
+    let reminders_sent_count = db::query!(
+        "SELECT COUNT(*)
+         FROM tickets
+         INNER JOIN orders ON orders.id = tickets.order_id
+         WHERE tickets.event_id = {event.id}
+           AND orders.status = 'paid'
+           AND tickets.reminder_sent_at IS NOT NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .unwrap_or(0)
+    .max(0) as u64;
+    let reminders_pending_count = tickets_issued.saturating_sub(reminders_sent_count);
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
@@ -572,6 +620,13 @@ pub async fn show(
                 "totalAllocated": total_allocated,
                 "sharedRemaining": shared_remaining,
             }),
+            reminderSummary => json!({
+                "enabled": event.send_reminders,
+                "sentCount": reminders_sent_count,
+                "pendingCount": reminders_pending_count,
+            }),
+            webhookEndpoints => webhook_endpoints,
+            webhookDeliveries => webhook_deliveries,
             questions,
             promoCodes => promo_codes,
             pendingOrders => pending_orders,

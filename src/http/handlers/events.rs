@@ -118,11 +118,17 @@ pub struct StoreEvent {
     pub payment_instructions: Option<String>,
     #[validate(min_value(1), max_value(1000000))]
     pub max_capacity: Option<i32>,
+    #[serde(default = "default_true")]
+    pub send_reminders: bool,
     pub published: Option<bool>,
     pub cover_image: Option<UploadedFile>,
     pub payment_qr: Option<UploadedFile>,
     #[validate(required, min_items(1), max_items(10))]
     pub tiers: Vec<StoreTierInput>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[laravel::input]
@@ -180,6 +186,8 @@ pub struct UpdateEvent {
     pub payment_instructions: Option<String>,
     #[validate(min_value(1), max_value(1000000))]
     pub max_capacity: Option<i32>,
+    #[serde(default = "default_true")]
+    pub send_reminders: bool,
     #[serde(default)]
     pub published: bool,
     #[validate(required, min_items(1), max_items(10))]
@@ -393,6 +401,7 @@ pub async fn store(
             cover_image_path: cover_image_path.clone(),
             payment_qr_path: payment_qr_path.clone(),
             max_capacity: form.max_capacity,
+            send_reminders: form.send_reminders,
             published,
         })
         .await?;
@@ -774,6 +783,7 @@ pub async fn update(
             payment_reference: payment_reference.clone(),
             payment_instructions: payment_instructions.clone(),
             max_capacity: form.max_capacity,
+            send_reminders: form.send_reminders,
             published: form.published,
         })
         .await?;

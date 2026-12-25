@@ -10,7 +10,7 @@ use laravel::workflow;
 use serde::{Deserialize, Serialize};
 
 use crate::config::ticketing::Ticketing;
-use crate::events::OrderPaid;
+use crate::events::{OrderPaid, OrderVoided};
 use crate::models::{
     Event, EventQuestion, Order, OrderAnswer, OrderStatus, PromoCode, QuestionFieldType, Ticket, TicketTier,
 };
@@ -656,10 +656,13 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
     })
     .await?;
 
-    if matches!(outcome, VoidOutcome::Voided(_))
-        && let Err(error) = crate::http::handlers::waitlists::dispatch_if_reopened(event_id).await
-    {
-        tracing::error!(event_id, %error, "Failed to dispatch waitlist notifications after voiding order");
+    if matches!(outcome, VoidOutcome::Voided(_)) {
+        if let Err(error) = (OrderVoided { order_id }).dispatch().await {
+            tracing::error!(order_id, %error, "Failed to dispatch OrderVoided event");
+        }
+        if let Err(error) = crate::http::handlers::waitlists::dispatch_if_reopened(event_id).await {
+            tracing::error!(event_id, %error, "Failed to dispatch waitlist notifications after voiding order");
+        }
     }
 
     Ok(outcome)
