@@ -25,6 +25,9 @@ impl inertia::Middleware for HandleInertiaRequests {
                     "avatar": u.avatar,
                     "is_admin": u.is_admin,
                     "provider": u.provider,
+                    "organizer_handle": u.organizer_handle,
+                    "is_approved_organizer": u.is_approved_organizer,
+                    "can_publish_events": u.can_publish_events(ticketing),
                 })),
             }),
             site => json!({
@@ -37,6 +40,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "brandColor": ticketing.normalized_brand_color(),
                 "showPoweredBy": ticketing.show_powered_by,
                 "allowRegistration": ticketing.allow_registration,
+                "requireOrganizerApproval": ticketing.require_organizer_approval,
                 "sandboxEnabled": ticketing.sandbox_enabled(),
                 "socialProviders": social.enabled(),
             }),

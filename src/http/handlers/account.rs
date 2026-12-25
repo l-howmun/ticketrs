@@ -1,5 +1,6 @@
 use laravel::auth::Authenticated;
 use laravel::auth::social::Provider;
+use laravel::config::Section;
 use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::inertia::{self, Page, props};
@@ -9,6 +10,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde_json::json;
 
+use crate::config::ticketing::Ticketing;
 use crate::models::User;
 
 #[laravel::input]
@@ -19,6 +21,12 @@ pub struct UpdateProfileInput {
     #[transform(lowercase)]
     #[validate(required, email, max_length(160))]
     pub email: String,
+    #[validate(max_length(40))]
+    pub organizer_handle: Option<String>,
+    #[validate(max_length(500))]
+    pub organizer_bio: Option<String>,
+    #[validate(max_length(255))]
+    pub organizer_website: Option<String>,
     pub current_password: Option<Password>,
 }
 
@@ -30,7 +38,8 @@ pub struct UpdatePasswordInput {
     pub password: Password,
 }
 
-pub async fn edit(Authenticated(user): Authenticated<User>) -> Page {
+pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<Ticketing>) -> Page {
+    let can_publish_events = user.can_publish_events(&ticketing);
     inertia::render(
         "Dashboard/Account",
         props! {
@@ -40,6 +49,11 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> Page {
                 "hasPassword": user.password.is_some(),
                 "provider": user.provider,
                 "isAdmin": user.is_admin,
+                "organizerHandle": user.organizer_handle,
+                "organizerBio": user.organizer_bio,
+                "organizerWebsite": user.organizer_website,
+                "isApprovedOrganizer": user.is_approved_organizer,
+                "canPublishEvents": can_publish_events,
             }),
         },
     )
@@ -51,6 +65,49 @@ pub async fn update_profile(
 ) -> laravel::Result<Redirect> {
     let email = form.email.trim().to_lowercase();
     let email_changed = email != user.email.to_lowercase();
+
+    let organizer_handle = match form
+        .organizer_handle
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => match User::normalize_handle(raw) {
+            Ok(normalized) => Some(normalized),
+            Err(message) => invalid!(organizer_handle => message),
+        },
+        None => None,
+    };
+
+    let organizer_bio = form
+        .organizer_bio
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+
+    let organizer_website = match form
+        .organizer_website
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => match User::normalize_website(raw) {
+            Ok(normalized) => Some(normalized),
+            Err(message) => invalid!(organizer_website => message),
+        },
+        None => None,
+    };
+
+    if let Some(ref handle) = organizer_handle {
+        let taken = User::query()
+            .filter(User::organizer_handle.eq(handle.as_str()) & User::id.ne(user.id))
+            .exists()
+            .await?;
+        if taken {
+            invalid!(organizer_handle => "That organizer handle is already taken.");
+        }
+    }
 
     if email_changed {
         let Some(ref existing_hash) = user.password else {
@@ -78,6 +135,9 @@ pub async fn update_profile(
         let result = update!(user {
             name: &form.name,
             email: &email,
+            organizer_handle: organizer_handle.clone(),
+            organizer_bio: organizer_bio.clone(),
+            organizer_website: organizer_website.clone(),
             email_verified_at: None::<Timestamp>,
             provider: None::<Provider>,
             provider_id: None::<String>,
@@ -86,12 +146,29 @@ pub async fn update_profile(
 
         if let Err(err) = result {
             if db::is_unique_violation(&err) {
+                let message = err.to_string().to_lowercase();
+                if message.contains("organizer_handle") {
+                    invalid!(organizer_handle => "That organizer handle is already taken.");
+                }
                 invalid!(email => "This email address is already in use.");
             }
             return Err(err);
         }
     } else {
-        update!(user { name: &form.name }).await?;
+        let result = update!(user {
+            name: &form.name,
+            organizer_handle: organizer_handle.clone(),
+            organizer_bio: organizer_bio.clone(),
+            organizer_website: organizer_website.clone(),
+        })
+        .await;
+
+        if let Err(err) = result {
+            if db::is_unique_violation(&err) {
+                invalid!(organizer_handle => "That organizer handle is already taken.");
+            }
+            return Err(err);
+        }
     }
 
     inertia::flash("toast", "Account profile updated.")?;

@@ -28,6 +28,10 @@ pub struct Ticketing {
     #[env("TICKET_ALLOW_REGISTRATION", default = true)]
     pub allow_registration: bool,
 
+    /// When true, newly registered non-admin organizers must be approved before publishing events or appearing on `/o/{handle}`.
+    #[env("TICKET_REQUIRE_ORGANIZER_APPROVAL", default = false)]
+    pub require_organizer_approval: bool,
+
     #[env("TICKET_ENABLE_SANDBOX_PAYMENTS", default = false)]
     pub enable_sandbox_payments: bool,
 

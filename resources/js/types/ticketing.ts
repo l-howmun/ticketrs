@@ -5,6 +5,9 @@ export interface AuthUser {
     avatar: string | null;
     is_admin: boolean;
     provider: string | null;
+    organizer_handle?: string | null;
+    is_approved_organizer?: boolean;
+    can_publish_events?: boolean;
 }
 
 export interface SiteConfig {
@@ -17,6 +20,7 @@ export interface SiteConfig {
     brandColor: string | null;
     showPoweredBy: boolean;
     allowRegistration: boolean;
+    requireOrganizerApproval?: boolean;
     sandboxEnabled: boolean;
     socialProviders: string[];
 }
@@ -43,6 +47,7 @@ export interface EventCard {
     timezone: string;
     currency: string;
     organizer_name: string;
+    organizer_handle?: string | null;
     is_free: boolean;
     payment_provider: string;
     cover_image_url: string | null;

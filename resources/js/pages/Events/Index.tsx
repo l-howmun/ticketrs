@@ -101,7 +101,19 @@ function EventCardItem({
                         </div>
                         <div className="flex items-center gap-2">
                             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
-                            <span>By {event.organizer_name}</span>
+                            <span>
+                                By{' '}
+                                {event.organizer_handle ? (
+                                    <Link
+                                        href={`/o/${event.organizer_handle}`}
+                                        className="font-medium text-ink-secondary transition-colors hover:text-brand-text"
+                                    >
+                                        {event.organizer_name}
+                                    </Link>
+                                ) : (
+                                    event.organizer_name
+                                )}
+                            </span>
                         </div>
                     </div>
                 </div>

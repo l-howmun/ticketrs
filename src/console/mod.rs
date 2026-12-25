@@ -1,3 +1,4 @@
+mod approve_user;
 mod create_user;
 mod expire_holds;
 mod make_admin;

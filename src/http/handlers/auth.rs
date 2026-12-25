@@ -92,6 +92,7 @@ pub async fn register(
     // Leave email_verified_at unset until verified so unverified accounts cannot pre-hijack OAuth logins.
     let user = db::transaction(async |_tx| {
         let is_admin = ticketing.first_user_is_admin && !User::query().exists().await?;
+        let is_approved_organizer = is_admin || !ticketing.require_organizer_approval;
 
         create!(User {
             name: &form.name,
@@ -99,6 +100,7 @@ pub async fn register(
             password: &form.password,
             email_verified_at: None::<Timestamp>,
             is_admin,
+            is_approved_organizer,
         })
         .await
     })
@@ -106,7 +108,12 @@ pub async fn register(
 
     auth.login(&user).remember(true).await?;
 
-    inertia::flash("toast", "Organizer account created! You're ready to host events.")?;
+    let toast = if user.can_publish_events(&ticketing) {
+        "Organizer account created! You're ready to host events."
+    } else {
+        "Account created! You can prepare draft events now — publishing unlocks once an admin approves your organizer account."
+    };
+    inertia::flash("toast", toast)?;
 
     Ok(redirect!(dashboard::index))
 }
