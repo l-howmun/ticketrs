@@ -40,6 +40,7 @@ pub mod ticket_check_ins;
 pub mod ticket_passes;
 pub mod ticket_recoveries;
 pub mod ticket_transfers;
+pub mod tier_unlocks;
 pub mod waitlists;
 pub mod web_manifests;
 pub mod webhook_events;

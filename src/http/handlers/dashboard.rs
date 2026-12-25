@@ -14,7 +14,7 @@ use crate::http::handlers::check_ins;
 use crate::models::{
     CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
     EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView,
-    Ticket, TicketTier, TicketTransfer, TicketTransferView, User, WaitlistEntry, WaitlistEntryView,
+    Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
 
@@ -27,6 +27,25 @@ pub struct EventDashboardQuery {
     pub orders_q: Option<String>,
     #[validate(max_length(100))]
     pub attendees_q: Option<String>,
+}
+
+#[derive(Serialize)]
+struct OrganizerTierRow {
+    id: i64,
+    event_id: i64,
+    name: String,
+    description: Option<String>,
+    price_sen: i64,
+    capacity: i32,
+    remaining: i32,
+    effective_remaining: i32,
+    max_per_order: i32,
+    sort_order: i32,
+    sales_start_at: Option<String>,
+    sales_end_at: Option<String>,
+    is_hidden: bool,
+    access_code: Option<String>,
+    sales_status: TierSalesStatus,
 }
 
 #[derive(Serialize)]
@@ -133,8 +152,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
     let mut grand_checked_in = 0_u64;
 
     for event in events {
-        let total_capacity: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.capacity)).sum();
-        let total_remaining: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.remaining)).sum();
+        let total_capacity = event.all_effective_capacity(&event.ticket_tiers);
+        let total_remaining = event.all_effective_remaining(&event.ticket_tiers);
 
         let (tickets_issued, tickets_checked_in) = check_in_actions::paid_check_in_stats(event.id).await?;
 
@@ -515,11 +534,44 @@ pub async fn show(
         url::to(&format!("/api/webhooks/{}", event.payment_provider))
     };
 
+    let now_ts = laravel::now().timestamp();
+    let total_allocated = Event::total_allocated(&tiers);
+    let shared_remaining = event.shared_remaining(&tiers);
+    let tier_rows: Vec<OrganizerTierRow> = tiers
+        .into_iter()
+        .map(|tier| {
+            let effective_remaining = tier.effective_remaining(shared_remaining);
+            let sales_status = tier.sales_status_at(now_ts, shared_remaining);
+            OrganizerTierRow {
+                id: tier.id,
+                event_id: tier.event_id,
+                name: tier.name,
+                description: tier.description,
+                price_sen: tier.price_sen,
+                capacity: tier.capacity,
+                remaining: tier.remaining,
+                effective_remaining,
+                max_per_order: tier.max_per_order,
+                sort_order: tier.sort_order,
+                sales_start_at: tier.sales_start_at.map(|ts| ts.to_string()),
+                sales_end_at: tier.sales_end_at.map(|ts| ts.to_string()),
+                is_hidden: tier.is_hidden,
+                access_code: tier.access_code,
+                sales_status,
+            }
+        })
+        .collect();
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
             event,
-            tiers,
+            tiers => tier_rows,
+            capacitySummary => json!({
+                "maxCapacity": event.max_capacity,
+                "totalAllocated": total_allocated,
+                "sharedRemaining": shared_remaining,
+            }),
             questions,
             promoCodes => promo_codes,
             pendingOrders => pending_orders,

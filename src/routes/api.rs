@@ -4,12 +4,15 @@ use serde_json::json;
 
 use crate::http::handlers::{
     api_events, api_reservations, check_in_reversals, check_in_syncs, check_ins, scanner_manifests, stripe_webhooks,
-    webhook_events,
+    tier_unlocks, webhook_events,
 };
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
     route.get("/events/{event}", api_events::show);
+    route
+        .post("/events/{event}/tier-unlocks", tier_unlocks::store)
+        .middleware(Throttle::per_minute(20).bucket("tier_unlock"));
     route
         .post("/events/{event}/reserve", api_reservations::store)
         .middleware(Throttle::per_minute(15).bucket("reserve"));

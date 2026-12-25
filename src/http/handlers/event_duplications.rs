@@ -62,11 +62,21 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
             payment_instructions: event.payment_instructions.clone(),
             cover_image_path: duplicated_cover.clone(),
             payment_qr_path: duplicated_qr.clone(),
+            max_capacity: event.max_capacity,
             published: true,
         })
         .await?;
 
         for tier in &tiers {
+            let new_sales_start_at = tier
+                .sales_start_at
+                .map(|ts| laravel::time::Timestamp::from_second(ts.as_second() + 7 * 86_400))
+                .transpose()?;
+            let new_sales_end_at = tier
+                .sales_end_at
+                .map(|ts| laravel::time::Timestamp::from_second(ts.as_second() + 7 * 86_400))
+                .transpose()?;
+
             create!(TicketTier {
                 event_id: cloned.id,
                 name: tier.name.clone(),
@@ -76,6 +86,10 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
                 remaining: tier.capacity,
                 max_per_order: tier.max_per_order,
                 sort_order: tier.sort_order,
+                sales_start_at: new_sales_start_at,
+                sales_end_at: new_sales_end_at,
+                is_hidden: tier.is_hidden,
+                access_code: tier.access_code.clone(),
             })
             .await?;
         }

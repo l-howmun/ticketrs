@@ -23,6 +23,7 @@ async fn hold_workflow_expires_and_returns_inventory_after_timeout(app: Applicat
             quantity: 3,
             client_ip: "203.0.113.10".to_owned(),
             promo_code: None,
+            access_code: None,
             answers: Default::default(),
         })
         .await
@@ -73,6 +74,7 @@ async fn hold_workflow_confirms_and_issues_tickets_on_payment_signal(app: Applic
             quantity: 2,
             client_ip: "203.0.113.10".to_owned(),
             promo_code: None,
+            access_code: None,
             answers: Default::default(),
         })
         .await

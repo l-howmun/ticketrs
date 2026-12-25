@@ -16,7 +16,10 @@ use serde_json::json;
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{dashboard, waitlists};
-use crate::models::{Event, EventPolicy, EventQuestion, EventQuestionView, Order, Ticket, TicketTier, User};
+use crate::models::{
+    Event, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order, PublicTicketTierView, Ticket,
+    TicketTier, User,
+};
 use crate::support::media;
 
 const DEFAULT_MAX_PER_ORDER: i32 = 5;
@@ -55,6 +58,10 @@ struct EditTierRow {
     max_per_order: i32,
     sort_order: i32,
     has_orders: bool,
+    sales_start_at_local: Option<String>,
+    sales_end_at_local: Option<String>,
+    is_hidden: bool,
+    access_code: Option<String>,
 }
 
 #[laravel::input]
@@ -69,6 +76,14 @@ pub struct StoreTierInput {
     pub capacity: i32,
     #[validate(min_value(1), max_value(20))]
     pub max_per_order: Option<i32>,
+    #[validate(max_length(64))]
+    pub sales_start_at: Option<String>,
+    #[validate(max_length(64))]
+    pub sales_end_at: Option<String>,
+    #[serde(default)]
+    pub is_hidden: bool,
+    #[validate(max_length(40))]
+    pub access_code: Option<String>,
 }
 
 #[laravel::input]
@@ -101,6 +116,8 @@ pub struct StoreEvent {
     pub payment_reference: Option<String>,
     #[validate(max_length(1000))]
     pub payment_instructions: Option<String>,
+    #[validate(min_value(1), max_value(1000000))]
+    pub max_capacity: Option<i32>,
     pub published: Option<bool>,
     pub cover_image: Option<UploadedFile>,
     pub payment_qr: Option<UploadedFile>,
@@ -121,6 +138,14 @@ pub struct UpdateTierInput {
     pub capacity: i32,
     #[validate(min_value(1), max_value(20))]
     pub max_per_order: Option<i32>,
+    #[validate(max_length(64))]
+    pub sales_start_at: Option<String>,
+    #[validate(max_length(64))]
+    pub sales_end_at: Option<String>,
+    #[serde(default)]
+    pub is_hidden: bool,
+    #[validate(max_length(40))]
+    pub access_code: Option<String>,
 }
 
 #[laravel::input]
@@ -153,6 +178,8 @@ pub struct UpdateEvent {
     pub payment_reference: Option<String>,
     #[validate(max_length(1000))]
     pub payment_instructions: Option<String>,
+    #[validate(min_value(1), max_value(1000000))]
+    pub max_capacity: Option<i32>,
     #[serde(default)]
     pub published: bool,
     #[validate(required, min_items(1), max_items(10))]
@@ -177,11 +204,11 @@ pub async fn index() -> laravel::Result<Page> {
 
     for event in events {
         let is_past = event.ends_at.unwrap_or(event.starts_at) < now_ts;
-        let tiers = event.ticket_tiers.iter();
-        let min_price_sen = tiers.clone().map(|t| t.price_sen).min().unwrap_or(0);
-        let total_capacity: i64 = tiers.clone().map(|t| i64::from(t.capacity)).sum();
-        let total_remaining: i64 = tiers.clone().map(|t| i64::from(t.remaining)).sum();
-        let tiers_count = event.ticket_tiers.len();
+        let public_tiers: Vec<&TicketTier> = event.ticket_tiers.iter().filter(|t| !t.is_hidden).collect();
+        let min_price_sen = public_tiers.iter().map(|t| t.price_sen).min().unwrap_or(0);
+        let total_capacity = event.public_effective_capacity(&event.ticket_tiers);
+        let total_remaining = event.public_effective_remaining(&event.ticket_tiers, now_ts);
+        let tiers_count = public_tiers.len();
 
         let card = EventCard {
             id: event.id,
@@ -287,6 +314,23 @@ pub async fn store(
     Valid(form): Valid<StoreEvent>,
 ) -> laravel::Result<Redirect> {
     let (starts_at, ends_at) = parse_schedule(&form.starts_at, form.ends_at.as_deref(), &form.timezone)?;
+    let mut tier_errors = InvalidInput::new();
+    let mut parsed_tiers = Vec::with_capacity(form.tiers.len());
+    for (index, tier) in form.tiers.iter().enumerate() {
+        parsed_tiers.push(validate_tier_options(
+            index,
+            tier.sales_start_at.as_deref(),
+            tier.sales_end_at.as_deref(),
+            tier.is_hidden,
+            tier.access_code.as_deref(),
+            &form.timezone,
+            &mut tier_errors,
+        ));
+    }
+    if !tier_errors.is_empty() {
+        return Err(tier_errors.into());
+    }
+
     let validated_cover = match form.cover_image.as_ref() {
         Some(file) => Some(media::validate_uploaded_image(file, media::MAX_COVER_BYTES, "cover_image").await?),
         None => None,
@@ -348,6 +392,7 @@ pub async fn store(
             },
             cover_image_path: cover_image_path.clone(),
             payment_qr_path: payment_qr_path.clone(),
+            max_capacity: form.max_capacity,
             published,
         })
         .await?;
@@ -355,6 +400,7 @@ pub async fn store(
         for (index, tier) in form.tiers.iter().enumerate() {
             let price_sen = if form.is_free { 0 } else { tier.price_sen };
             let max_per_order = tier.max_per_order.unwrap_or(DEFAULT_MAX_PER_ORDER);
+            let (sales_start_at, sales_end_at, access_code) = parsed_tiers[index].clone();
 
             create!(TicketTier {
                 event_id: event.id,
@@ -365,6 +411,10 @@ pub async fn store(
                 remaining: tier.capacity,
                 max_per_order,
                 sort_order: index as i32,
+                sales_start_at,
+                sales_end_at,
+                is_hidden: tier.is_hidden,
+                access_code,
             })
             .await?;
         }
@@ -410,6 +460,16 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         .order_by(TicketTier::id.asc())
         .get()
         .await?;
+
+    let now_ts = laravel::now().timestamp();
+    let shared_remaining = event.shared_remaining(&tiers);
+    let total_allocated = Event::total_allocated(&tiers);
+    let has_hidden_tiers = tiers.iter().any(|t| t.is_hidden);
+    let public_tiers: Vec<PublicTicketTierView> = tiers
+        .into_iter()
+        .filter(|t| !t.is_hidden)
+        .map(|t| PublicTicketTierView::from_tier(t, now_ts, shared_remaining))
+        .collect();
 
     let questions: Vec<EventQuestionView> = EventQuestion::query()
         .filter(EventQuestion::event_id.eq(event.id))
@@ -464,7 +524,13 @@ pub async fn show(auth: Auth<User>, event: Event) -> laravel::Result<Page> {
         "Events/Show",
         props! {
             event,
-            tiers,
+            tiers => public_tiers,
+            capacityInfo => json!({
+                "maxCapacity": event.max_capacity,
+                "sharedRemaining": shared_remaining,
+                "totalAllocated": total_allocated,
+                "hasHiddenTiers": has_hidden_tiers,
+            }),
             questions,
             coverImageUrl => cover_image_url,
             canManage => can_manage,
@@ -504,6 +570,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
 
     let orders_count = Order::query().filter(Order::event_id.eq(event.id)).count().await?;
     let tickets_count = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
+    let total_allocated = Event::total_allocated(&tiers);
 
     let tier_rows: Vec<EditTierRow> = tiers
         .into_iter()
@@ -518,6 +585,10 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
             max_per_order: tier.max_per_order,
             sort_order: tier.sort_order,
             has_orders: tiers_with_orders.contains(&tier.id),
+            sales_start_at_local: tier.sales_start_at.map(|ts| format_local_datetime(ts, &event.timezone)),
+            sales_end_at_local: tier.sales_end_at.map(|ts| format_local_datetime(ts, &event.timezone)),
+            is_hidden: tier.is_hidden,
+            access_code: tier.access_code,
         })
         .collect();
 
@@ -545,6 +616,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, event: Event) -> lar
             activity => json!({
                 "ordersCount": orders_count,
                 "ticketsCount": tickets_count,
+                "totalAllocated": total_allocated,
             }),
             media => json!({
                 "coverImageUrl": cover_image_url,
@@ -563,6 +635,23 @@ pub async fn update(
     user.authorize(EventPolicy::manage, &event).await?;
 
     let (starts_at, ends_at) = parse_schedule(&form.starts_at, form.ends_at.as_deref(), &form.timezone)?;
+    let mut tier_errors = InvalidInput::new();
+    let mut parsed_tiers = Vec::with_capacity(form.tiers.len());
+    for (index, tier) in form.tiers.iter().enumerate() {
+        parsed_tiers.push(validate_tier_options(
+            index,
+            tier.sales_start_at.as_deref(),
+            tier.sales_end_at.as_deref(),
+            tier.is_hidden,
+            tier.access_code.as_deref(),
+            &form.timezone,
+            &mut tier_errors,
+        ));
+    }
+    if !tier_errors.is_empty() {
+        return Err(tier_errors.into());
+    }
+
     let _ = orders::release_all_expired().await;
 
     let payment_provider = if form.is_free {
@@ -586,16 +675,30 @@ pub async fn update(
     let now_ts = laravel::now().timestamp();
 
     let updated_event = db::transaction(async |tx| {
-        let existing_tiers: HashMap<i64, TicketTier> = TicketTier::query()
+        db::query!(tx, "UPDATE events SET updated_at = {now_ts} WHERE id = {event_id}")
+            .update()
+            .await?;
+
+        let existing_tier_list = TicketTier::query()
             .filter(TicketTier::event_id.eq(event_id))
             .get()
-            .await?
-            .into_iter()
-            .map(|tier| (tier.id, tier))
-            .collect();
+            .await?;
+        let total_allocated = Event::total_allocated(&existing_tier_list);
+
+        let existing_tiers: HashMap<i64, TicketTier> =
+            existing_tier_list.into_iter().map(|tier| (tier.id, tier)).collect();
 
         let mut errors = InvalidInput::new();
         let mut kept_ids = HashSet::new();
+
+        if let Some(max_cap) = form.max_capacity
+            && i64::from(max_cap) < total_allocated
+        {
+            errors.add(
+                "max_capacity",
+                format!("Event capacity cap cannot be less than the {total_allocated} ticket(s) already sold or held."),
+            );
+        }
 
         for (index, tier) in form.tiers.iter().enumerate() {
             let Some(tier_id) = tier.id else {
@@ -670,6 +773,7 @@ pub async fn update(
             payment_provider: payment_provider.clone(),
             payment_reference: payment_reference.clone(),
             payment_instructions: payment_instructions.clone(),
+            max_capacity: form.max_capacity,
             published: form.published,
         })
         .await?;
@@ -685,6 +789,8 @@ pub async fn update(
             let price_sen = if form.is_free { 0 } else { tier.price_sen };
             let max_per_order = tier.max_per_order.unwrap_or(DEFAULT_MAX_PER_ORDER);
             let sort_order = index as i32;
+            let (sales_start_at, sales_end_at, access_code) = parsed_tiers[index].clone();
+            let is_hidden = tier.is_hidden;
 
             if let Some(tier_id) = tier.id {
                 let tier_name = tier.name.clone();
@@ -701,6 +807,10 @@ pub async fn update(
                          remaining = {new_capacity} - (capacity - remaining),
                          max_per_order = {max_per_order},
                          sort_order = {sort_order},
+                         sales_start_at = {sales_start_at},
+                         sales_end_at = {sales_end_at},
+                         is_hidden = {is_hidden},
+                         access_code = {access_code},
                          updated_at = {now_ts}
                      WHERE id = {tier_id}
                        AND event_id = {event_id}
@@ -727,6 +837,10 @@ pub async fn update(
                     remaining: tier.capacity,
                     max_per_order,
                     sort_order,
+                    sales_start_at,
+                    sales_end_at,
+                    is_hidden,
+                    access_code,
                 })
                 .await?;
             }
@@ -824,6 +938,86 @@ fn parse_schedule(
     }
 
     Ok((starts_at.expect("validated starts_at"), ends_at))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_tier_options(
+    index: usize,
+    sales_start_raw: Option<&str>,
+    sales_end_raw: Option<&str>,
+    is_hidden: bool,
+    access_code_raw: Option<&str>,
+    timezone: &str,
+    errors: &mut InvalidInput,
+) -> (Option<Timestamp>, Option<Timestamp>, Option<String>) {
+    let sales_start_at = match sales_start_raw.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(raw) => {
+            let parsed = parse_event_datetime(raw, timezone);
+            if parsed.is_none() {
+                errors.add(
+                    format!("tiers.{index}.sales_start_at"),
+                    "Enter a valid sales start date and time.",
+                );
+            }
+            parsed
+        }
+        None => None,
+    };
+
+    let sales_end_at = match sales_end_raw.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(raw) => {
+            let parsed = parse_event_datetime(raw, timezone);
+            if parsed.is_none() {
+                errors.add(
+                    format!("tiers.{index}.sales_end_at"),
+                    "Enter a valid sales end date and time.",
+                );
+            }
+            parsed
+        }
+        None => None,
+    };
+
+    if let (Some(start), Some(end)) = (sales_start_at, sales_end_at)
+        && end <= start
+    {
+        errors.add(
+            format!("tiers.{index}.sales_end_at"),
+            "Sales end time must be after sales start time.",
+        );
+    }
+
+    let access_code = if is_hidden {
+        let normalized = TicketTier::normalize_access_code(access_code_raw.unwrap_or(""));
+        if normalized.is_empty() {
+            errors.add(
+                format!("tiers.{index}.access_code"),
+                "Access code is required for hidden tiers.",
+            );
+            None
+        } else if normalized.len() > MAX_ACCESS_CODE_LEN {
+            errors.add(
+                format!("tiers.{index}.access_code"),
+                format!("Access code must be {MAX_ACCESS_CODE_LEN} characters or fewer."),
+            );
+            None
+        } else if !normalized
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            errors.add(
+                format!("tiers.{index}.access_code"),
+                "Access code may only contain letters, numbers, hyphens, and underscores.",
+            );
+            None
+        } else {
+            Some(normalized)
+        }
+    } else {
+        None
+    };
+
+    (sales_start_at, sales_end_at, access_code)
 }
 
 pub(crate) fn parse_event_datetime(raw: &str, timezone: &str) -> Option<Timestamp> {

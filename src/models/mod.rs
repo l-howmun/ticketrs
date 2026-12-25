@@ -19,7 +19,7 @@ pub use order::{Order, OrderFactory, OrderStatus};
 pub use order_answer::{OrderAnswer, OrderAnswerView};
 pub use promo_code::{MAX_PROMO_CODE_LEN, PromoCode, PromoCodeFactory, PromoCodeView, PromoDiscountType};
 pub use ticket::{Ticket, TicketFactory};
-pub use ticket_tier::{TicketTier, TicketTierFactory};
+pub use ticket_tier::{MAX_ACCESS_CODE_LEN, PublicTicketTierView, TicketTier, TicketTierFactory, TierSalesStatus};
 pub use ticket_transfer::{TicketTransfer, TicketTransferView};
 pub use user::{User, UserFactory};
 pub use waitlist_entry::{WaitlistEntry, WaitlistEntryFactory, WaitlistEntryView};

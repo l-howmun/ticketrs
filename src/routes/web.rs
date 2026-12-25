@@ -9,7 +9,7 @@ use crate::http::handlers::{
     order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
     order_ticket_transfers, order_tickets, order_voids, orders, passwords, payment_qr_images, payment_settings,
     promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries,
-    ticket_transfers, waitlists, web_manifests,
+    ticket_transfers, tier_unlocks, waitlists, web_manifests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -27,6 +27,9 @@ pub fn routes(route: &mut Router) {
     route
         .post("/events/{event}/promo-codes/preview", promo_codes::preview)
         .middleware(Throttle::per_minute(20).bucket("promo_preview"));
+    route
+        .post("/events/{event}/tier-unlocks", tier_unlocks::store)
+        .middleware(Throttle::per_minute(20).bucket("tier_unlock"));
     route.get("/orders/{order}", orders::show);
     route.get("/orders/{order}/calendar.ics", order_calendars::show);
     route.get("/tickets/recover", ticket_recoveries::create);

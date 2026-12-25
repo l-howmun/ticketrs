@@ -52,6 +52,8 @@ pub struct StoreOrder {
     pub quantity: i32,
     #[validate(max_length(40))]
     pub promo_code: Option<String>,
+    #[validate(max_length(40))]
+    pub access_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
 }
@@ -66,6 +68,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         quantity: form.quantity,
         client_ip: request.ip_network().to_string(),
         promo_code: form.promo_code,
+        access_code: form.access_code,
         answers: form.answers,
     })
     .await;
@@ -87,6 +90,15 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         }
         Err(ReserveError::FreeOrderLimitReached) => {
             invalid!(buyer_email => "You've already claimed the maximum number of free tickets for this event.");
+        }
+        Err(ReserveError::AccessCodeRequired) => {
+            invalid!(access_code => "A valid access code is required to reserve this invite-only ticket tier.");
+        }
+        Err(ReserveError::SalesNotStarted) => {
+            invalid!(ticket_tier_id => "Ticket sales for this tier have not started yet.");
+        }
+        Err(ReserveError::SalesEnded) => {
+            invalid!(ticket_tier_id => "Ticket sales for this tier have ended.");
         }
         Err(ReserveError::TierNotFound) => {
             invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");

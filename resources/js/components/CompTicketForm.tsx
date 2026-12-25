@@ -8,10 +8,18 @@ import { Button, Card, Field, Input, SectionLabel, Select } from './ui';
 interface CompTicketFormProps {
     event: EventRecord;
     tiers: TicketTier[];
+    sharedRemaining?: number | null;
 }
 
-export default function CompTicketForm({ event, tiers }: CompTicketFormProps) {
-    const defaultTierId = tiers.find((t) => t.remaining > 0)?.id ?? tiers[0]?.id ?? '';
+export default function CompTicketForm({ event, tiers, sharedRemaining = null }: CompTicketFormProps) {
+    const getEffectiveRemaining = (tier: TicketTier) => {
+        if (typeof tier.effective_remaining === 'number') {
+            return tier.effective_remaining;
+        }
+        return sharedRemaining === null ? tier.remaining : Math.min(tier.remaining, Math.max(0, sharedRemaining));
+    };
+
+    const defaultTierId = tiers.find((t) => getEffectiveRemaining(t) > 0)?.id ?? tiers[0]?.id ?? '';
 
     const { data, setData, post, processing, errors, reset } = useForm({
         ticket_tier_id: defaultTierId ? String(defaultTierId) : '',
@@ -30,7 +38,7 @@ export default function CompTicketForm({ event, tiers }: CompTicketFormProps) {
         });
     }
 
-    const hasAvailableSeats = tiers.some((t) => t.remaining > 0);
+    const hasAvailableSeats = tiers.some((t) => getEffectiveRemaining(t) > 0);
 
     return (
         <Card padding="md" className="p-5">
@@ -52,11 +60,14 @@ export default function CompTicketForm({ event, tiers }: CompTicketFormProps) {
                         disabled={!hasAvailableSeats}
                         onChange={(e) => setData('ticket_tier_id', e.target.value)}
                     >
-                        {tiers.map((tier) => (
-                            <option key={tier.id} value={String(tier.id)} disabled={tier.remaining === 0}>
-                                {tier.name} ({tier.remaining} left)
-                            </option>
-                        ))}
+                        {tiers.map((tier) => {
+                            const left = getEffectiveRemaining(tier);
+                            return (
+                                <option key={tier.id} value={String(tier.id)} disabled={left === 0}>
+                                    {tier.name} ({left} left)
+                                </option>
+                            );
+                        })}
                     </Select>
                 </Field>
 
