@@ -181,10 +181,10 @@ What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAY
   * **Manual QR / Bank Transfer (DuitNow QR, PayNow, PromptPay):** Upload a payment QR image + transfer instructions; organizers approve orders in 1 tap from `/dashboard`.
   * **Automated Gateway Webhooks (ToyyibPay, Billplz, custom):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
 * **Zero-Oversell Atomic Reservations &amp; Durable Workflows:** Inventory decrements execute inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** that automatically returns unpaid seats to the pool when the hold expires.
-* **Event Lifecycle, Cover Banners &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with safe capacity guards, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
-* **Confirmation Emails, Calendar Invites &amp; Ticket Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment on order completion, plus a rate-limited `/tickets/recover` *"Find my ticket"* page.
-* **Mobile-First Door QR Scanner + Signed Volunteer Links:** Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
-* **Organizer Auth, Policies &amp; Social Login:** Email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, CSV attendee export, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
+* **Event Lifecycle, Tier Controls &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
+* **Confirmation Emails, Reminders, Transfers &amp; Ticket Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment on order completion, automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
+* **Mobile-First Offline-Resilient Door Scanner + Signed Volunteer Links:** Installable PWA scanner with signed offline pass caching, batch check-in sync, and audited undo check-in. Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
+* **Organizer Webhooks, Auth, Policies &amp; Social Login:** SSRF-hardened HMAC-SHA256 signed outbound webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`) with test pings and redelivery, email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, CSV attendee export, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
 
 ---
 
@@ -247,7 +247,7 @@ k6 run benchmarks/flash_sale.js
 
 ## Roadmap
 
-See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5 Weekend-Ready`, `v1.0 Public Launch`), post-`v1.0` ideas, and explicit non-goals.
+See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.4`), post-`v1.4` ideas, and explicit non-goals.
 
 ---
 

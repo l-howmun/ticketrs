@@ -2,7 +2,7 @@
 
 TicketRS is a single-binary, self-hostable open-source event ticketing and mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React + TypeScript + Tailwind v4)**, and **SQLite WAL / PostgreSQL**.
 
-This roadmap tracks milestones toward a rock-solid `v1.0` open-source release. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
+This roadmap tracks shipped milestones through `v1.4` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
 
 ---
 
@@ -49,13 +49,47 @@ Day-to-day organizer workflows that turn first-time testers into recurring event
 
 ---
 
-## Exploring (Post-`v1.1`)
+## Shipped — `v1.2` (Self-Hosting & Production Readiness)
+
+Hardening day-two operations, multi-replica storage, and white-label flexibility:
+
+- [x] **SMTP, Amazon SES & S3/R2 Storage** ([#38](https://github.com/l-howmun/ticketrs/pull/38)): Native `SmtpTransport` (`STARTTLS`, implicit TLS, plain local SMTP) plus default-enabled `ses` and `s3` Cargo features for S3/Cloudflare R2/MinIO shared media storage.
+- [x] **Stripe Expiry & Refund Alert Tracking** ([#38](https://github.com/l-howmun/ticketrs/pull/38)): Persistent `needs_refund_at` / `needs_refund_ref` alerts on late payments with 1-click **Mark Refunded** resolution and bounded Checkout session expiry.
+- [x] **Unlimited Scanner Lookup, Pagination & Account Tools** ([#38](https://github.com/l-howmun/ticketrs/pull/38)): Signed `POST /api/events/{event}/attendees/lookup` beyond 200 tickets, server-side dashboard pagination/search, `/dashboard/account` profile/password settings, and `users:create` / `users:reset-password` CLI commands.
+- [x] **White-Label Branding & Internationalization** ([#38](https://github.com/l-howmun/ticketrs/pull/38)): Runtime hex-validated `TICKET_BRAND_COLOR`, `TICKET_DEFAULT_CITY`, `TICKET_SHOW_POWERED_BY`, 26 currencies (including zero-decimal `JPY`/`KRW`/`VND`), and `Intl.supportedValuesOf('timeZone')` selection.
+
+---
+
+## Shipped — `v1.3` (UX, Security & Laravel Rust 0.5)
+
+Modernizing accessibility, hardening browser security headers, enabling zero-friction hosted demos, and upgrading the framework core:
+
+- [x] **Modern Web UX, Accessibility & Security Headers** ([#40](https://github.com/l-howmun/ticketrs/pull/40)): Accessible UI primitives (`PasswordInput`, `FileInput`, `CopyButton`, `<dialog>`-based `ConfirmDialog`), keyboard skip link, WAI-ARIA scanner tabs, semantic `<progress>` capacity bars, global `web_security_headers` middleware, and `Clear-Site-Data` on logout (`v1.3.0`).
+- [x] **Render Free-Tier Demo & Auto-Seed** ([#39](https://github.com/l-howmun/ticketrs/pull/39), [#41](https://github.com/l-howmun/ticketrs/pull/41)): `render.yaml` Blueprint and guide, idempotent `TICKET_AUTO_SEED` outside production, PaaS env normalization, and Live Sandbox Demo banner/login helper (`v1.3.1`).
+- [x] **Laravel Rust `0.5.0` & IPv6 `/64` Rate Limiting** ([#42](https://github.com/l-howmun/ticketrs/pull/42)): Upgraded to `laravel-rust 0.5.0`, keyed login throttling and reservation anti-scalping caps on `request.ip_network()`, added `APP_LOCALE` defaults, and patched `es-toolkit`/`semver` advisories (`v1.3.2`).
+
+---
+
+## Shipped — `v1.4` (Event-Day Operations & Conversion Polish)
+
+*(Ready on `main` — pending `v1.4.0` release tag.)*
+
+- [x] **Offline-Resilient Door Scanner (PWA) & Audited Undo Check-In** ([#43](https://github.com/l-howmun/ticketrs/pull/43)): Installable PWA manifest/service worker, signed local pass hash caching, queued offline check-in batch sync, and audited undo check-in from scanner and dashboard.
+- [x] **Per-Ticket Attendee Names & Self-Service Transfers** ([#44](https://github.com/l-howmun/ticketrs/pull/44)): Per-ticket attendee editing on paid orders, self-service ticket transfers with HMAC QR rotation (invalidating prior passes), transfer audit trails, and recovery/broadcast routing to transferred holders.
+- [x] **Tier Sales Windows, Secret Access Tiers & Shared Event Capacity** ([#45](https://github.com/l-howmun/ticketrs/pull/45)): Scheduled per-tier `sales_start_at` / `sales_end_at` windows (shifted on duplication), hidden invite-only access-code tiers, and event-level shared capacity caps across tiers, comps, reclaims, and waitlists.
+- [x] **Automated 24h Pre-Event Reminders & Organizer Webhooks** ([#46](https://github.com/l-howmun/ticketrs/pull/46)): Scheduled `tickets:send-reminders` job with atomic deduplication and `.ics` invites, plus SSRF-hardened HMAC-SHA256 signed outbound organizer webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`, `webhook.test`) with one-time secret display and redelivery.
+
+---
+
+## Exploring (Post-`v1.4`)
 
 Ideas under consideration based on community feedback:
 
-- **Offline-Resilient Door Scanner (PWA):** Local signed-hash caching and background check-in sync for venues with poor mobile reception.
 - **Organizer Profile Pages (`/o/{handle}`) & Hub Moderation:** Public organizer brand pages and optional admin approval gate for multi-organizer community hubs (keeping BYO direct payments).
 - **Additional Local Payment Rails:** Native Checkout redirects for ToyyibPay, Billplz, and other regional gateways.
+- **Recurring Event Series:** Templates/series schedules for weekly meetups, workshops, and community runs without manual duplication.
+- **Ticket Add-Ons / Merchandise:** Simple optional add-ons (t-shirts, lunch vouchers, parking passes) scoped per order alongside tickets.
+- **Check-In & Revenue Analytics Exports:** Door arrival curves, conversion summaries, and multi-event CSV reporting.
 
 ---
 
