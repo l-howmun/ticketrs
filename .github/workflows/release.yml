@@ -141,7 +141,7 @@ jobs:
 
             - name: Extract OCI image labels
               id: meta
-              uses: docker/metadata-action@v5
+              uses: docker/metadata-action@v6
               with:
                   images: ${{ needs.prepare.outputs.image }}
                   tags: |
@@ -218,7 +218,7 @@ jobs:
 
             - name: Generate OCI tags and labels
               id: meta
-              uses: docker/metadata-action@v5
+              uses: docker/metadata-action@v6
               with:
                   images: ${{ needs.prepare.outputs.image }}
                   flavor: |
