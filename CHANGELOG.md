@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
 ### Added
 - **Offline-Resilient Door Scanner PWA & Audited Undo Check-In ([#43](https://github.com/l-howmun/ticketrs/pull/43)):** Service worker/PWA manifest support, signed local pass manifest caching, queued offline check-in batch sync, and audited undo check-in from both scanner and dashboard.
 - **Per-Ticket Attendee Names & Self-Service Transfers ([#44](https://github.com/l-howmun/ticketrs/pull/44)):** Per-ticket attendee editing on paid orders, self-service ticket transfers with HMAC QR rotation (invalidating prior passes), transfer history audits, and recovery/broadcast routing to transferred holders.
