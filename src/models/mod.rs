@@ -1,3 +1,4 @@
+mod check_in_audit;
 mod event;
 mod event_broadcast;
 mod event_question;
@@ -9,6 +10,7 @@ mod ticket_tier;
 mod user;
 mod waitlist_entry;
 
+pub use check_in_audit::{CheckInAudit, CheckInAuditAction, CheckInAuditView};
 pub use event::{Event, EventFactory, EventPolicy};
 pub use event_broadcast::{EventBroadcast, EventBroadcastFactory, EventBroadcastView};
 pub use event_question::{EventQuestion, EventQuestionFactory, EventQuestionView, QuestionFieldType};

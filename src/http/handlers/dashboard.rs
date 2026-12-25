@@ -2,19 +2,19 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::Authenticated;
 use laravel::config::Section;
-use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::actions::orders;
+use crate::actions::{check_ins as check_in_actions, orders};
 use crate::config::services::Stripe;
 use crate::http::handlers::check_ins;
 use crate::models::{
-    Event, EventBroadcast, EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, Order, OrderAnswer,
-    OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
+    CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
+    EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView,
+    Ticket, TicketTier, User, WaitlistEntry, WaitlistEntryView,
 };
 use crate::support::media;
 
@@ -134,7 +134,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, stripe: Section<Str
         let total_capacity: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.capacity)).sum();
         let total_remaining: i64 = event.ticket_tiers.iter().map(|t| i64::from(t.remaining)).sum();
 
-        let (tickets_issued, tickets_checked_in) = paid_ticket_counts(event.id).await?;
+        let (tickets_issued, tickets_checked_in) = check_in_actions::paid_check_in_stats(event.id).await?;
 
         let pending_orders = Order::query()
             .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
@@ -414,7 +414,44 @@ pub async fn show(
         .await?
         .unwrap_or(0);
 
-    let (tickets_issued, tickets_checked_in) = paid_ticket_counts(event.id).await?;
+    let (tickets_issued, tickets_checked_in) = check_in_actions::paid_check_in_stats(event.id).await?;
+
+    let undo_audit_records = CheckInAudit::query()
+        .filter(CheckInAudit::event_id.eq(event.id) & CheckInAudit::action.eq(CheckInAuditAction::Undone))
+        .order_by(CheckInAudit::occurred_at.desc())
+        .order_by(CheckInAudit::id.desc())
+        .limit(20)
+        .get()
+        .await?;
+
+    let audit_ticket_ids: Vec<i64> = undo_audit_records
+        .iter()
+        .map(|audit| audit.ticket_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let audit_tickets: HashMap<i64, (String, String)> = if audit_ticket_ids.is_empty() {
+        HashMap::new()
+    } else {
+        Ticket::query()
+            .filter(Ticket::event_id.eq(event.id) & Ticket::id.is_in(audit_ticket_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|t| (t.id, (t.code, t.attendee_name)))
+            .collect()
+    };
+
+    let recent_undo_audits: Vec<CheckInAuditView> = undo_audit_records
+        .into_iter()
+        .map(|audit| {
+            let (code, name) = audit_tickets
+                .get(&audit.ticket_id)
+                .cloned()
+                .unwrap_or_else(|| ("UNKNOWN".to_owned(), "Unknown Attendee".to_owned()));
+            CheckInAuditView::from_model(audit, code, name)
+        })
+        .collect();
 
     let waitlist_count = WaitlistEntry::query()
         .filter(WaitlistEntry::event_id.eq(event.id))
@@ -476,6 +513,7 @@ pub async fn show(
             ordersPagination => orders_pagination,
             attendees,
             attendeesPagination => attendees_pagination,
+            recentUndoAudits => recent_undo_audits,
             filters => json!({
                 "ordersQ": orders_q.unwrap_or_default(),
                 "attendeesQ": attendees_q.unwrap_or_default(),
@@ -498,26 +536,6 @@ pub async fn show(
             }),
         },
     ))
-}
-
-async fn paid_ticket_counts(event_id: i64) -> laravel::Result<(u64, u64)> {
-    let issued = db::query!(
-        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event_id} AND orders.status = 'paid'"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0)
-    .max(0) as u64;
-
-    let checked_in = db::query!(
-        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event_id} AND orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0)
-    .max(0) as u64;
-
-    Ok((issued, checked_in))
 }
 
 fn build_order_row(

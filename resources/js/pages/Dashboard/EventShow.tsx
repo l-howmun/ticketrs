@@ -11,6 +11,7 @@ import {
     Pencil,
     QrCode,
     ReceiptText,
+    RotateCcw,
     Search,
     Share2,
     Webhook,
@@ -29,14 +30,18 @@ import {
     ButtonAnchor,
     ButtonLink,
     Card,
+    ConfirmDialog,
     CopyButton,
+    Field,
     Input,
     SectionLabel,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
+    formatEventDate,
     formatEventSchedule,
     formatMoney,
+    type CheckInAuditRow,
     type EventBroadcast,
     type EventQuestion,
     type EventRecord,
@@ -103,6 +108,7 @@ interface Props {
     ordersPagination: PaginationMeta;
     attendees: AttendeeRow[];
     attendeesPagination: PaginationMeta;
+    recentUndoAudits: CheckInAuditRow[];
     filters: {
         ordersQ: string;
         attendeesQ: string;
@@ -136,6 +142,7 @@ export default function EventShow({
     ordersPagination,
     attendees,
     attendeesPagination,
+    recentUndoAudits,
     filters,
     waitlistEntries,
     waitlistCount,
@@ -150,8 +157,27 @@ export default function EventShow({
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidSubmitting, setVoidSubmitting] = useState(false);
+    const [undoTarget, setUndoTarget] = useState<AttendeeRow | null>(null);
+    const [undoReason, setUndoReason] = useState('');
+    const [undoSubmitting, setUndoSubmitting] = useState(false);
     const [ordersSearch, setOrdersSearch] = useState(filters.ordersQ ?? '');
     const [attendeesSearch, setAttendeesSearch] = useState(filters.attendeesQ ?? '');
+
+    function submitUndoCheckIn() {
+        if (!undoTarget) {
+            return;
+        }
+        setUndoSubmitting(true);
+        router.delete(`/dashboard/events/${event.slug}/tickets/${undoTarget.id}/check-in`, {
+            data: { reason: undoReason.trim() || null },
+            preserveScroll: true,
+            onSuccess: () => {
+                setUndoTarget(null);
+                setUndoReason('');
+            },
+            onFinish: () => setUndoSubmitting(false),
+        });
+    }
 
     function applyFilter(key: 'orders_q' | 'attendees_q', value: string) {
         const params: Record<string, string> = {};
@@ -692,7 +718,21 @@ export default function EventShow({
                                         {attendee.is_voided ? (
                                             <Badge tone="danger">Voided</Badge>
                                         ) : attendee.checked_in_at ? (
-                                            <Badge tone="success">Checked In</Badge>
+                                            <div className="flex shrink-0 items-center gap-2">
+                                                <Badge tone="success">Checked In</Badge>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="xs"
+                                                    onClick={() => {
+                                                        setUndoReason('');
+                                                        setUndoTarget(attendee);
+                                                    }}
+                                                >
+                                                    <RotateCcw className="h-3 w-3" />
+                                                    <span>Undo</span>
+                                                </Button>
+                                            </div>
                                         ) : (
                                             <Badge tone="neutral" className="text-ink-muted">
                                                 Not Yet Scanned
@@ -707,6 +747,36 @@ export default function EventShow({
                             <PaginationControls meta={attendeesPagination} label="attendees" />
                         )}
                     </Card>
+
+                    {recentUndoAudits.length > 0 && (
+                        <Card padding="md" className="p-5">
+                            <SectionLabel>Check-In Reversal Audit ({recentUndoAudits.length})</SectionLabel>
+                            <div className="mt-3 divide-y divide-line/80">
+                                {recentUndoAudits.map((audit) => (
+                                    <div
+                                        key={audit.id}
+                                        className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <span className="font-mono font-semibold text-warning-soft">
+                                                    {audit.ticket_code}
+                                                </span>
+                                                <span className="font-medium text-ink">{audit.attendee_name}</span>
+                                                <span className="text-ink-muted">undone by {audit.actor_label}</span>
+                                            </div>
+                                            {audit.reason && (
+                                                <div className="mt-1 text-ink-secondary">Reason: {audit.reason}</div>
+                                            )}
+                                        </div>
+                                        <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                            {formatEventDate(audit.occurred_at, locale, event.timezone)}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </Card>
+                    )}
                 </div>
             </div>
 
@@ -730,6 +800,36 @@ export default function EventShow({
                     locale={locale}
                 />
             </div>
+
+            <ConfirmDialog
+                open={undoTarget !== null}
+                onClose={() => {
+                    if (!undoSubmitting) {
+                        setUndoTarget(null);
+                        setUndoReason('');
+                    }
+                }}
+                onConfirm={submitUndoCheckIn}
+                title="Undo check-in?"
+                description={
+                    undoTarget
+                        ? `This resets check-in for ${undoTarget.attendee_name} (${undoTarget.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
+                        : ''
+                }
+                confirmLabel="Undo Check-In"
+                processing={undoSubmitting}
+            >
+                <Field label="Reason (optional)" hint="Recorded in the check-in reversal audit log.">
+                    <Input
+                        name="undo_reason"
+                        type="text"
+                        maxLength={255}
+                        value={undoReason}
+                        onChange={(e) => setUndoReason(e.target.value)}
+                        placeholder="e.g. Scanned wrong ticket in line"
+                    />
+                </Field>
+            </ConfirmDialog>
         </AppLayout>
     );
 }
