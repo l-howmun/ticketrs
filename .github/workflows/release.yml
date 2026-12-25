@@ -282,7 +282,7 @@ jobs:
                   docker buildx imagetools inspect "${IMAGE}:${RELEASE_TAG}"
 
             - name: Attest multi-arch container image
-              uses: actions/attest-build-provenance@v2
+              uses: actions/attest-build-provenance@v4
               with:
                   subject-name: ${{ needs.prepare.outputs.image }}
                   subject-digest: ${{ steps.merge.outputs.digest }}
@@ -408,7 +408,7 @@ jobs:
                   cat SHA256SUMS.txt
 
             - name: Attest release archives
-              uses: actions/attest-build-provenance@v2
+              uses: actions/attest-build-provenance@v4
               with:
                   subject-path: release-assets/ticketrs-*.tar.gz
 
