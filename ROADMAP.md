@@ -72,7 +72,7 @@ Modernizing accessibility, hardening browser security headers, enabling zero-fri
 
 ## Shipped — `v1.4` (Event-Day Operations & Conversion Polish)
 
-*(Ready on `main` — pending `v1.4.0` release tag.)*
+Event-day resilience, attendee self-service, flexible tier controls, and real-time organizer integrations:
 
 - [x] **Offline-Resilient Door Scanner (PWA) & Audited Undo Check-In** ([#43](https://github.com/l-howmun/ticketrs/pull/43)): Installable PWA manifest/service worker, signed local pass hash caching, queued offline check-in batch sync, and audited undo check-in from scanner and dashboard.
 - [x] **Per-Ticket Attendee Names & Self-Service Transfers** ([#44](https://github.com/l-howmun/ticketrs/pull/44)): Per-ticket attendee editing on paid orders, self-service ticket transfers with HMAC QR rotation (invalidating prior passes), transfer audit trails, and recovery/broadcast routing to transferred holders.

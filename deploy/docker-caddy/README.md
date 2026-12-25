@@ -28,7 +28,7 @@ echo "APP_KEY=${APP_KEY}"
 echo "TICKET_SIGNING_SECRET=${SIGNING_SECRET}"
 ```
 
-Edit `.env` and fill in `DOMAIN`, `APP_URL`, `APP_KEY`, and `TICKET_SIGNING_SECRET`. For production, pin `TICKETRS_IMAGE` to a release tag (such as `ghcr.io/l-howmun/ticketrs:v1.3.2`).
+Edit `.env` and fill in `DOMAIN`, `APP_URL`, `APP_KEY`, and `TICKET_SIGNING_SECRET`. For production, pin `TICKETRS_IMAGE` to a release tag (such as `ghcr.io/l-howmun/ticketrs:v1.4.0`).
 
 3. **Start the stack:**
 

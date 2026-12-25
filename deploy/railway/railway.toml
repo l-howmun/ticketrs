@@ -2,7 +2,7 @@
 # https://docs.railway.com/reference/config-as-code
 #
 # Recommended: Deploy the prebuilt GHCR image `ghcr.io/l-howmun/ticketrs:latest`
-# (or a pinned release tag like `:v1.3.2`) directly in Railway so deploys take seconds
+# (or a pinned release tag like `:v1.4.0`) directly in Railway so deploys take seconds
 # with zero Rust/Node build minutes.
 #
 # If you instead deploy directly from a GitHub fork of this repository, uncomment

@@ -10,7 +10,7 @@ Run TicketRS on a **Fly.io Firecracker MicroVM** (`shared-cpu-1x`, 512 MB RAM) w
 
 Run these commands from `deploy/fly/`:
 
-1. **Edit `fly.toml`** and set `app` to your unique app name (for example `my-club-tickets`) and `primary_region` to your closest region (`fly platform regions`). For production, pin `[build].image` to a release tag such as `ghcr.io/l-howmun/ticketrs:v1.3.2`.
+1. **Edit `fly.toml`** and set `app` to your unique app name (for example `my-club-tickets`) and `primary_region` to your closest region (`fly platform regions`). For production, pin `[build].image` to a release tag such as `ghcr.io/l-howmun/ticketrs:v1.4.0`.
 
 2. **Create the Fly app** (without immediately deploying so secrets and the volume exist first):
 
