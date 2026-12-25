@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Button } from './Button';
 
@@ -12,6 +12,7 @@ export interface ConfirmDialogProps {
     cancelLabel?: string;
     confirmVariant?: 'danger' | 'primary';
     processing?: boolean;
+    children?: ReactNode;
 }
 
 const closedByAttr = { closedby: 'any' } as Record<string, string>;
@@ -36,6 +37,7 @@ export function ConfirmDialog({
     cancelLabel = 'Cancel',
     confirmVariant = 'danger',
     processing = false,
+    children,
 }: ConfirmDialogProps) {
     const dialogRef = useRef<HTMLDialogElement | null>(null);
     const titleId = useId();
@@ -102,6 +104,7 @@ export function ConfirmDialog({
             <p id={descId} className="mt-2 text-sm leading-relaxed text-ink-muted">
                 {description}
             </p>
+            {children && <div className="mt-4">{children}</div>}
             <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
                 <Button
                     type="button"

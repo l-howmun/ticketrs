@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::auth::Auth;
 use laravel::config::Section;
-use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -10,8 +9,9 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::actions::check_ins::{self, CheckInResult};
+use crate::actions::check_ins::{self, CheckInActor, CheckInResult};
 use crate::config::ticketing::Ticketing;
+use crate::http::handlers::{check_in_reversals, check_in_syncs, scanner_manifests};
 use crate::models::{Event, EventPolicy, Order, OrderStatus, Ticket, TicketTier, User};
 use crate::services::ticket_signer::constant_time_eq;
 
@@ -54,21 +54,7 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
 
     let tier_names = event_tier_names(event.id).await?;
 
-    let total_issued = db::query!(
-        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0)
-    .max(0) as u64;
-
-    let total_checked_in = db::query!(
-        "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid' AND tickets.checked_in_at IS NOT NULL"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0)
-    .max(0) as u64;
+    let (total_issued, total_checked_in) = check_ins::paid_check_in_stats(event.id).await?;
 
     let total_all_tickets = Ticket::query().filter(Ticket::event_id.eq(event.id)).count().await?;
 
@@ -87,9 +73,12 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses))
         .collect();
 
-    // Generate 24h signed check-in & lookup POST URLs so volunteer phones work without logging in.
+    // Generate 24h signed check-in, lookup, offline manifest, sync & undo URLs so volunteer phones work without logging in.
     let check_in_url = url::temporary_signed_route(store, 24.hours(), &event)?;
     let lookup_url = url::temporary_signed_route(lookup, 24.hours(), &event)?;
+    let manifest_url = url::temporary_signed_route(scanner_manifests::show, 24.hours(), &event)?;
+    let sync_url = url::temporary_signed_route(check_in_syncs::store, 24.hours(), &event)?;
+    let undo_url = url::temporary_signed_route(check_in_reversals::store, 24.hours(), &event)?;
 
     Ok(inertia::render(
         "Events/Scanner",
@@ -100,6 +89,9 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
             hasMoreAttendees => total_all_tickets > INITIAL_ATTENDEE_LIMIT,
             checkInUrl => check_in_url,
             lookupUrl => lookup_url,
+            manifestUrl => manifest_url,
+            syncUrl => sync_url,
+            undoUrl => undo_url,
             isSignedVolunteer => signed_staff,
             stats => json!({
                 "issued": total_issued,
@@ -115,9 +107,9 @@ pub async fn store(
     input: ValidRequest<ScanTicketInput>,
 ) -> laravel::Result<(StatusCode, Json<CheckInResult>)> {
     let (form, request) = input.into_parts();
-    authorize_scanner(&request, &ticketing)?;
+    let actor = authorize_scanner(&request, &ticketing)?;
 
-    let result = check_ins::scan_ticket(&event, &form.payload).await?;
+    let result = check_ins::scan_ticket_with_context(&event, &form.payload, None, actor).await?;
 
     let status = match result {
         CheckInResult::Admitted { .. } => StatusCode::OK,
@@ -172,7 +164,7 @@ pub async fn lookup(
     })))
 }
 
-fn authorize_scanner(request: &Request, ticketing: &Ticketing) -> laravel::Result<()> {
+pub(crate) fn authorize_scanner(request: &Request, ticketing: &Ticketing) -> laravel::Result<CheckInActor> {
     let authorized_scanner_key = ticketing
         .scanner_api_key
         .as_deref()
@@ -184,11 +176,15 @@ fn authorize_scanner(request: &Request, ticketing: &Ticketing) -> laravel::Resul
                 .is_some_and(|provided| constant_time_eq(provided.as_bytes(), secret.as_bytes()))
         });
 
-    if !request.has_valid_signature() && !authorized_scanner_key {
-        return Err(laravel::abort(403));
+    if authorized_scanner_key {
+        return Ok(CheckInActor::api_key());
     }
 
-    Ok(())
+    if request.has_valid_signature() {
+        return Ok(CheckInActor::volunteer());
+    }
+
+    Err(laravel::abort(403))
 }
 
 async fn event_tier_names(event_id: i64) -> laravel::Result<HashMap<i64, String>> {

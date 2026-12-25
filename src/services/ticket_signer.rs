@@ -1,5 +1,5 @@
 use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 
 use crate::config::ticketing::Ticketing;
 
@@ -61,6 +61,10 @@ pub fn verify_with_secret(raw: &str, secret: &str) -> Option<VerifiedTicketPaylo
         event_id,
         tier_id,
     })
+}
+
+pub fn payload_sha256(qr_payload: &str) -> String {
+    hex::encode(Sha256::digest(qr_payload.trim().as_bytes()))
 }
 
 pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {

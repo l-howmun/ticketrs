@@ -196,6 +196,58 @@ export interface ScannerAttendee {
     tier_name: string;
     checked_in_at: string | null;
     is_voided: boolean;
+    pending_offline?: boolean;
+}
+
+export interface OfflineManifestTicket {
+    code: string;
+    payload_sha256: string;
+    attendee_name: string;
+    attendee_email: string;
+    tier_name: string;
+    checked_in_at: string | null;
+    is_voided: boolean;
+}
+
+export interface OfflineManifest {
+    event_id: number;
+    event_slug: string;
+    generated_at: string;
+    total_tickets: number;
+    truncated: boolean;
+    stats: {
+        issued: number;
+        checkedIn: number;
+    };
+    tickets: OfflineManifestTicket[];
+}
+
+export interface PendingOfflineScan {
+    client_id: string;
+    payload: string;
+    code: string;
+    attendee_name: string;
+    tier_name: string;
+    scanned_at: string;
+}
+
+export interface SyncConflict {
+    client_id: string;
+    code: string;
+    attendee_name: string;
+    outcome: string;
+    message: string;
+}
+
+export interface CheckInAuditRow {
+    id: number;
+    ticket_id: number;
+    ticket_code: string;
+    attendee_name: string;
+    action: 'checked_in' | 'checked_in_offline' | 'undone';
+    actor_label: string;
+    reason: string | null;
+    occurred_at: string;
 }
 
 export type CheckInResponse =
@@ -206,6 +258,7 @@ export type CheckInResponse =
           attendee_email: string;
           tier_name: string;
           checked_in_at: string;
+          offline?: boolean;
       }
     | {
           outcome: 'already_checked_in';
@@ -213,6 +266,7 @@ export type CheckInResponse =
           attendee_name: string;
           tier_name: string;
           checked_in_at: string;
+          offline?: boolean;
       }
     | {
           outcome: 'order_voided';
@@ -224,6 +278,30 @@ export type CheckInResponse =
       }
     | {
           outcome: 'wrong_event';
+          reason: string;
+      }
+    | {
+          outcome: 'not_found';
+          reason: string;
+      };
+
+export type UndoCheckInResponse =
+    | {
+          outcome: 'undone';
+          code: string;
+          attendee_name: string;
+          attendee_email: string;
+          tier_name: string;
+          undone_at: string;
+      }
+    | {
+          outcome: 'not_checked_in';
+          code: string;
+          attendee_name: string;
+          reason: string;
+      }
+    | {
+          outcome: 'order_voided';
           reason: string;
       }
     | {

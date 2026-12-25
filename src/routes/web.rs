@@ -7,12 +7,14 @@ use crate::http::handlers::{
     account, attendee_exports, auth, check_ins, comp_orders, dashboard, event_broadcasts, event_cover_images,
     event_duplications, event_payment_qrs, event_questions, events, media, order_approvals, order_calendars,
     order_cancellations, order_payments, order_receipts, order_refund_resolutions, order_voids, orders, passwords,
-    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_recoveries, waitlists,
+    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_check_ins, ticket_recoveries,
+    waitlists, web_manifests,
 };
 
 pub fn routes(route: &mut Router) {
     // Public event browsing & frictionless guest ticket checkout
     route.get("/", events::index);
+    route.get("/manifest.webmanifest", web_manifests::show);
     route.get("/events/{event}", events::show);
     route.get("/media/{folder}/{filename}", media::show);
     route
@@ -131,6 +133,10 @@ pub fn routes(route: &mut Router) {
         route
             .post("/dashboard/events/{event}/broadcasts", event_broadcasts::store)
             .middleware(Throttle::per_hour(5).bucket("event_broadcasts"));
+        route.delete(
+            "/dashboard/events/{event}/tickets/{ticket}/check-in",
+            ticket_check_ins::destroy,
+        );
         route.get("/dashboard/events/{event}/attendees.csv", attendee_exports::show);
 
         route.get("/events/create", events::create);
