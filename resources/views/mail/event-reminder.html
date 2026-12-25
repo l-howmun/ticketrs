@@ -1,0 +1,25 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Reminder: {{ event_title }} starts soon</h1>
+    <p>Hi {{ attendee_name }}, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.</p>
+
+    {% call mail.panel() %}
+        <strong>{{ event_title }}</strong><br>
+        <strong>When:</strong> {{ event_date }}<br>
+        <strong>Where:</strong> {{ venue_location }}<br>
+        <strong>Passes ({{ ticket_count }}):</strong> {{ ticket_codes_summary }}
+    {% endcall %}
+
+    {{ mail.button("Open Your QR Pass", pass_url) }}
+
+    <p>Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (<code>.ics</code>) if you still need to save the event.</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        If the button above doesn't work, copy and paste this link into your browser: <a href="{{ pass_url }}">{{ pass_url }}</a><br>
+        Calendar invite: <a href="{{ calendar_url }}">{{ calendar_url }}</a>
+    {% endcall %}
+{% endblock %}

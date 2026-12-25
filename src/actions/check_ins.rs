@@ -204,6 +204,13 @@ pub async fn scan_ticket_with_context(
         .unwrap_or_else(|| "General".to_owned());
 
     if updated == 1 {
+        if let Err(error) = (crate::events::TicketCheckedIn { ticket_id: ticket.id })
+            .dispatch()
+            .await
+        {
+            tracing::error!(ticket_id = ticket.id, %error, "Failed to dispatch TicketCheckedIn event");
+        }
+
         Ok(CheckInResult::Admitted {
             code: ticket.code,
             attendee_name: ticket.attendee_name,

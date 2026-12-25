@@ -145,3 +145,37 @@ impl SendEventBroadcastJob {
         Ok(())
     }
 }
+
+#[derive(Queueable)]
+pub struct SendEventRemindersJob {
+    pub event_id: i64,
+}
+
+#[job(name = "ticketrs.reminders.send", unique_for = 10.minutes())]
+impl SendEventRemindersJob {
+    fn unique_id(&self) -> i64 {
+        self.event_id
+    }
+
+    pub async fn handle(self) -> laravel::Result<()> {
+        crate::actions::reminders::send_event_reminders(self.event_id).await?;
+        Ok(())
+    }
+}
+
+#[derive(Queueable)]
+pub struct DeliverWebhookJob {
+    pub delivery_id: i64,
+}
+
+#[job(
+    name = "ticketrs.webhooks.deliver",
+    tries = 4,
+    backoff = [10.seconds(), 60.seconds(), 300.seconds()],
+    timeout = 20.seconds(),
+)]
+impl DeliverWebhookJob {
+    pub async fn handle(self) -> laravel::Result<()> {
+        crate::actions::webhooks::deliver_by_id(self.delivery_id).await
+    }
+}

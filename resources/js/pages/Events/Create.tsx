@@ -89,6 +89,7 @@ export default function Create({ defaults }: Props) {
         payment_reference: '',
         payment_instructions: defaults.paymentInstructions ?? '',
         max_capacity: '',
+        send_reminders: true,
         published: true,
         cover_image: null as File | null,
         payment_qr: null as File | null,
@@ -206,6 +207,7 @@ export default function Create({ defaults }: Props) {
                 payment_reference: values.is_free ? null : values.payment_reference || null,
                 payment_instructions: values.is_free ? null : values.payment_instructions || null,
                 max_capacity: values.max_capacity.trim() && !Number.isNaN(parsedMaxCapacity) ? parsedMaxCapacity : null,
+                send_reminders: values.send_reminders,
                 published: values.published,
                 tiers: values.tiers.map((tier) => ({
                     name: tier.name,
@@ -444,6 +446,24 @@ export default function Create({ defaults }: Props) {
                                     ))}
                                 </Select>
                             </Field>
+
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line bg-surface-inset px-3 py-2.5 text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={data.send_reminders}
+                                    onChange={(e) => setData('send_reminders', e.target.checked)}
+                                    className="mt-0.5 h-4 w-4 rounded border-line-strong accent-brand"
+                                />
+                                <span>
+                                    <span className="block font-medium text-ink">
+                                        Automated 24-hour email reminders
+                                    </span>
+                                    <span className="text-ink-muted">
+                                        Automatically send paid ticket holders their signed QR pass and calendar invite
+                                        24 hours before the event starts.
+                                    </span>
+                                </span>
+                            </label>
                         </div>
 
                         {!data.is_free && (

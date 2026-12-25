@@ -232,3 +232,70 @@ impl EventBroadcastMail {
         })
     }
 }
+
+#[derive(Mailable)]
+#[mail(subject = "Reminder: {event_title} starts soon", view = "mail.event-reminder")]
+pub struct EventReminderMail {
+    pub event_title: String,
+    pub attendee_name: String,
+    pub event_date: String,
+    pub venue_location: String,
+    pub ticket_count: usize,
+    pub ticket_codes_summary: String,
+    pub pass_url: String,
+    pub calendar_url: String,
+    #[mail(attach)]
+    pub calendar_invite: Attachment,
+}
+
+impl EventReminderMail {
+    pub fn for_recipient(
+        event: &Event,
+        tickets: &[Ticket],
+        paid_orders_by_id: &std::collections::HashMap<i64, Order>,
+        recipient_email: &str,
+    ) -> laravel::Result<Self> {
+        let first = tickets.first().expect("reminder recipient has at least one ticket");
+        let single_order_id = first.order_id;
+        let same_order = tickets.iter().all(|ticket| ticket.order_id == single_order_id);
+        let buyer_order = if same_order {
+            paid_orders_by_id
+                .get(&single_order_id)
+                .filter(|order| order.buyer_email.trim().eq_ignore_ascii_case(recipient_email))
+        } else {
+            None
+        };
+
+        let (pass_url, calendar_url, ics, filename) = if let Some(order) = buyer_order {
+            let pass_url = url::signed_route(orders::show, order)?;
+            let calendar_url = url::signed_route(order_calendars::show, order)?;
+            let ics = calendar::build_event_invite(event, order, &pass_url);
+            let filename = calendar::invite_filename(event, order);
+            (pass_url, calendar_url, ics, filename)
+        } else {
+            let pass_url = url::signed_route(ticket_passes::show, &first.code)?;
+            let calendar_url = url::signed_route(ticket_calendars::show, &first.code)?;
+            let ics = calendar::build_ticket_invite(event, first, &pass_url);
+            let filename = calendar::ticket_invite_filename(event, first);
+            (pass_url, calendar_url, ics, filename)
+        };
+
+        let ticket_codes_summary = tickets
+            .iter()
+            .map(|ticket| ticket.code.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        Ok(Self {
+            event_title: event.title.clone(),
+            attendee_name: first.attendee_name.clone(),
+            event_date: calendar::format_event_schedule(event),
+            venue_location: calendar::format_location(&event.venue, &event.city),
+            ticket_count: tickets.len(),
+            ticket_codes_summary,
+            pass_url,
+            calendar_url,
+            calendar_invite: Attachment::from_bytes(ics, filename).content_type("text/calendar"),
+        })
+    }
+}

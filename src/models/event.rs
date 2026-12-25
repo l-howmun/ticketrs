@@ -3,7 +3,9 @@ use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, mod
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
-use crate::models::{EventBroadcast, EventQuestion, Order, PromoCode, Ticket, TicketTier, User, WaitlistEntry};
+use crate::models::{
+    EventBroadcast, EventQuestion, Order, PromoCode, Ticket, TicketTier, User, WaitlistEntry, WebhookEndpoint,
+};
 
 #[model(route_key = "slug")]
 pub struct Event {
@@ -32,6 +34,8 @@ pub struct Event {
     pub payment_qr_path: Option<String>,
     pub max_capacity: Option<i32>,
     #[default]
+    pub send_reminders: bool,
+    #[default]
     pub published: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -52,6 +56,8 @@ pub struct Event {
     pub broadcasts: HasMany<EventBroadcast>,
     #[has_many]
     pub promo_codes: HasMany<PromoCode>,
+    #[has_many]
+    pub webhook_endpoints: HasMany<WebhookEndpoint>,
 }
 
 impl Event {
@@ -165,6 +171,7 @@ impl EventFactory {
             cover_image_path: None::<String>,
             payment_qr_path: None::<String>,
             max_capacity: None::<i32>,
+            send_reminders: true,
             published: true,
         })
     }
