@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Offline-Resilient Door Scanner PWA & Audited Undo Check-In ([#43](https://github.com/l-howmun/ticketrs/pull/43)):** Service worker/PWA manifest support, signed local pass manifest caching, queued offline check-in batch sync, and audited undo check-in from both scanner and dashboard.
+- **Per-Ticket Attendee Names & Self-Service Transfers ([#44](https://github.com/l-howmun/ticketrs/pull/44)):** Per-ticket attendee editing on paid orders, self-service ticket transfers with HMAC QR rotation (invalidating prior passes), transfer history audits, and recovery/broadcast routing to transferred holders.
+- **Tier Sales Windows, Secret Access Tiers & Shared Event Capacity ([#45](https://github.com/l-howmun/ticketrs/pull/45)):** Scheduled per-tier `sales_start_at` / `sales_end_at` windows (shifted on event duplication), hidden invite-only access-code tiers, and event-level shared capacity caps across tiers, comps, reclaims, and waitlists.
+- **Automated 24h Pre-Event Reminders & Organizer Webhooks ([#46](https://github.com/l-howmun/ticketrs/pull/46)):** Scheduled `tickets:send-reminders` job grouping paid passes per attendee email with `.ics` calendar invites and atomic deduplication, plus SSRF-hardened, HMAC-SHA256 signed outbound organizer webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`, `webhook.test`) with one-time secret display and manual redelivery.
+
+### Changed
+- Consolidated frontend dependency updates (`@inertiajs/react` `3.12.0`, `vite-plus` `1.10.0` with aligned `@voidzero-dev/vite-plus-core@8.4.2000`, `laravel-vite-plugin` `3.2.1`, `@vitejs/plugin-react` `6.3.1`, `react` / `react-dom` `19.3.1`, `@types/react` `19.3.4`), superseding Dependabot PRs `#17`–`#21` ([#47](https://github.com/l-howmun/ticketrs/pull/47)).
+
 ## [1.3.2] - 2026-12-23
 
 ### Changed
