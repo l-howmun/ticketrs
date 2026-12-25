@@ -3,7 +3,10 @@ import {
     ArrowLeft,
     Bell,
     Calendar,
+    CalendarClock,
     CheckCircle2,
+    KeyRound,
+    Lock,
     MapPin,
     Pencil,
     QrCode,
@@ -13,12 +16,13 @@ import {
     Ticket,
     X,
 } from 'lucide-react';
-import { useState, type ComponentType, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react';
 
 import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
 import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
+    formatEventDate,
     formatEventSchedule,
     formatMoney,
     type EventQuestion,
@@ -26,6 +30,7 @@ import {
     type PromoCodePreview,
     type SharedPageProps,
     type TicketTier,
+    type TierSalesStatus,
 } from '../../types/ticketing';
 
 function getXsrfToken(): string | null {
@@ -33,9 +38,35 @@ function getXsrfToken(): string | null {
     return match ? decodeURIComponent(match[1]) : null;
 }
 
+function getTierStatus(tier: TicketTier): TierSalesStatus {
+    if (tier.sales_status) {
+        return tier.sales_status;
+    }
+    if (tier.remaining <= 0) {
+        return 'sold_out';
+    }
+    return 'on_sale';
+}
+
+interface CapacityInfo {
+    maxCapacity: number | null;
+    sharedRemaining: number | null;
+    totalAllocated: number;
+    hasHiddenTiers: boolean;
+}
+
+interface TierUnlockResponse {
+    unlocked: boolean;
+    code: string;
+    promo_code: string | null;
+    tiers: TicketTier[];
+    message: string;
+}
+
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    capacityInfo?: CapacityInfo;
     questions: EventQuestion[];
     coverImageUrl: string | null;
     canManage: boolean;
@@ -45,10 +76,45 @@ interface Props {
     };
 }
 
-export default function Show({ event, tiers, questions, coverImageUrl, canManage, attendance }: Props) {
+const DEFAULT_CAPACITY_INFO: CapacityInfo = {
+    maxCapacity: null,
+    sharedRemaining: null,
+    totalAllocated: 0,
+    hasHiddenTiers: false,
+};
+
+export default function Show({
+    event,
+    tiers,
+    capacityInfo = DEFAULT_CAPACITY_INFO,
+    questions,
+    coverImageUrl,
+    canManage,
+    attendance,
+}: Props) {
     const { props } = usePage<SharedPageProps>();
     const locale = props.site?.defaultLocale ?? 'en-MY';
-    const firstAvailable = tiers.find((t) => t.remaining > 0) ?? tiers[0];
+
+    const [unlockedTiers, setUnlockedTiers] = useState<TicketTier[]>([]);
+    const [unlockedCodeByTierId, setUnlockedCodeByTierId] = useState<Record<number, string>>({});
+    const [accessInput, setAccessInput] = useState('');
+    const [unlockLoading, setUnlockLoading] = useState(false);
+    const [unlockFeedback, setUnlockFeedback] = useState<{ unlocked: boolean; message: string } | null>(null);
+    const autoUnlockedRef = useRef(false);
+
+    const allVisibleTiers = useMemo(() => {
+        const merged = new Map<number, TicketTier>();
+        for (const tier of tiers) {
+            merged.set(tier.id, tier);
+        }
+        for (const tier of unlockedTiers) {
+            merged.set(tier.id, tier);
+        }
+        return Array.from(merged.values()).sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+    }, [tiers, unlockedTiers]);
+
+    const firstSelectable =
+        allVisibleTiers.find((t) => getTierStatus(t) === 'on_sale') ?? allVisibleTiers[0] ?? undefined;
 
     const initialAnswers: Record<string, string> = {};
     for (const question of questions) {
@@ -61,13 +127,15 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
         buyer_email: string;
         quantity: number;
         promo_code: string;
+        access_code: string;
         answers: Record<string, string>;
     }>({
-        ticket_tier_id: firstAvailable ? firstAvailable.id : 0,
+        ticket_tier_id: firstSelectable ? firstSelectable.id : 0,
         buyer_name: '',
         buyer_email: '',
         quantity: 1,
         promo_code: '',
+        access_code: '',
         answers: initialAnswers,
     });
     const formErrors = errors as Record<string, string | undefined>;
@@ -83,10 +151,28 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
         });
     }
 
-    const selectedTier = tiers.find((t) => t.id === data.ticket_tier_id) ?? firstAvailable;
-    const totalRemaining = tiers.reduce((sum, tier) => sum + Math.max(0, tier.remaining), 0);
-    const isCompletelySoldOut = tiers.length > 0 && totalRemaining === 0;
-    const maxQty = selectedTier ? Math.min(selectedTier.max_per_order, selectedTier.remaining) : 1;
+    const selectedTier = allVisibleTiers.find((t) => t.id === data.ticket_tier_id) ?? firstSelectable;
+    const selectedTierStatus = selectedTier ? getTierStatus(selectedTier) : null;
+    const hasAnyOnSaleTier = allVisibleTiers.some((t) => getTierStatus(t) === 'on_sale');
+    const showSalesOpenSoon = !hasAnyOnSaleTier && allVisibleTiers.some((t) => getTierStatus(t) === 'scheduled');
+    const allEnded =
+        !showSalesOpenSoon && allVisibleTiers.length > 0 && allVisibleTiers.every((t) => getTierStatus(t) === 'ended');
+    const isCompletelySoldOut =
+        !hasAnyOnSaleTier &&
+        !showSalesOpenSoon &&
+        !allEnded &&
+        (allVisibleTiers.length > 0 || capacityInfo.sharedRemaining === 0);
+    const isInviteOnlyWaiting = allVisibleTiers.length === 0 && capacityInfo.hasHiddenTiers && !isCompletelySoldOut;
+
+    const earliestStartAt = useMemo(() => {
+        const timestamps = allVisibleTiers
+            .filter((t) => getTierStatus(t) === 'scheduled' && t.sales_start_at)
+            .map((t) => t.sales_start_at as string)
+            .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+        return timestamps[0] ?? null;
+    }, [allVisibleTiers]);
+
+    const maxQty = selectedTier ? Math.max(1, Math.min(selectedTier.max_per_order, selectedTier.remaining)) : 1;
     const subtotalSen = selectedTier ? selectedTier.price_sen * data.quantity : 0;
     const previewMatchesSelection = Boolean(
         promoPreview?.valid &&
@@ -99,32 +185,62 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
     const appliedPromoCode = previewMatchesSelection && promoPreview ? promoPreview.code : null;
     const totalSen = Math.max(0, subtotalSen - appliedDiscountSen);
 
-    async function previewPromo(rawCode: string, tierId: number, qty: number) {
-        const trimmed = rawCode.trim().toUpperCase();
-        if (!trimmed) {
-            clearPromo();
-            return;
-        }
+    const previewPromo = useCallback(
+        async (rawCode: string, tierId: number, qty: number, accessCodeOverride?: string) => {
+            const trimmed = rawCode.trim().toUpperCase();
+            if (!trimmed) {
+                setPromoInput('');
+                setPromoPreview(null);
+                setPromoContext(null);
+                setData('promo_code', '');
+                return;
+            }
 
-        setPromoLoading(true);
-        try {
-            const xsrf = getXsrfToken();
-            const response = await fetch(`/events/${event.slug}/promo-codes/preview`, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
-                },
-                body: JSON.stringify({
-                    code: trimmed,
-                    ticket_tier_id: tierId,
-                    quantity: qty,
-                }),
-            });
+            setPromoLoading(true);
+            try {
+                const xsrf = getXsrfToken();
+                const accessCodeToSend = accessCodeOverride ?? unlockedCodeByTierId[tierId] ?? data.access_code;
+                const response = await fetch(`/events/${event.slug}/promo-codes/preview`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+                    },
+                    body: JSON.stringify({
+                        code: trimmed,
+                        ticket_tier_id: tierId,
+                        quantity: qty,
+                        ...(accessCodeToSend ? { access_code: accessCodeToSend } : {}),
+                    }),
+                });
 
-            if (!response.ok) {
+                if (!response.ok) {
+                    setPromoPreview({
+                        valid: false,
+                        code: trimmed,
+                        discount_type: null,
+                        discount_sen: 0,
+                        subtotal_sen: subtotalSen,
+                        final_total_sen: subtotalSen,
+                        message: 'Could not verify promo code right now. Please try again.',
+                    });
+                    setPromoContext(null);
+                    setData('promo_code', '');
+                    return;
+                }
+
+                const result = (await response.json()) as PromoCodePreview;
+                setPromoPreview(result);
+                setPromoContext({ tierId, quantity: qty });
+                if (result.valid) {
+                    setPromoInput(result.code);
+                    setData('promo_code', result.code);
+                } else {
+                    setData('promo_code', '');
+                }
+            } catch {
                 setPromoPreview({
                     valid: false,
                     code: trimmed,
@@ -132,38 +248,111 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                     discount_sen: 0,
                     subtotal_sen: subtotalSen,
                     final_total_sen: subtotalSen,
-                    message: 'Could not verify promo code right now. Please try again.',
+                    message: 'Network error while checking promo code.',
                 });
                 setPromoContext(null);
                 setData('promo_code', '');
+            } finally {
+                setPromoLoading(false);
+            }
+        },
+        [data.access_code, event.slug, setData, subtotalSen, unlockedCodeByTierId],
+    );
+
+    const unlockAccessCode = useCallback(
+        async (rawCode: string) => {
+            const trimmed = rawCode.trim().toUpperCase();
+            if (!trimmed) {
                 return;
             }
 
-            const result = (await response.json()) as PromoCodePreview;
-            setPromoPreview(result);
-            setPromoContext({ tierId, quantity: qty });
-            if (result.valid) {
-                setPromoInput(result.code);
-                setData('promo_code', result.code);
-            } else {
-                setData('promo_code', '');
+            setUnlockLoading(true);
+            setUnlockFeedback(null);
+            try {
+                const xsrf = getXsrfToken();
+                const response = await fetch(`/events/${event.slug}/tier-unlocks`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        ...(xsrf ? { 'X-XSRF-TOKEN': xsrf } : {}),
+                    },
+                    body: JSON.stringify({ code: trimmed }),
+                });
+
+                if (!response.ok) {
+                    setUnlockFeedback({
+                        unlocked: false,
+                        message:
+                            response.status === 429
+                                ? 'Too many attempts. Please wait a minute and try again.'
+                                : 'Could not verify access code right now.',
+                    });
+                    return;
+                }
+
+                const result = (await response.json()) as TierUnlockResponse;
+                setUnlockFeedback({ unlocked: result.unlocked, message: result.message });
+
+                if (!result.unlocked || result.tiers.length === 0) {
+                    return;
+                }
+
+                setAccessInput(result.code);
+                setUnlockedTiers((prev) => {
+                    const map = new Map<number, TicketTier>(prev.map((t) => [t.id, t]));
+                    for (const tier of result.tiers) {
+                        map.set(tier.id, tier);
+                    }
+                    return Array.from(map.values());
+                });
+
+                const codeUpdates: Record<number, string> = {};
+                for (const tier of result.tiers) {
+                    codeUpdates[tier.id] = result.code;
+                }
+                setUnlockedCodeByTierId((prev) => ({ ...prev, ...codeUpdates }));
+
+                const targetTier = result.tiers.find((t) => getTierStatus(t) === 'on_sale') ?? result.tiers[0];
+                if (targetTier) {
+                    const nextQty = targetTier.remaining > 0 ? 1 : data.quantity;
+                    setData((current) => ({
+                        ...current,
+                        ticket_tier_id: targetTier.id,
+                        quantity: nextQty,
+                        access_code: result.code,
+                        ...(result.promo_code ? { promo_code: result.promo_code } : {}),
+                    }));
+
+                    if (result.promo_code && targetTier.price_sen > 0) {
+                        void previewPromo(result.promo_code, targetTier.id, nextQty, result.code);
+                    }
+                }
+            } catch {
+                setUnlockFeedback({
+                    unlocked: false,
+                    message: 'Network error while verifying access code.',
+                });
+            } finally {
+                setUnlockLoading(false);
             }
-        } catch {
-            setPromoPreview({
-                valid: false,
-                code: trimmed,
-                discount_type: null,
-                discount_sen: 0,
-                subtotal_sen: subtotalSen,
-                final_total_sen: subtotalSen,
-                message: 'Network error while checking promo code.',
-            });
-            setPromoContext(null);
-            setData('promo_code', '');
-        } finally {
-            setPromoLoading(false);
+        },
+        [data.quantity, event.slug, previewPromo, setData],
+    );
+
+    useEffect(() => {
+        if (autoUnlockedRef.current || !capacityInfo.hasHiddenTiers || typeof window === 'undefined') {
+            return;
         }
-    }
+        const queryCode = new URLSearchParams(window.location.search).get('code')?.trim();
+        if (!queryCode) {
+            return;
+        }
+        autoUnlockedRef.current = true;
+        setAccessInput(queryCode.toUpperCase());
+        void unlockAccessCode(queryCode);
+    }, [capacityInfo.hasHiddenTiers, unlockAccessCode]);
 
     function clearPromo() {
         setPromoInput('');
@@ -173,14 +362,16 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
     }
 
     function handleTierSelect(tier: TicketTier) {
-        const nextQty = data.quantity > Math.min(tier.max_per_order, tier.remaining) ? 1 : data.quantity;
+        const tierAccessCode = unlockedCodeByTierId[tier.id] ?? '';
+        const nextQty = data.quantity > Math.min(tier.max_per_order, Math.max(1, tier.remaining)) ? 1 : data.quantity;
         setData((current) => ({
             ...current,
             ticket_tier_id: tier.id,
             quantity: nextQty,
+            access_code: tierAccessCode,
         }));
         if (promoPreview?.valid && data.promo_code) {
-            void previewPromo(data.promo_code, tier.id, nextQty);
+            void previewPromo(data.promo_code, tier.id, nextQty, tierAccessCode);
         }
     }
 
@@ -219,6 +410,13 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
             onSuccess: () => waitlistForm.reset('name', 'email', 'ticket_tier_id'),
         });
     }
+
+    function handleUnlockSubmit(e: FormEvent) {
+        e.preventDefault();
+        void unlockAccessCode(accessInput);
+    }
+
+    const publicWaitlistTiers = tiers.filter((t) => !t.is_hidden);
 
     return (
         <AppLayout>
@@ -290,6 +488,17 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                 <Badge tone="neutral" size="md" mono>
                                     {event.is_free ? 'Free RSVP' : `Payment: ${event.payment_provider}`}
                                 </Badge>
+                                {capacityInfo.maxCapacity !== null && (
+                                    <Badge
+                                        tone={capacityInfo.sharedRemaining === 0 ? 'danger' : 'neutral'}
+                                        size="md"
+                                        mono
+                                    >
+                                        {capacityInfo.sharedRemaining === 0
+                                            ? 'Venue Cap Reached'
+                                            : `${capacityInfo.sharedRemaining} of ${capacityInfo.maxCapacity} venue seats left`}
+                                    </Badge>
+                                )}
                             </div>
 
                             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
@@ -308,64 +517,197 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                         </div>
                     </Card>
 
+                    {capacityInfo.hasHiddenTiers && event.published && (
+                        <Card variant="inset" padding="sm">
+                            <form onSubmit={handleUnlockSubmit} className="space-y-2">
+                                <div className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                                    <KeyRound aria-hidden="true" className="h-3.5 w-3.5 text-brand-text" />
+                                    <span>Have an access code?</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Input
+                                        name="access_code_unlock"
+                                        type="text"
+                                        controlSize="sm"
+                                        mono
+                                        autoComplete="off"
+                                        spellCheck={false}
+                                        autoCapitalize="characters"
+                                        maxLength={40}
+                                        value={accessInput}
+                                        onChange={(e) => setAccessInput(e.target.value.toUpperCase())}
+                                        placeholder="Enter invite-only access code"
+                                    />
+                                    <Button
+                                        type="submit"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={unlockLoading || !accessInput.trim()}
+                                    >
+                                        {unlockLoading ? 'Checking...' : 'Unlock'}
+                                    </Button>
+                                </div>
+                                {unlockFeedback && (
+                                    <p
+                                        className={cn(
+                                            'text-xs',
+                                            unlockFeedback.unlocked ? 'text-brand-text' : 'text-danger-soft',
+                                        )}
+                                    >
+                                        {unlockFeedback.message}
+                                    </p>
+                                )}
+                            </form>
+                        </Card>
+                    )}
+
                     <div className="space-y-3" role="group" aria-labelledby="ticket-tier-heading">
                         <SectionLabel id="ticket-tier-heading">Select Ticket Tier</SectionLabel>
 
-                        {tiers.map((tier) => {
-                            const selected = selectedTier?.id === tier.id;
-                            const soldOut = tier.remaining <= 0;
+                        {capacityInfo.maxCapacity !== null &&
+                            capacityInfo.sharedRemaining !== null &&
+                            capacityInfo.sharedRemaining > 0 && (
+                                <Banner tone="neutral" className="text-xs">
+                                    Shared venue capacity: tickets across all tiers draw from a combined limit of{' '}
+                                    <span className="font-mono tabular-nums">{capacityInfo.maxCapacity}</span> seats (
+                                    <span className="font-mono tabular-nums">{capacityInfo.sharedRemaining}</span>{' '}
+                                    remaining).
+                                </Banner>
+                            )}
 
-                            return (
-                                <button
-                                    key={tier.id}
-                                    type="button"
-                                    aria-pressed={selected}
-                                    disabled={soldOut}
-                                    onClick={() => handleTierSelect(tier)}
-                                    className={cn(
-                                        'w-full cursor-pointer rounded-2xl border p-4 text-left transition-all',
-                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
-                                        soldOut
-                                            ? 'cursor-not-allowed border-line/60 bg-surface/40 opacity-50'
-                                            : selected
-                                              ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
-                                              : 'border-line bg-surface hover:border-line-strong',
-                                    )}
-                                >
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div>
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-semibold text-ink">{tier.name}</span>
-                                                {selected && !soldOut && (
-                                                    <CheckCircle2
-                                                        aria-hidden="true"
-                                                        className="h-4 w-4 text-brand-text"
-                                                    />
+                        {allVisibleTiers.length === 0 ? (
+                            <Card variant="inset" padding="md" className="text-center">
+                                <Lock aria-hidden="true" className="mx-auto h-5 w-5 text-ink-subtle" />
+                                <p className="mt-2 text-sm font-medium text-ink">
+                                    {capacityInfo.hasHiddenTiers
+                                        ? 'Invite-only ticket tiers'
+                                        : 'No ticket tiers are currently listed.'}
+                                </p>
+                                <p className="mt-1 text-xs text-ink-muted">
+                                    {capacityInfo.hasHiddenTiers
+                                        ? 'Enter your access code above to reveal available passes.'
+                                        : 'Check back soon for ticket availability.'}
+                                </p>
+                            </Card>
+                        ) : (
+                            allVisibleTiers.map((tier) => {
+                                const selected = selectedTier?.id === tier.id;
+                                const status = getTierStatus(tier);
+                                const unavailable = status !== 'on_sale';
+
+                                return (
+                                    <button
+                                        key={tier.id}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        disabled={unavailable}
+                                        onClick={() => handleTierSelect(tier)}
+                                        className={cn(
+                                            'w-full cursor-pointer rounded-2xl border p-4 text-left transition-all',
+                                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                                            unavailable
+                                                ? 'cursor-not-allowed border-line/60 bg-surface/40 opacity-60'
+                                                : selected
+                                                  ? 'border-brand bg-brand/10 ring-1 ring-brand/40'
+                                                  : 'border-line bg-surface hover:border-line-strong',
+                                        )}
+                                    >
+                                        <div className="flex items-start justify-between gap-4">
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-semibold text-ink">{tier.name}</span>
+                                                    {tier.is_hidden && (
+                                                        <Badge tone="warning">
+                                                            <Lock className="mr-1 h-2.5 w-2.5" />
+                                                            Invite-Only
+                                                        </Badge>
+                                                    )}
+                                                    {status === 'scheduled' && <Badge tone="info">Starts Soon</Badge>}
+                                                    {status === 'ended' && <Badge tone="neutral">Sales Ended</Badge>}
+                                                    {status === 'sold_out' && <Badge tone="danger">Sold Out</Badge>}
+                                                    {selected && !unavailable && (
+                                                        <CheckCircle2
+                                                            aria-hidden="true"
+                                                            className="h-4 w-4 text-brand-text"
+                                                        />
+                                                    )}
+                                                </div>
+                                                {tier.description && (
+                                                    <p className="mt-1 text-xs text-ink-muted">{tier.description}</p>
+                                                )}
+                                                <p className="mt-2 font-mono text-xs text-ink-subtle tabular-nums">
+                                                    {status === 'sold_out'
+                                                        ? 'SOLD OUT'
+                                                        : status === 'scheduled' && tier.sales_start_at
+                                                          ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
+                                                          : status === 'ended' && tier.sales_end_at
+                                                            ? `Ended ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
+                                                            : `${tier.remaining} of ${tier.capacity} left · max ${tier.max_per_order}/order`}
+                                                </p>
+                                                {status === 'on_sale' && tier.sales_end_at && (
+                                                    <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
+                                                        <CalendarClock aria-hidden="true" className="h-3 w-3" />
+                                                        <span>
+                                                            Ends{' '}
+                                                            {formatEventDate(tier.sales_end_at, locale, event.timezone)}
+                                                        </span>
+                                                    </p>
                                                 )}
                                             </div>
-                                            {tier.description && (
-                                                <p className="mt-1 text-xs text-ink-muted">{tier.description}</p>
-                                            )}
-                                            <p className="mt-2 font-mono text-xs text-ink-subtle tabular-nums">
-                                                {soldOut
-                                                    ? 'SOLD OUT'
-                                                    : `${tier.remaining} of ${tier.capacity} left · max ${tier.max_per_order}/order`}
-                                            </p>
-                                        </div>
 
-                                        <div className="text-right font-mono text-lg font-semibold text-brand-text tabular-nums">
-                                            {formatMoney(tier.price_sen, event.currency, locale)}
+                                            <div className="text-right font-mono text-lg font-semibold text-brand-text tabular-nums">
+                                                {formatMoney(tier.price_sen, event.currency, locale)}
+                                            </div>
                                         </div>
-                                    </div>
-                                </button>
-                            );
-                        })}
+                                    </button>
+                                );
+                            })
+                        )}
                     </div>
                 </div>
 
                 <div className="lg:col-span-2">
                     <Card variant="elevated" padding="md" className="sticky top-24">
-                        {isCompletelySoldOut ? (
+                        {isInviteOnlyWaiting ? (
+                            <div className="space-y-3">
+                                <div className="flex items-center gap-2 text-ink">
+                                    <KeyRound aria-hidden="true" className="h-5 w-5 text-brand-text" />
+                                    <h2 className="text-lg font-semibold">Invite-Only Access</h2>
+                                </div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
+                                    Ticket registration for this event requires an access code. Enter your code on the
+                                    left to unlock available tiers and complete checkout.
+                                </p>
+                            </div>
+                        ) : showSalesOpenSoon ? (
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-ink">
+                                        <CalendarClock aria-hidden="true" className="h-5 w-5 text-brand-text" />
+                                        <h2 className="text-lg font-semibold">Sales Open Soon</h2>
+                                    </div>
+                                    <Badge tone="info">Scheduled</Badge>
+                                </div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
+                                    {earliestStartAt
+                                        ? `Ticket sales open on ${formatEventDate(earliestStartAt, locale, event.timezone)} (${event.timezone}).`
+                                        : 'Ticket sales have not opened yet. Check back soon.'}
+                                </p>
+                            </div>
+                        ) : allEnded ? (
+                            <div className="space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 text-ink">
+                                        <CalendarClock aria-hidden="true" className="h-5 w-5 text-ink-subtle" />
+                                        <h2 className="text-lg font-semibold">Ticket Sales Closed</h2>
+                                    </div>
+                                    <Badge tone="neutral">Ended</Badge>
+                                </div>
+                                <p className="text-xs leading-relaxed text-ink-muted">
+                                    The sales window for all listed ticket tiers has ended.
+                                </p>
+                            </div>
+                        ) : isCompletelySoldOut ? (
                             <form onSubmit={handleWaitlistSubmit}>
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-ink">
@@ -424,7 +766,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                                 />
                                             </Field>
 
-                                            {tiers.length > 1 && (
+                                            {publicWaitlistTiers.length > 1 && (
                                                 <Field
                                                     label="Preferred Tier (optional)"
                                                     error={waitlistForm.errors.ticket_tier_id}
@@ -437,7 +779,7 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                                         }
                                                     >
                                                         <option value="">Any tier</option>
-                                                        {tiers.map((tier) => (
+                                                        {publicWaitlistTiers.map((tier) => (
                                                             <option key={tier.id} value={String(tier.id)}>
                                                                 {tier.name} (
                                                                 {formatMoney(tier.price_sen, event.currency, locale)})
@@ -478,6 +820,12 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                         ? 'No account needed — get your HMAC-signed QR pass immediately.'
                                         : 'Seats lock atomically with a 10-minute Durable Workflow hold.'}
                                 </p>
+
+                                {formErrors.access_code && (
+                                    <Banner tone="danger" role="alert" className="mt-4">
+                                        {formErrors.access_code}
+                                    </Banner>
+                                )}
 
                                 <div className="mt-5 space-y-4">
                                     <Field
@@ -655,16 +1003,20 @@ export default function Show({ event, tiers, questions, coverImageUrl, canManage
                                     type="submit"
                                     size="lg"
                                     fullWidth
-                                    disabled={processing || !selectedTier || selectedTier.remaining <= 0}
+                                    disabled={processing || !selectedTier || selectedTierStatus !== 'on_sale'}
                                     className="mt-5"
                                 >
-                                    {!selectedTier || selectedTier.remaining <= 0
+                                    {!selectedTier || selectedTierStatus === 'sold_out'
                                         ? 'Sold Out'
-                                        : processing
-                                          ? 'Locking seats...'
-                                          : totalSen === 0
-                                            ? 'Claim Free QR Tickets'
-                                            : 'Hold Tickets for 10 Minutes'}
+                                        : selectedTierStatus === 'scheduled'
+                                          ? 'Sales Open Soon'
+                                          : selectedTierStatus === 'ended'
+                                            ? 'Sales Ended'
+                                            : processing
+                                              ? 'Locking seats...'
+                                              : totalSen === 0
+                                                ? 'Claim Free QR Tickets'
+                                                : 'Hold Tickets for 10 Minutes'}
                                 </Button>
                             </form>
                         )}

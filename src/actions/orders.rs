@@ -34,6 +34,12 @@ pub enum ReserveError {
     TooManyHoldsFromNetwork,
     #[error("The free ticket limit for this event has been reached.")]
     FreeOrderLimitReached,
+    #[error("A valid access code is required to reserve this invite-only ticket tier.")]
+    AccessCodeRequired,
+    #[error("Ticket sales for this tier have not started yet.")]
+    SalesNotStarted,
+    #[error("Ticket sales for this tier have ended.")]
+    SalesEnded,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
     #[error("{0}")]
@@ -109,6 +115,7 @@ pub struct ReserveRequest {
     pub quantity: i32,
     pub client_ip: String,
     pub promo_code: Option<String>,
+    pub access_code: Option<String>,
     pub answers: BTreeMap<String, Option<String>>,
 }
 
@@ -131,6 +138,32 @@ impl PromoValidationError {
             Self::Exhausted => "This promo code has reached its maximum number of redemptions.",
         }
     }
+}
+
+pub async fn promo_unlocks_hidden_tier(
+    event_id: i64,
+    ticket_tier_id: i64,
+    raw_code: &str,
+    now: laravel::time::Timestamp,
+) -> laravel::Result<bool> {
+    let normalized = PromoCode::normalize_code(raw_code);
+    if normalized.is_empty() {
+        return Ok(false);
+    }
+
+    let Some(promo) = PromoCode::query()
+        .filter(
+            PromoCode::event_id.eq(event_id)
+                & PromoCode::code.eq(&normalized)
+                & PromoCode::ticket_tier_id.eq(Some(ticket_tier_id)),
+        )
+        .first()
+        .await?
+    else {
+        return Ok(false);
+    };
+
+    Ok(promo.is_active && !promo.is_expired_at(now) && !promo.is_exhausted())
 }
 
 pub async fn validate_promo_code(
@@ -187,6 +220,48 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         .await?
         .ok_or(ReserveError::TierNotFound)?;
 
+    let now = laravel::now();
+    let now_ts = now.timestamp();
+
+    let normalized_access_code = req
+        .access_code
+        .as_deref()
+        .map(TicketTier::normalize_access_code)
+        .filter(|code| !code.is_empty());
+
+    let normalized_promo_code = req
+        .promo_code
+        .as_deref()
+        .map(PromoCode::normalize_code)
+        .filter(|code| !code.is_empty());
+
+    if tier.is_hidden {
+        let access_ok = normalized_access_code
+            .as_deref()
+            .is_some_and(|code| tier.matches_access_code(code));
+        let promo_unlock_ok = if !access_ok && tier.price_sen > 0 {
+            if let Some(code) = normalized_promo_code.as_deref() {
+                promo_unlocks_hidden_tier(event.id, tier.id, code, now_ts).await?
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        if !access_ok && !promo_unlock_ok {
+            return Err(ReserveError::AccessCodeRequired);
+        }
+    }
+
+    if !tier.has_sales_started_at(now_ts) {
+        return Err(ReserveError::SalesNotStarted);
+    }
+
+    if tier.has_sales_ended_at(now_ts) {
+        return Err(ReserveError::SalesEnded);
+    }
+
     if req.quantity < 1 || req.quantity > tier.max_per_order {
         return Err(ReserveError::ExceedsOrderLimit(tier.max_per_order));
     }
@@ -195,17 +270,9 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
 
     let ticketing = laravel::config().section::<Ticketing>().clone();
     let hold_seconds = ticketing.hold_seconds;
-    let now = laravel::now();
-    let now_ts = now.timestamp();
     let hold_expires_at = now.plus(hold_seconds.seconds()).timestamp();
     let reference = generate_order_reference();
     let subtotal_sen = tier.price_sen * i64::from(req.quantity);
-
-    let normalized_promo_code = req
-        .promo_code
-        .as_deref()
-        .map(PromoCode::normalize_code)
-        .filter(|code| !code.is_empty());
 
     let (applied_promo, discount_sen) = match normalized_promo_code.as_deref() {
         Some(_) if subtotal_sen == 0 => {
@@ -297,11 +364,35 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     let reserved_result: laravel::Result<Option<Order>> = db::transaction_with_attempts(5, async |tx| {
         promo_unavailable.store(false, Ordering::SeqCst);
 
+        // Lock the parent event row first so cross-tier reservations serialize on shared capacity.
+        db::query!(tx, "UPDATE events SET updated_at = {now_ts} WHERE id = {req.event_id}")
+            .update()
+            .await?;
+
+        let current_event = Event::find_or_fail(req.event_id).await?;
+        if let Some(max_capacity) = current_event.max_capacity {
+            let allocated = db::query!(
+                tx,
+                "SELECT COALESCE(SUM(capacity - remaining), 0) FROM ticket_tiers WHERE event_id = {req.event_id}"
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+
+            if allocated + i64::from(req.quantity) > i64::from(max_capacity) {
+                return Ok(None);
+            }
+        }
+
         let updated = db::query!(
             tx,
             "UPDATE ticket_tiers
              SET remaining = remaining - {req.quantity}, updated_at = {now_ts}
-             WHERE id = {tier.id} AND event_id = {req.event_id} AND remaining >= {req.quantity}"
+             WHERE id = {tier.id}
+               AND event_id = {req.event_id}
+               AND remaining >= {req.quantity}
+               AND (sales_start_at IS NULL OR sales_start_at <= {now_ts})
+               AND (sales_end_at IS NULL OR sales_end_at > {now_ts})"
         )
         .update()
         .await?;
@@ -442,6 +533,25 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
             OrderStatus::Voided => return Ok(Confirmation::Voided),
             OrderStatus::Pending => {}
             OrderStatus::Expired | OrderStatus::Cancelled => {
+                db::query!(tx, "UPDATE events SET updated_at = {now_ts} WHERE id = {order.event_id}")
+                    .update()
+                    .await?;
+
+                let current_event = Event::find_or_fail(order.event_id).await?;
+                if let Some(max_capacity) = current_event.max_capacity {
+                    let allocated = db::query!(
+                        tx,
+                        "SELECT COALESCE(SUM(capacity - remaining), 0) FROM ticket_tiers WHERE event_id = {order.event_id}"
+                    )
+                    .scalar::<i64>()
+                    .await?
+                    .unwrap_or(0);
+
+                    if allocated + i64::from(order.quantity) > i64::from(max_capacity) {
+                        return Ok(Confirmation::SoldOut);
+                    }
+                }
+
                 let reclaimed = db::query!(
                     tx,
                     "UPDATE ticket_tiers
@@ -571,6 +681,25 @@ pub async fn issue_comp_order(req: CompOrderRequest) -> Result<Order, CompOrderE
     let payment_ref = format!("COMP-{reference}");
 
     let issued: Option<Order> = db::transaction_with_attempts(5, async |tx| {
+        db::query!(tx, "UPDATE events SET updated_at = {now_ts} WHERE id = {req.event_id}")
+            .update()
+            .await?;
+
+        let current_event = Event::find_or_fail(req.event_id).await?;
+        if let Some(max_capacity) = current_event.max_capacity {
+            let allocated = db::query!(
+                tx,
+                "SELECT COALESCE(SUM(capacity - remaining), 0) FROM ticket_tiers WHERE event_id = {req.event_id}"
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+
+            if allocated + i64::from(req.quantity) > i64::from(max_capacity) {
+                return Ok(None);
+            }
+        }
+
         let updated = db::query!(
             tx,
             "UPDATE ticket_tiers

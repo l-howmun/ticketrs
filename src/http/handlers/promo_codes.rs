@@ -42,6 +42,8 @@ pub struct PreviewPromoCode {
     pub ticket_tier_id: i64,
     #[validate(min_value(1), max_value(20))]
     pub quantity: i32,
+    #[validate(max_length(40))]
+    pub access_code: Option<String>,
 }
 
 struct NormalizedPromo {
@@ -227,6 +229,31 @@ pub async fn preview(event: Event, Valid(form): Valid<PreviewPromoCode>) -> lara
         })));
     };
 
+    let now_ts = laravel::now().timestamp();
+    if tier.is_hidden {
+        let access_ok = form
+            .access_code
+            .as_deref()
+            .is_some_and(|raw| tier.matches_access_code(raw));
+        let promo_unlock_ok = if !access_ok && tier.price_sen > 0 {
+            orders::promo_unlocks_hidden_tier(event.id, tier.id, &code, now_ts).await?
+        } else {
+            false
+        };
+
+        if !access_ok && !promo_unlock_ok {
+            return Ok(Json(json!({
+                "valid": false,
+                "code": code,
+                "discount_type": null,
+                "discount_sen": 0,
+                "subtotal_sen": 0,
+                "final_total_sen": 0,
+                "message": "Selected ticket tier was not found for this event.",
+            })));
+        }
+    }
+
     let subtotal_sen = tier.price_sen * i64::from(form.quantity);
     if subtotal_sen == 0 {
         return Ok(Json(json!({
@@ -239,7 +266,6 @@ pub async fn preview(event: Event, Valid(form): Valid<PreviewPromoCode>) -> lara
             "message": "Promo codes cannot be applied to free tickets.",
         })));
     }
-    let now_ts = laravel::now().timestamp();
 
     match orders::validate_promo_code(event.id, tier.id, &code, subtotal_sen, now_ts).await? {
         Ok((promo, discount_sen)) => {

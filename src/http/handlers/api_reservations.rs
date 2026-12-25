@@ -23,6 +23,8 @@ pub struct ApiReserveInput {
     pub quantity: i32,
     #[validate(max_length(40))]
     pub promo_code: Option<String>,
+    #[validate(max_length(40))]
+    pub access_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
 }
@@ -40,6 +42,7 @@ pub async fn store(
         quantity: input.quantity,
         client_ip: request.ip_network().to_string(),
         promo_code: input.promo_code,
+        access_code: input.access_code,
         answers: input.answers,
     })
     .await;
@@ -102,6 +105,27 @@ pub async fn store(
             Json(json!({
                 "error": "free_order_limit_reached",
                 "message": "The free ticket limit for this event has been reached.",
+            })),
+        )),
+        Err(ReserveError::AccessCodeRequired) => Ok((
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "error": "access_code_required",
+                "message": "A valid access code is required to reserve this invite-only ticket tier.",
+            })),
+        )),
+        Err(ReserveError::SalesNotStarted) => Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({
+                "error": "sales_not_started",
+                "message": "Ticket sales for this tier have not started yet.",
+            })),
+        )),
+        Err(ReserveError::SalesEnded) => Ok((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({
+                "error": "sales_ended",
+                "message": "Ticket sales for this tier have ended.",
             })),
         )),
         Err(ReserveError::TierNotFound) => Ok((

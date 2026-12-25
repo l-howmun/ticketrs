@@ -2,8 +2,9 @@ use laravel::model::update;
 use laravel::queue::{Queueable, job};
 use laravel::{db, mail};
 
+use crate::http::handlers::waitlists;
 use crate::mail::{EventBroadcastMail, WaitlistAvailableMail};
-use crate::models::{Event, EventBroadcast, TicketTier, WaitlistEntry};
+use crate::models::{Event, EventBroadcast, WaitlistEntry};
 
 #[derive(Queueable)]
 pub struct NotifyWaitlistJob {
@@ -21,11 +22,7 @@ impl NotifyWaitlistJob {
             return Ok(());
         }
 
-        let remaining = TicketTier::query()
-            .filter(TicketTier::event_id.eq(event.id))
-            .sum(TicketTier::remaining)
-            .await?
-            .unwrap_or(0);
+        let remaining = waitlists::total_remaining_for_event(event.id).await?;
 
         if remaining <= 0 {
             return Ok(());

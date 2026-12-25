@@ -46,21 +46,23 @@ pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> lara
         invalid!(email => "This event does not have any ticket tiers yet.");
     }
 
+    let now_ts = laravel::now().timestamp();
+    let shared_remaining = event.shared_remaining(&tiers);
+
     let ticket_tier_id = match form.ticket_tier_id {
         Some(tier_id) => {
-            let Some(tier) = tiers.iter().find(|t| t.id == tier_id) else {
+            let Some(tier) = tiers.iter().find(|t| t.id == tier_id && !t.is_hidden) else {
                 invalid!(ticket_tier_id => "Selected ticket tier does not belong to this event.");
             };
 
-            if tier.remaining > 0 {
+            if tier.effective_remaining(shared_remaining) > 0 {
                 invalid!(ticket_tier_id => "Tickets are still available for this tier.");
             }
 
             Some(tier.id)
         }
         None => {
-            let total_remaining: i64 = tiers.iter().map(|t| i64::from(t.remaining)).sum();
-            if total_remaining > 0 {
+            if event.public_effective_remaining(&tiers, now_ts) > 0 {
                 invalid!(email => "Tickets are still available for this event.");
             }
 
@@ -151,11 +153,14 @@ pub async fn dispatch_if_reopened(event_id: i64) -> laravel::Result<bool> {
 }
 
 pub async fn total_remaining_for_event(event_id: i64) -> laravel::Result<i64> {
-    let total = TicketTier::query()
-        .filter(TicketTier::event_id.eq(event_id))
-        .sum(TicketTier::remaining)
-        .await?
-        .unwrap_or(0);
+    let Some(event) = Event::find(event_id).await? else {
+        return Ok(0);
+    };
 
-    Ok(total)
+    let tiers = TicketTier::query()
+        .filter(TicketTier::event_id.eq(event_id))
+        .get()
+        .await?;
+
+    Ok(event.public_effective_remaining(&tiers, laravel::now().timestamp()))
 }

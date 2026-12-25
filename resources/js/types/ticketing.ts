@@ -68,8 +68,11 @@ export interface EventRecord {
     payment_provider: string;
     payment_reference: string | null;
     payment_instructions: string | null;
+    max_capacity?: number | null;
     published: boolean;
 }
+
+export type TierSalesStatus = 'on_sale' | 'scheduled' | 'ended' | 'sold_out';
 
 export interface TicketTier {
     id: number;
@@ -79,8 +82,15 @@ export interface TicketTier {
     price_sen: number;
     capacity: number;
     remaining: number;
+    tier_remaining?: number;
+    effective_remaining?: number;
     max_per_order: number;
     sort_order: number;
+    sales_start_at?: string | null;
+    sales_end_at?: string | null;
+    is_hidden?: boolean;
+    access_code?: string | null;
+    sales_status?: TierSalesStatus;
 }
 
 export type QuestionFieldType = 'text' | 'select' | 'checkbox';

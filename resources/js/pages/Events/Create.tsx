@@ -1,10 +1,12 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
+    CalendarClock,
     CreditCard,
     EyeOff,
     Globe,
     Image as ImageIcon,
+    Lock,
     Plus,
     QrCode,
     Sparkles,
@@ -57,6 +59,10 @@ interface DraftTier {
     price_major: string;
     capacity: string;
     max_per_order: string;
+    sales_start_at: string;
+    sales_end_at: string;
+    is_hidden: boolean;
+    access_code: string;
 }
 
 function makeTierKey(): string {
@@ -82,6 +88,7 @@ export default function Create({ defaults }: Props) {
         payment_provider: defaults.paymentProvider === 'free' ? 'manual_qr' : defaults.paymentProvider || 'manual_qr',
         payment_reference: '',
         payment_instructions: defaults.paymentInstructions ?? '',
+        max_capacity: '',
         published: true,
         cover_image: null as File | null,
         payment_qr: null as File | null,
@@ -93,6 +100,10 @@ export default function Create({ defaults }: Props) {
                 price_major: '35',
                 capacity: '50',
                 max_per_order: '5',
+                sales_start_at: '',
+                sales_end_at: '',
+                is_hidden: false,
+                access_code: '',
             },
         ] as DraftTier[],
     });
@@ -157,6 +168,10 @@ export default function Create({ defaults }: Props) {
                 price_major: data.is_free ? '0' : '80',
                 capacity: '25',
                 max_per_order: '5',
+                sales_start_at: '',
+                sales_end_at: '',
+                is_hidden: false,
+                access_code: '',
             },
         ]);
     }
@@ -175,6 +190,7 @@ export default function Create({ defaults }: Props) {
         event.preventDefault();
 
         transform((values) => {
+            const parsedMaxCapacity = Number.parseInt(values.max_capacity.trim(), 10);
             const payload: Record<string, unknown> = {
                 title: values.title,
                 description: values.description,
@@ -189,6 +205,7 @@ export default function Create({ defaults }: Props) {
                 payment_provider: values.is_free ? 'free' : values.payment_provider,
                 payment_reference: values.is_free ? null : values.payment_reference || null,
                 payment_instructions: values.is_free ? null : values.payment_instructions || null,
+                max_capacity: values.max_capacity.trim() && !Number.isNaN(parsedMaxCapacity) ? parsedMaxCapacity : null,
                 published: values.published,
                 tiers: values.tiers.map((tier) => ({
                     name: tier.name,
@@ -204,6 +221,10 @@ export default function Create({ defaults }: Props) {
                           ),
                     capacity: Number.parseInt(tier.capacity, 10) || 1,
                     max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
+                    sales_start_at: tier.sales_start_at.trim() || null,
+                    sales_end_at: tier.sales_end_at.trim() || null,
+                    is_hidden: tier.is_hidden,
+                    access_code: tier.is_hidden ? tier.access_code.trim().toUpperCase() || null : null,
                 })),
             };
 
@@ -568,6 +589,25 @@ export default function Create({ defaults }: Props) {
                                 </Banner>
                             )}
 
+                            <Card variant="inset" padding="sm">
+                                <Field
+                                    label="Shared Event Capacity Cap (Optional)"
+                                    hint="Limits total tickets sold across all tiers combined (including hidden tiers). Leave blank to use the sum of tier capacities."
+                                    error={errorMap.max_capacity}
+                                >
+                                    <Input
+                                        type="number"
+                                        mono
+                                        min={1}
+                                        max={1000000}
+                                        value={data.max_capacity}
+                                        invalid={Boolean(errorMap.max_capacity)}
+                                        onChange={(e) => setData('max_capacity', e.target.value)}
+                                        placeholder="e.g. 200"
+                                    />
+                                </Field>
+                            </Card>
+
                             <div className="space-y-3">
                                 {data.tiers.map((tier, index) => {
                                     const nameError = errorMap[`tiers.${index}.name`];
@@ -575,13 +615,24 @@ export default function Create({ defaults }: Props) {
                                     const capacityError = errorMap[`tiers.${index}.capacity`];
                                     const maxOrderError = errorMap[`tiers.${index}.max_per_order`];
                                     const descriptionError = errorMap[`tiers.${index}.description`];
+                                    const salesStartError = errorMap[`tiers.${index}.sales_start_at`];
+                                    const salesEndError = errorMap[`tiers.${index}.sales_end_at`];
+                                    const accessCodeError = errorMap[`tiers.${index}.access_code`];
 
                                     return (
                                         <Card key={tier.key} variant="inset" padding="sm" className="space-y-3">
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className="font-mono text-xs font-medium text-ink-muted">
-                                                    Tier #{index + 1}
-                                                </span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-mono text-xs font-medium text-ink-muted">
+                                                        Tier #{index + 1}
+                                                    </span>
+                                                    {tier.is_hidden && (
+                                                        <Badge tone="warning">
+                                                            <Lock className="mr-1 h-3 w-3" />
+                                                            Hidden
+                                                        </Badge>
+                                                    )}
+                                                </div>
                                                 {data.tiers.length > 1 && (
                                                     <Button
                                                         variant="danger-ghost"
@@ -702,6 +753,84 @@ export default function Create({ defaults }: Props) {
                                                         />
                                                     </Field>
                                                 )}
+                                            </div>
+
+                                            <div className="space-y-3 border-t border-line/70 pt-3">
+                                                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                                                    <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                                                    <span>Sales Window &amp; Access Control</span>
+                                                </div>
+
+                                                <div className="grid gap-3 sm:grid-cols-2">
+                                                    <Field label="Sales Start (Optional)" error={salesStartError}>
+                                                        <Input
+                                                            type="datetime-local"
+                                                            mono
+                                                            controlSize="sm"
+                                                            value={tier.sales_start_at}
+                                                            invalid={Boolean(salesStartError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { sales_start_at: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+
+                                                    <Field label="Sales End (Optional)" error={salesEndError}>
+                                                        <Input
+                                                            type="datetime-local"
+                                                            mono
+                                                            controlSize="sm"
+                                                            value={tier.sales_end_at}
+                                                            invalid={Boolean(salesEndError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { sales_end_at: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                </div>
+
+                                                <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                                                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink-secondary">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={tier.is_hidden}
+                                                            onChange={(e) =>
+                                                                updateTier(index, {
+                                                                    is_hidden: e.target.checked,
+                                                                    access_code: e.target.checked
+                                                                        ? tier.access_code
+                                                                        : '',
+                                                                })
+                                                            }
+                                                            className="h-4 w-4 rounded border-line-strong accent-brand"
+                                                        />
+                                                        <span>Hidden / Invite-only tier</span>
+                                                    </label>
+
+                                                    {tier.is_hidden && (
+                                                        <Field
+                                                            label="Access Code"
+                                                            hint="Letters, numbers, hyphens, underscores."
+                                                            error={accessCodeError}
+                                                        >
+                                                            <Input
+                                                                type="text"
+                                                                mono
+                                                                controlSize="sm"
+                                                                required
+                                                                maxLength={40}
+                                                                value={tier.access_code}
+                                                                invalid={Boolean(accessCodeError)}
+                                                                onChange={(e) =>
+                                                                    updateTier(index, {
+                                                                        access_code: e.target.value.toUpperCase(),
+                                                                    })
+                                                                }
+                                                                placeholder="e.g. SPEAKER-VIP"
+                                                            />
+                                                        </Field>
+                                                    )}
+                                                </div>
                                             </div>
                                         </Card>
                                     );

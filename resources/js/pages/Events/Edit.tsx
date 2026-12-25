@@ -2,6 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowLeft,
+    CalendarClock,
     CreditCard,
     EyeOff,
     Globe,
@@ -51,6 +52,10 @@ interface EditTierRow {
     max_per_order: number;
     sort_order: number;
     has_orders: boolean;
+    sales_start_at_local: string | null;
+    sales_end_at_local: string | null;
+    is_hidden: boolean;
+    access_code: string | null;
 }
 
 interface Props {
@@ -63,6 +68,7 @@ interface Props {
     activity: {
         ordersCount: number;
         ticketsCount: number;
+        totalAllocated?: number;
     };
     media: {
         coverImageUrl: string | null;
@@ -81,6 +87,10 @@ interface EditableTier {
     max_per_order: string;
     allocated: number;
     has_orders: boolean;
+    sales_start_at: string;
+    sales_end_at: string;
+    is_hidden: boolean;
+    access_code: string;
 }
 
 function makeTierKey(): string {
@@ -129,6 +139,7 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
     }, [qrForm.data.payment_qr]);
 
     const hasActivity = activity.ordersCount > 0 || activity.ticketsCount > 0;
+    const totalAllocated = activity.totalAllocated ?? tiers.reduce((sum, tier) => sum + Math.max(0, tier.allocated), 0);
     const timezoneOptions = getTimezoneOptions(event.timezone);
 
     const { data, setData, put, processing, errors, transform } = useForm({
@@ -145,6 +156,7 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
         payment_provider: event.payment_provider === 'free' ? 'manual_qr' : event.payment_provider || 'manual_qr',
         payment_reference: event.payment_reference ?? '',
         payment_instructions: event.payment_instructions ?? '',
+        max_capacity: event.max_capacity != null ? String(event.max_capacity) : '',
         published: event.published,
         tiers: tiers.map((tier): EditableTier => ({
             key: `existing-${tier.id}`,
@@ -156,6 +168,10 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
             max_per_order: String(tier.max_per_order),
             allocated: tier.allocated,
             has_orders: tier.has_orders,
+            sales_start_at: tier.sales_start_at_local ?? '',
+            sales_end_at: tier.sales_end_at_local ?? '',
+            is_hidden: tier.is_hidden,
+            access_code: tier.access_code ?? '',
         })),
     });
 
@@ -188,6 +204,10 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                 max_per_order: '5',
                 allocated: 0,
                 has_orders: false,
+                sales_start_at: '',
+                sales_end_at: '',
+                is_hidden: false,
+                access_code: '',
             },
         ]);
     }
@@ -206,38 +226,46 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
     function handleSubmit(formEvent: FormEvent) {
         formEvent.preventDefault();
 
-        transform((values) => ({
-            title: values.title,
-            description: values.description,
-            venue: values.venue,
-            city: values.city,
-            organizer_name: values.organizer_name,
-            starts_at: values.starts_at,
-            ends_at: values.ends_at.trim() || null,
-            timezone: values.timezone,
-            currency: values.currency.toUpperCase(),
-            is_free: values.is_free,
-            payment_provider: values.is_free ? 'free' : values.payment_provider,
-            payment_reference: values.is_free ? null : values.payment_reference || null,
-            payment_instructions: values.is_free ? null : values.payment_instructions || null,
-            published: values.published,
-            tiers: values.tiers.map((tier) => ({
-                id: tier.id,
-                name: tier.name,
-                description: tier.description.trim() || null,
-                price_sen: values.is_free
-                    ? 0
-                    : Math.max(
-                          0,
-                          Math.round(
-                              (Number.parseFloat(tier.price_major) || 0) *
-                                  (isZeroDecimalCurrency(values.currency) ? 1 : 100),
+        transform((values) => {
+            const parsedMaxCapacity = Number.parseInt(values.max_capacity.trim(), 10);
+            return {
+                title: values.title,
+                description: values.description,
+                venue: values.venue,
+                city: values.city,
+                organizer_name: values.organizer_name,
+                starts_at: values.starts_at,
+                ends_at: values.ends_at.trim() || null,
+                timezone: values.timezone,
+                currency: values.currency.toUpperCase(),
+                is_free: values.is_free,
+                payment_provider: values.is_free ? 'free' : values.payment_provider,
+                payment_reference: values.is_free ? null : values.payment_reference || null,
+                payment_instructions: values.is_free ? null : values.payment_instructions || null,
+                max_capacity: values.max_capacity.trim() && !Number.isNaN(parsedMaxCapacity) ? parsedMaxCapacity : null,
+                published: values.published,
+                tiers: values.tiers.map((tier) => ({
+                    id: tier.id,
+                    name: tier.name,
+                    description: tier.description.trim() || null,
+                    price_sen: values.is_free
+                        ? 0
+                        : Math.max(
+                              0,
+                              Math.round(
+                                  (Number.parseFloat(tier.price_major) || 0) *
+                                      (isZeroDecimalCurrency(values.currency) ? 1 : 100),
+                              ),
                           ),
-                      ),
-                capacity: Number.parseInt(tier.capacity, 10) || 1,
-                max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
-            })),
-        }));
+                    capacity: Number.parseInt(tier.capacity, 10) || 1,
+                    max_per_order: Number.parseInt(tier.max_per_order, 10) || 5,
+                    sales_start_at: tier.sales_start_at.trim() || null,
+                    sales_end_at: tier.sales_end_at.trim() || null,
+                    is_hidden: tier.is_hidden,
+                    access_code: tier.is_hidden ? tier.access_code.trim().toUpperCase() || null : null,
+                })),
+            };
+        });
 
         put(`/dashboard/events/${event.slug}`);
     }
@@ -750,6 +778,29 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                                 </Banner>
                             )}
 
+                            <Card variant="inset" padding="sm">
+                                <Field
+                                    label="Shared Event Capacity Cap (Optional)"
+                                    hint={
+                                        totalAllocated > 0
+                                            ? `Min ${totalAllocated} already sold or held across all tiers. Leave blank to use the sum of tier capacities.`
+                                            : 'Limits total tickets sold across all tiers combined (including hidden tiers). Leave blank to use the sum of tier capacities.'
+                                    }
+                                    error={errorMap.max_capacity}
+                                >
+                                    <Input
+                                        type="number"
+                                        mono
+                                        min={Math.max(1, totalAllocated)}
+                                        max={1000000}
+                                        value={data.max_capacity}
+                                        invalid={Boolean(errorMap.max_capacity)}
+                                        onChange={(e) => setData('max_capacity', e.target.value)}
+                                        placeholder="e.g. 200"
+                                    />
+                                </Field>
+                            </Card>
+
                             <div className="space-y-3">
                                 {data.tiers.map((tier, index) => {
                                     const nameError = errorMap[`tiers.${index}.name`];
@@ -757,6 +808,9 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                                     const capacityError = errorMap[`tiers.${index}.capacity`];
                                     const maxOrderError = errorMap[`tiers.${index}.max_per_order`];
                                     const descriptionError = errorMap[`tiers.${index}.description`];
+                                    const salesStartError = errorMap[`tiers.${index}.sales_start_at`];
+                                    const salesEndError = errorMap[`tiers.${index}.sales_end_at`];
+                                    const accessCodeError = errorMap[`tiers.${index}.access_code`];
                                     const parsedCap = Number.parseInt(tier.capacity, 10) || 0;
                                     const projectedRemaining = Math.max(0, parsedCap - tier.allocated);
 
@@ -773,6 +827,12 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                                                         </Badge>
                                                     ) : (
                                                         <Badge tone="info">New</Badge>
+                                                    )}
+                                                    {tier.is_hidden && (
+                                                        <Badge tone="warning">
+                                                            <Lock className="mr-1 h-3 w-3" />
+                                                            Hidden
+                                                        </Badge>
                                                     )}
                                                 </div>
 
@@ -908,6 +968,84 @@ export default function Edit({ event, tiers, schedule, activity, media }: Props)
                                                         />
                                                     </Field>
                                                 )}
+                                            </div>
+
+                                            <div className="space-y-3 border-t border-line/70 pt-3">
+                                                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+                                                    <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                                                    <span>Sales Window &amp; Access Control</span>
+                                                </div>
+
+                                                <div className="grid gap-3 sm:grid-cols-2">
+                                                    <Field label="Sales Start (Optional)" error={salesStartError}>
+                                                        <Input
+                                                            type="datetime-local"
+                                                            mono
+                                                            controlSize="sm"
+                                                            value={tier.sales_start_at}
+                                                            invalid={Boolean(salesStartError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { sales_start_at: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+
+                                                    <Field label="Sales End (Optional)" error={salesEndError}>
+                                                        <Input
+                                                            type="datetime-local"
+                                                            mono
+                                                            controlSize="sm"
+                                                            value={tier.sales_end_at}
+                                                            invalid={Boolean(salesEndError)}
+                                                            onChange={(e) =>
+                                                                updateTier(index, { sales_end_at: e.target.value })
+                                                            }
+                                                        />
+                                                    </Field>
+                                                </div>
+
+                                                <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                                                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink-secondary">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={tier.is_hidden}
+                                                            onChange={(e) =>
+                                                                updateTier(index, {
+                                                                    is_hidden: e.target.checked,
+                                                                    access_code: e.target.checked
+                                                                        ? tier.access_code
+                                                                        : '',
+                                                                })
+                                                            }
+                                                            className="h-4 w-4 rounded border-line-strong accent-brand"
+                                                        />
+                                                        <span>Hidden / Invite-only tier</span>
+                                                    </label>
+
+                                                    {tier.is_hidden && (
+                                                        <Field
+                                                            label="Access Code"
+                                                            hint="Letters, numbers, hyphens, underscores."
+                                                            error={accessCodeError}
+                                                        >
+                                                            <Input
+                                                                type="text"
+                                                                mono
+                                                                controlSize="sm"
+                                                                required
+                                                                maxLength={40}
+                                                                value={tier.access_code}
+                                                                invalid={Boolean(accessCodeError)}
+                                                                onChange={(e) =>
+                                                                    updateTier(index, {
+                                                                        access_code: e.target.value.toUpperCase(),
+                                                                    })
+                                                                }
+                                                                placeholder="e.g. SPEAKER-VIP"
+                                                            />
+                                                        </Field>
+                                                    )}
+                                                </div>
                                             </div>
                                         </Card>
                                     );

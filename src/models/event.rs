@@ -30,6 +30,7 @@ pub struct Event {
     pub payment_instructions: Option<String>,
     pub cover_image_path: Option<String>,
     pub payment_qr_path: Option<String>,
+    pub max_capacity: Option<i32>,
     #[default]
     pub published: bool,
     pub created_at: Timestamp,
@@ -51,6 +52,64 @@ pub struct Event {
     pub broadcasts: HasMany<EventBroadcast>,
     #[has_many]
     pub promo_codes: HasMany<PromoCode>,
+}
+
+impl Event {
+    pub fn total_allocated(tiers: &[TicketTier]) -> i64 {
+        tiers
+            .iter()
+            .map(|tier| i64::from((tier.capacity - tier.remaining).max(0)))
+            .sum()
+    }
+
+    pub fn shared_remaining(&self, tiers: &[TicketTier]) -> Option<i64> {
+        self.max_capacity
+            .map(|cap| (i64::from(cap) - Self::total_allocated(tiers)).max(0))
+    }
+
+    pub fn public_effective_capacity(&self, tiers: &[TicketTier]) -> i64 {
+        let sum: i64 = tiers
+            .iter()
+            .filter(|tier| !tier.is_hidden)
+            .map(|tier| i64::from(tier.capacity.max(0)))
+            .sum();
+
+        match self.max_capacity {
+            Some(cap) => sum.min(i64::from(cap.max(0))),
+            None => sum,
+        }
+    }
+
+    pub fn public_effective_remaining(&self, tiers: &[TicketTier], now: Timestamp) -> i64 {
+        let sum: i64 = tiers
+            .iter()
+            .filter(|tier| !tier.is_hidden && !tier.has_sales_ended_at(now))
+            .map(|tier| i64::from(tier.remaining.max(0)))
+            .sum();
+
+        match self.shared_remaining(tiers) {
+            Some(shared) => sum.min(shared),
+            None => sum,
+        }
+    }
+
+    pub fn all_effective_capacity(&self, tiers: &[TicketTier]) -> i64 {
+        let sum: i64 = tiers.iter().map(|tier| i64::from(tier.capacity.max(0))).sum();
+
+        match self.max_capacity {
+            Some(cap) => sum.min(i64::from(cap.max(0))),
+            None => sum,
+        }
+    }
+
+    pub fn all_effective_remaining(&self, tiers: &[TicketTier]) -> i64 {
+        let sum: i64 = tiers.iter().map(|tier| i64::from(tier.remaining.max(0))).sum();
+
+        match self.shared_remaining(tiers) {
+            Some(shared) => sum.min(shared),
+            None => sum,
+        }
+    }
 }
 
 pub struct EventPolicy;
@@ -105,6 +164,7 @@ impl EventFactory {
             payment_instructions: None::<String>,
             cover_image_path: None::<String>,
             payment_qr_path: None::<String>,
+            max_capacity: None::<i32>,
             published: true,
         })
     }
@@ -112,5 +172,9 @@ impl EventFactory {
     pub fn owned_by(self, user: &User) -> Self {
         let user_id = user.id;
         self.state(move |event, _| event.user_id(Some(user_id)))
+    }
+
+    pub fn with_max_capacity(self, max_capacity: i32) -> Self {
+        self.state(move |event, _| event.max_capacity(Some(max_capacity)))
     }
 }

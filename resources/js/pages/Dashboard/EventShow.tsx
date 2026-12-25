@@ -4,11 +4,13 @@ import {
     ArrowLeft,
     ArrowRightLeft,
     Ban,
+    CalendarClock,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
     Download,
     ExternalLink,
+    Lock,
     Pencil,
     QrCode,
     ReceiptText,
@@ -104,6 +106,11 @@ interface PaginationMeta {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    capacitySummary?: {
+        maxCapacity: number | null;
+        totalAllocated: number;
+        sharedRemaining: number | null;
+    };
     questions: EventQuestion[];
     promoCodes: PromoCodeRecord[];
     pendingOrders: OrderRow[];
@@ -139,6 +146,7 @@ interface Props {
 export default function EventShow({
     event,
     tiers,
+    capacitySummary,
     questions,
     promoCodes,
     pendingOrders,
@@ -512,30 +520,91 @@ export default function EventShow({
             <div className="mt-8 grid gap-6 lg:grid-cols-3">
                 <div className="space-y-6">
                     <Card padding="md" className="p-5">
-                        <SectionLabel>Ticket Tiers</SectionLabel>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <SectionLabel>Ticket Tiers</SectionLabel>
+                            {capacitySummary?.maxCapacity != null && (
+                                <Badge tone={capacitySummary.sharedRemaining === 0 ? 'danger' : 'brand'} mono>
+                                    Cap {capacitySummary.totalAllocated} / {capacitySummary.maxCapacity}
+                                </Badge>
+                            )}
+                        </div>
                         <div className="mt-3 space-y-2.5">
-                            {tiers.map((tier) => (
-                                <Card
-                                    key={tier.id}
-                                    variant="inset"
-                                    padding="none"
-                                    className="flex items-center justify-between p-3"
-                                >
-                                    <div>
-                                        <div className="text-sm font-medium text-ink">{tier.name}</div>
-                                        <div className="font-mono text-xs text-ink-subtle tabular-nums">
-                                            {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                            {tiers.map((tier) => {
+                                const inviteUrl = tier.access_code
+                                    ? `${links.publicEventUrl}?code=${encodeURIComponent(tier.access_code)}`
+                                    : null;
+
+                                return (
+                                    <Card key={tier.id} variant="inset" padding="none" className="space-y-2 p-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <span className="text-sm font-medium text-ink">{tier.name}</span>
+                                                    {tier.is_hidden && (
+                                                        <Badge tone="warning">
+                                                            <Lock className="mr-1 h-2.5 w-2.5" />
+                                                            Hidden
+                                                        </Badge>
+                                                    )}
+                                                    {tier.sales_status === 'scheduled' && (
+                                                        <Badge tone="info">Scheduled</Badge>
+                                                    )}
+                                                    {tier.sales_status === 'ended' && (
+                                                        <Badge tone="neutral">Sales Ended</Badge>
+                                                    )}
+                                                    {tier.sales_status === 'sold_out' && (
+                                                        <Badge tone="danger">Sold Out</Badge>
+                                                    )}
+                                                </div>
+                                                <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                    {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                                                </div>
+                                            </div>
+                                            <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
+                                                {formatMoney(tier.price_sen, event.currency, locale)}
+                                            </div>
                                         </div>
-                                    </div>
-                                    <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
-                                        {formatMoney(tier.price_sen, event.currency, locale)}
-                                    </div>
-                                </Card>
-                            ))}
+
+                                        {(tier.sales_start_at || tier.sales_end_at) && (
+                                            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                                                <CalendarClock className="h-3 w-3 shrink-0 text-ink-subtle" />
+                                                <span>
+                                                    {tier.sales_start_at
+                                                        ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
+                                                        : 'Open now'}
+                                                    {tier.sales_end_at
+                                                        ? ` · Ends ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
+                                                        : ''}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {tier.is_hidden && tier.access_code && inviteUrl && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
+                                                <span className="font-mono text-[11px] text-warning-soft">
+                                                    Code: {tier.access_code}
+                                                </span>
+                                                <CopyButton
+                                                    value={inviteUrl}
+                                                    label="Copy Invite Link"
+                                                    copiedLabel="Copied!"
+                                                    ariaLabel={`Copy invite link for ${tier.name}`}
+                                                    variant="secondary"
+                                                    size="xs"
+                                                />
+                                            </div>
+                                        )}
+                                    </Card>
+                                );
+                            })}
                         </div>
                     </Card>
 
-                    <CompTicketForm event={event} tiers={tiers} />
+                    <CompTicketForm
+                        event={event}
+                        tiers={tiers}
+                        sharedRemaining={capacitySummary?.sharedRemaining ?? null}
+                    />
                 </div>
 
                 <div className="space-y-6 lg:col-span-2">
