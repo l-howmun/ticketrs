@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-26
+
+### Added
+- **Apple & Google Wallet Passes ([#70](https://github.com/l-howmun/ticketrs/pull/70)):** Optional native Apple Wallet (`.pkpass` archives with pure-Rust + `aws-lc-rs` DER PKCS#7/CMS detached signatures and branded PNG icons) and Google Wallet (RS256 Save JWT) pass downloads alongside signed web QR passes, hidden when unconfigured or on transferred-away tickets, with credential diagnostics in `doctor`.
+- **Multi-Session / Track Check-In ([#69](https://github.com/l-howmun/ticketrs/pull/69)):** Optional per-event sessions and tracks with tier-scoped admission rules (`wrong_tier` rejection), atomic per-session check-ins and audited undo, offline PWA scanner manifest/sync support, event duplication/series cloning, and conditional `session:<name>` columns in attendee CSV exports.
+- **Multi-Language Public Box Office ([#68](https://github.com/l-howmun/ticketrs/pull/68)):** Localized public event, checkout, pass, recovery, and email/reminder copy built on Laravel Rust's `lang/` JSON translation files (`en` and Bahasa Melayu `ms`, plus drop-in community `lang/<locale>.json` locales) with `Accept-Language` negotiation and encrypted-cookie `POST /locale` switching.
+- **Per-Organizer Brand Themes & Accent Palettes ([#67](https://github.com/l-howmun/ticketrs/pull/67)):** Organizer-scoped `#RRGGBB` accent colors in `/dashboard/account` applied across `/o/{handle}`, event, checkout, and ticket pass views with WCAG AA ink contrast selection.
+- **Self-Hosting Ops CLI & Bare-Metal Deployment ([#66](https://github.com/l-howmun/ticketrs/pull/66)):** Added `doctor` (`--strict` / `--json`) deployment health checks, `db:backup` zero-downtime SQLite hot backups (`VACUUM INTO`), interactive `deploy/setup.sh` `.env` generator, and `deploy/systemd/` bare-metal Linux unit + Caddy templates.
+
+### Changed
+- Reorganized `/dashboard/events/{event}` into an accessible 4-tab console (`Operations`, `Checkout & Perks`, `Audience & Series`, `Analytics & Webhooks`) with `?tab=` URL sync, added a public event discovery filter bar (search, city, pricing) on `/`, and batched N+1 queries across dashboard and portfolio analytics ([#66](https://github.com/l-howmun/ticketrs/pull/66)).
+- Updated `SECURITY.md` supported version table to `1.6.x`, marked `v1.6` shipped in `ROADMAP.md` and `README.md`, bundled `deploy/setup.sh` and `deploy/systemd/` inside prebuilt release archives, and bumped pinned `deploy/` image tag examples and `deploy/setup.sh` default tag to `v1.6.0`.
+
+### Fixed
+- Enforced hub moderation and draft-status preservation in `event_duplications::store`, fixed provider-aware `links.webhookUrl` mapping on `/dashboard/events/{event}`, hardened unlimited-to-finite add-on capacity checks inside a transaction, and derived reservation hold toast duration from `TICKET_HOLD_SECONDS` ([#66](https://github.com/l-howmun/ticketrs/pull/66)).
+
 ## [1.5.0] - 2026-12-26
 
 ### Added

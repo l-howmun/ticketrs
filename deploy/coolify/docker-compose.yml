@@ -3,7 +3,7 @@
 
 services:
     ticketrs:
-        # Pin a release tag in production (e.g. ghcr.io/l-howmun/ticketrs:v1.5.0)
+        # Pin a release tag in production (e.g. ghcr.io/l-howmun/ticketrs:v1.6.0)
         image: ghcr.io/l-howmun/ticketrs:latest
         restart: unless-stopped
         stop_grace_period: 30s

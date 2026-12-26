@@ -6,7 +6,7 @@ TicketRS ships as a prebuilt, multi-architecture (`linux/amd64`, `linux/arm64`) 
 ghcr.io/l-howmun/ticketrs:latest
 ```
 
-> **Production tip:** Pin a release tag (for example, `ghcr.io/l-howmun/ticketrs:v1.5.0`) instead of `:latest` so upgrades only happen when you choose to roll them out.
+> **Production tip:** Pin a release tag (for example, `ghcr.io/l-howmun/ticketrs:v1.6.0`) instead of `:latest` so upgrades only happen when you choose to roll them out.
 
 ## Choose a Deployment Option
 
