@@ -820,3 +820,302 @@ fn docker_entrypoint_normalizes_paas_env_and_auto_seeds_outside_production() {
     );
     assert_eq!(lines, vec!["queue:work|SERVER_PORT=|APP_URL=|APP_KEY="]);
 }
+
+#[laravel::test]
+async fn dashboard_webhook_url_matches_provider_checkout_routes_or_is_null(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+
+    let cases = [
+        ("stripe", Some("/api/webhooks/stripe/checkout")),
+        ("toyyibpay", Some("/api/webhooks/toyyibpay/checkout")),
+        ("billplz", Some("/api/webhooks/billplz/checkout")),
+        ("free", None),
+        ("manual_qr", None),
+    ];
+
+    for (provider, expected_suffix) in cases {
+        let is_free = provider == "free";
+        let event = create!(Event::factory().owned_by(&owner) {
+            is_free,
+            payment_provider: provider.to_owned(),
+        })
+        .await?;
+        TicketTier::factory().for_(TicketTier::event, &event).create().await?;
+
+        let page = app
+            .get(format!("/dashboard/events/{}", event.slug))
+            .acting_as(&owner)
+            .await
+            .assert_ok()
+            .assert_inertia();
+        let actual = page.prop("links").and_then(|links| links.get("webhookUrl"));
+
+        match expected_suffix {
+            Some(suffix) => {
+                let url = actual
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_else(|| panic!("expected webhookUrl for {provider}"));
+                assert!(
+                    url.ends_with(suffix),
+                    "expected {provider} webhookUrl `{url}` to end with `{suffix}`"
+                );
+            }
+            None => {
+                assert_eq!(actual, Some(&serde_json::Value::Null), "expected null for {provider}");
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn sqlite_temp_app(db_path: &Path, base_path: &Path, extra_envs: &[(&str, &str)]) -> Application {
+    let db_url = format!(
+        "sqlite://{}?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000",
+        db_path.display()
+    );
+    let mut builder = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
+            ("BCRYPT_ROUNDS", "4"),
+            ("BROADCAST_CONNECTION", "discard"),
+            ("CACHE_STORE", "memory"),
+            ("FEATURE_STORE", "memory"),
+            ("FILESYSTEM_DISK", "local"),
+            ("INERTIA_SSR", "false"),
+            ("MAIL_MAILER", "log"),
+            ("OTEL_SDK_DISABLED", "true"),
+            ("QUEUE_CONNECTION", "sync"),
+            ("SESSION_DRIVER", "memory"),
+            ("SMS_SENDER", "log"),
+            ("WORKFLOW_STORE", "memory"),
+        ])
+        .with_env("DB_CONNECTION", "sqlite")
+        .with_env("DATABASE_URL", db_url)
+        .with_env("APP_BASE_PATH", base_path.display().to_string());
+
+    for (key, value) in extra_envs {
+        builder = builder.with_env(*key, *value);
+    }
+
+    builder.create()
+}
+
+#[laravel::test]
+async fn doctor_cli_validates_production_readiness_strict_and_json() -> laravel::Result<()> {
+    let tmp_dir = std::env::temp_dir().join(format!("ticketrs-doctor-test-{}", laravel::str::ulid()));
+    fs::create_dir_all(tmp_dir.join("storage/app"))?;
+    let _guard = TempDirGuard(tmp_dir.clone());
+
+    let db_path = tmp_dir.join("storage/app/ticketrs.sqlite");
+    let valid_key = Encrypter::generate_key(Cipher::Aes256Cbc);
+    let valid_secret = "k".repeat(48);
+
+    // Run migrations once so the users table exists and WAL mode is initialized on the temp DB.
+    sqlite_temp_app(&db_path, &tmp_dir, &[("APP_ENV", "testing")])
+        .command("migrate --force")
+        .await
+        .assert_successful();
+
+    // 1. Weak signing secret and APP_DEBUG=true fail in production.
+    let weak_app = sqlite_temp_app(
+        &db_path,
+        &tmp_dir,
+        &[
+            ("APP_ENV", "production"),
+            ("APP_DEBUG", "true"),
+            ("APP_KEY", &valid_key),
+            ("APP_URL", "http://localhost:8000"),
+            ("TICKET_SIGNING_SECRET", "short"),
+            ("MAIL_MAILER", "log"),
+        ],
+    );
+    let weak_out = weak_app.command("doctor --json").await;
+    weak_out.assert_failed();
+    let weak_json: serde_json::Value = serde_json::from_str(weak_out.output())?;
+    assert_eq!(weak_json["ok"], json!(false));
+    assert!(weak_json["summary"]["fail"].as_u64().unwrap_or(0) >= 2);
+
+    // 2. Valid production secrets with MAIL_MAILER=log pass normally, fail under --strict.
+    let warn_app = sqlite_temp_app(
+        &db_path,
+        &tmp_dir,
+        &[
+            ("APP_ENV", "production"),
+            ("APP_DEBUG", "false"),
+            ("APP_KEY", &valid_key),
+            ("APP_URL", "https://tickets.example.org"),
+            ("TICKET_SIGNING_SECRET", &valid_secret),
+            ("MAIL_MAILER", "log"),
+            ("QUEUE_CONNECTION", "database"),
+            ("TRUSTED_PROXIES", "*"),
+        ],
+    );
+    warn_app.command("app:doctor").await.assert_successful();
+    warn_app.command("doctor --strict").await.assert_failed();
+
+    // 3. Fully configured production app with an admin user passes even with --strict.
+    let ok_app = sqlite_temp_app(
+        &db_path,
+        &tmp_dir,
+        &[
+            ("APP_ENV", "production"),
+            ("APP_DEBUG", "false"),
+            ("APP_KEY", &valid_key),
+            ("APP_URL", "https://tickets.example.org"),
+            ("TICKET_SIGNING_SECRET", &valid_secret),
+            ("MAIL_MAILER", "resend"),
+            ("QUEUE_CONNECTION", "database"),
+            ("TRUSTED_PROXIES", "*"),
+        ],
+    );
+    ok_app
+        .scope(async || {
+            User::factory().admin().create().await?;
+            Ok::<(), laravel::Error>(())
+        })
+        .await?;
+
+    let ok_out = ok_app.command("doctor --strict --json").await;
+    ok_out.assert_successful();
+    let ok_json: serde_json::Value = serde_json::from_str(ok_out.output())?;
+    assert_eq!(ok_json["ok"], json!(true));
+    assert_eq!(ok_json["summary"]["warn"], json!(0));
+    assert_eq!(ok_json["summary"]["fail"], json!(0));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn db_backup_cli_creates_consistent_sqlite_snapshot_and_handles_overwrite() -> laravel::Result<()> {
+    let tmp_dir = std::env::temp_dir().join(format!("ticketrs-backup-test-{}", laravel::str::ulid()));
+    fs::create_dir_all(tmp_dir.join("storage/app"))?;
+    let _guard = TempDirGuard(tmp_dir.clone());
+
+    let db_path = tmp_dir.join("storage/app/ticketrs.sqlite");
+    let backup_path = tmp_dir.join("backups/snapshot.sqlite");
+    let source_app = sqlite_temp_app(&db_path, &tmp_dir, &[("APP_ENV", "testing")]);
+    source_app.command("migrate --force").await.assert_successful();
+
+    let saved_email = "backup-check@example.my";
+    source_app
+        .scope(async || {
+            create!(User::factory() {
+                email: saved_email.to_owned(),
+            })
+            .await?;
+            Ok::<(), laravel::Error>(())
+        })
+        .await?;
+
+    // Default backup writes a timestamped .sqlite file under storage/app/backups.
+    source_app.command("db:backup").await.assert_successful();
+    let default_backups_dir = tmp_dir.join("storage/app/backups");
+    let default_backup_files: Vec<PathBuf> = fs::read_dir(&default_backups_dir)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("sqlite"))
+        .collect();
+    assert_eq!(default_backup_files.len(), 1);
+    assert!(fs::read(&default_backup_files[0])?.starts_with(b"SQLite format 3\0"));
+
+    let dest_arg = backup_path.display().to_string();
+    source_app
+        .command_args(["db:backup", &dest_arg])
+        .await
+        .assert_successful();
+
+    let bytes = fs::read(&backup_path)?;
+    assert!(bytes.starts_with(b"SQLite format 3\0"));
+
+    // Existing destination is rejected without --overwrite.
+    source_app.command_args(["db:backup", &dest_arg]).await.assert_failed();
+
+    // --overwrite --json succeeds and emits metadata.
+    let json_res = source_app
+        .command_args(["db:backup", &dest_arg, "--overwrite", "--json"])
+        .await;
+    json_res.assert_successful();
+    let payload: serde_json::Value = serde_json::from_str(json_res.output())?;
+    assert_eq!(payload["driver"], json!("sqlite"));
+    assert_eq!(payload["path"], json!(dest_arg));
+    assert!(payload["bytes"].as_u64().unwrap_or(0) > 0);
+
+    // Open the backup directly and verify persisted data survived the snapshot.
+    let verify_app = app::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("APP_ENV", "testing")
+        .with_env("DB_CONNECTION", "sqlite")
+        .with_env("DATABASE_URL", format!("sqlite://{}?mode=ro", backup_path.display()))
+        .create();
+    verify_app
+        .scope(async || {
+            let found = User::first_where(User::email.eq(saved_email)).await?;
+            assert!(found.is_some());
+            Ok::<(), laravel::Error>(())
+        })
+        .await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+fn deploy_setup_script_generates_valid_env_and_refuses_overwrite() {
+    let tmp_dir = std::env::temp_dir().join(format!("ticketrs-setup-test-{}", laravel::str::ulid()));
+    fs::create_dir_all(&tmp_dir).expect("create temp dir");
+    let _guard = TempDirGuard(tmp_dir.clone());
+
+    let env_path = tmp_dir.join(".env");
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("deploy/setup.sh");
+
+    let output = Command::new("sh")
+        .arg(&script)
+        .args([
+            "--non-interactive",
+            "--output",
+            &env_path.display().to_string(),
+            "--domain",
+            "tickets.test",
+            "--currency",
+            "MYR",
+            "--timezone",
+            "Asia/Kuala_Lumpur",
+        ])
+        .output()
+        .expect("run deploy/setup.sh");
+    assert!(
+        output.status.success(),
+        "setup.sh failed: stdout={}, stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let content = fs::read_to_string(&env_path).expect("read generated .env");
+    let app_key = content
+        .lines()
+        .find_map(|line| line.strip_prefix("APP_KEY="))
+        .expect("APP_KEY line");
+    assert!(app_key.starts_with("base64:"));
+    assert!(Encrypter::new(app_key, Cipher::Aes256Cbc).is_ok());
+
+    let signing = content
+        .lines()
+        .find_map(|line| line.strip_prefix("TICKET_SIGNING_SECRET="))
+        .expect("TICKET_SIGNING_SECRET line");
+    assert_eq!(signing.len(), 64);
+    assert!(signing.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert!(content.contains("APP_URL=https://tickets.test"));
+    assert!(content.contains("TICKET_DEFAULT_CURRENCY=MYR"));
+    assert!(content.contains("TICKET_DEFAULT_TIMEZONE=Asia/Kuala_Lumpur"));
+
+    let mode = fs::metadata(&env_path).expect("metadata").permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    // Refuses overwrite without --force.
+    let second = Command::new("sh")
+        .arg(&script)
+        .args(["--non-interactive", "--output", &env_path.display().to_string()])
+        .output()
+        .expect("rerun deploy/setup.sh");
+    assert!(!second.status.success());
+}

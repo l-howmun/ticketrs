@@ -1,0 +1,31 @@
+[Unit]
+Description=TicketRS Event Ticketing Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ticketrs
+Group=ticketrs
+WorkingDirectory=/opt/ticketrs
+EnvironmentFile=/opt/ticketrs/.env
+ExecStart=/opt/ticketrs/ticketrs serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+
+# Process hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ticketrs/storage
+
+# Logging goes directly to journald
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ticketrs
+
+[Install]
+WantedBy=multi-user.target

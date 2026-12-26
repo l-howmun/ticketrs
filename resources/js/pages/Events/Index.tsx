@@ -1,8 +1,18 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { Calendar, MapPin, ShieldCheck, Ticket } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { Calendar, MapPin, Search, ShieldCheck, Ticket, X } from 'lucide-react';
+import { useMemo, useState, type CSSProperties } from 'react';
 
-import { Badge, ButtonAnchor, ButtonLink, Card, EmptyState, StatCard } from '../../components/ui';
+import {
+    Badge,
+    Button,
+    ButtonAnchor,
+    ButtonLink,
+    Card,
+    EmptyState,
+    Input,
+    Select,
+    StatCard,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { formatEventSchedule, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
 
@@ -18,6 +28,8 @@ interface Props {
     pastEvents: EventCard[];
     stats: Stats;
 }
+
+type PricingFilter = 'all' | 'free' | 'paid';
 
 function EventCardItem({
     event,
@@ -177,6 +189,52 @@ export default function Index({ events, pastEvents, stats }: Props) {
     const locale = site?.defaultLocale ?? 'en-MY';
     const siteName = site?.name ?? 'TicketRS';
 
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedCity, setSelectedCity] = useState('all');
+    const [pricingFilter, setPricingFilter] = useState<PricingFilter>('all');
+
+    const cities = useMemo(() => {
+        const unique = new Set<string>();
+        for (const event of events) {
+            const trimmed = event.city.trim();
+            if (trimmed.length > 0) {
+                unique.add(trimmed);
+            }
+        }
+        return Array.from(unique).sort((a, b) => a.localeCompare(b));
+    }, [events]);
+
+    const filteredEvents = useMemo(() => {
+        const needle = searchQuery.trim().toLowerCase();
+        return events.filter((event) => {
+            if (selectedCity !== 'all' && event.city !== selectedCity) {
+                return false;
+            }
+            const isFreeEvent = event.is_free || event.min_price_sen === 0;
+            if (pricingFilter === 'free' && !isFreeEvent) {
+                return false;
+            }
+            if (pricingFilter === 'paid' && isFreeEvent) {
+                return false;
+            }
+            if (needle.length > 0) {
+                const haystack = `${event.title} ${event.description} ${event.venue} ${event.city} ${event.organizer_name}`;
+                if (!haystack.toLowerCase().includes(needle)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }, [events, searchQuery, selectedCity, pricingFilter]);
+
+    const isFiltered = searchQuery.trim().length > 0 || selectedCity !== 'all' || pricingFilter !== 'all';
+
+    function clearFilters() {
+        setSearchQuery('');
+        setSelectedCity('all');
+        setPricingFilter('all');
+    }
+
     return (
         <AppLayout>
             <Head title={`${siteName} — Event Ticketing`} />
@@ -210,14 +268,115 @@ export default function Index({ events, pastEvents, stats }: Props) {
             </Card>
 
             <section id="events-grid" className="mt-10">
-                <div className="mb-6 flex items-end justify-between gap-4">
+                <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
                     <div>
                         <h2 className="text-xl font-semibold tracking-tight text-ink">Upcoming Events</h2>
                         <p className="mt-1 text-sm text-ink-muted">
                             Reserve free RSVPs or paid tickets and receive your digital QR pass immediately.
                         </p>
                     </div>
+                    {events.length > 0 && (
+                        <p role="status" className="font-mono text-xs text-ink-subtle tabular-nums">
+                            {isFiltered
+                                ? `Showing ${filteredEvents.length} of ${events.length} upcoming events`
+                                : `${events.length} upcoming ${events.length === 1 ? 'event' : 'events'}`}
+                        </p>
+                    )}
                 </div>
+
+                {events.length > 0 && (
+                    <search aria-label="Filter upcoming events" className="mb-6">
+                        <Card padding="sm" className="p-3">
+                            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+                                <div className="relative min-w-0 flex-1">
+                                    <Search
+                                        aria-hidden="true"
+                                        className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+                                    />
+                                    <label htmlFor="events-search-input" className="sr-only">
+                                        Search upcoming events
+                                    </label>
+                                    <Input
+                                        id="events-search-input"
+                                        type="search"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder="Search events, venues, cities, or organizers..."
+                                        className={searchQuery ? 'pl-9 pr-9' : 'pl-9'}
+                                    />
+                                    {searchQuery && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSearchQuery('')}
+                                            aria-label="Clear search"
+                                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1 text-ink-subtle transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                        >
+                                            <X className="h-3.5 w-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {cities.length > 1 && (
+                                        <div className="min-w-[140px]">
+                                            <label htmlFor="events-city-filter" className="sr-only">
+                                                Filter by city
+                                            </label>
+                                            <Select
+                                                id="events-city-filter"
+                                                value={selectedCity}
+                                                onChange={(e) => setSelectedCity(e.target.value)}
+                                            >
+                                                <option value="all">All Cities</option>
+                                                {cities.map((city) => (
+                                                    <option key={city} value={city}>
+                                                        {city}
+                                                    </option>
+                                                ))}
+                                            </Select>
+                                        </div>
+                                    )}
+
+                                    <div
+                                        role="group"
+                                        aria-label="Filter by pricing"
+                                        className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-inset p-1"
+                                    >
+                                        {(
+                                            [
+                                                { id: 'all', label: 'All' },
+                                                { id: 'free', label: 'Free RSVP' },
+                                                { id: 'paid', label: 'Paid' },
+                                            ] as const
+                                        ).map((option) => {
+                                            const active = pricingFilter === option.id;
+                                            return (
+                                                <Button
+                                                    key={option.id}
+                                                    type="button"
+                                                    size="xs"
+                                                    variant={active ? 'secondary' : 'ghost'}
+                                                    aria-pressed={active}
+                                                    onClick={() => setPricingFilter(option.id)}
+                                                    className={active ? 'ring-1 ring-line-strong' : 'text-ink-muted'}
+                                                >
+                                                    {option.label}
+                                                </Button>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {isFiltered && (
+                                        <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>
+                                            <X className="h-3.5 w-3.5" />
+                                            <span>Clear filters</span>
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
+                        </Card>
+                    </search>
+                )}
 
                 {events.length === 0 ? (
                     <EmptyState
@@ -230,9 +389,20 @@ export default function Index({ events, pastEvents, stats }: Props) {
                             </ButtonLink>
                         }
                     />
+                ) : filteredEvents.length === 0 ? (
+                    <EmptyState
+                        icon={<Search className="h-10 w-10" />}
+                        title="No matching events"
+                        description="Try adjusting your search query, city, or pricing filter."
+                        action={
+                            <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
+                                Clear Filters
+                            </Button>
+                        }
+                    />
                 ) : (
                     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-                        {events.map((event, index) => (
+                        {filteredEvents.map((event, index) => (
                             <EventCardItem key={event.id} event={event} locale={locale} isPast={false} index={index} />
                         ))}
                     </div>

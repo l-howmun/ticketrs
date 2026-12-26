@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::auth::Authenticated;
 use laravel::config::Section;
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::url;
@@ -157,6 +157,71 @@ pub async fn index(
             .await?
     };
 
+    let event_ids: Vec<i64> = events.iter().map(|event| event.id).collect();
+    let mut pending_by_event: HashMap<i64, u64> = HashMap::new();
+    let mut refunds_by_event: HashMap<i64, u64> = HashMap::new();
+    let mut revenue_by_event: HashMap<i64, i64> = HashMap::new();
+    let mut issued_by_event: HashMap<i64, u64> = HashMap::new();
+    let mut checked_in_by_event: HashMap<i64, u64> = HashMap::new();
+
+    if !event_ids.is_empty() {
+        for (event_id, count) in db::table("orders")
+            .select(("event_id", col("*").count()))
+            .filter(col("event_id").is_in(event_ids.clone()) & col("status").eq("pending"))
+            .group_by(["event_id"])
+            .get::<(i64, i64)>()
+            .await?
+        {
+            pending_by_event.insert(event_id, count.max(0) as u64);
+        }
+
+        for (event_id, count) in db::table("orders")
+            .select(("event_id", col("*").count()))
+            .filter(col("event_id").is_in(event_ids.clone()) & col("needs_refund_at").is_not_null())
+            .group_by(["event_id"])
+            .get::<(i64, i64)>()
+            .await?
+        {
+            refunds_by_event.insert(event_id, count.max(0) as u64);
+        }
+
+        for (event_id, sum) in db::table("orders")
+            .select(("event_id", col("total_sen").sum()))
+            .filter(col("event_id").is_in(event_ids.clone()) & col("status").eq("paid"))
+            .group_by(["event_id"])
+            .get::<(i64, Option<i64>)>()
+            .await?
+        {
+            revenue_by_event.insert(event_id, sum.unwrap_or(0));
+        }
+
+        for (event_id, count) in db::table("tickets")
+            .join("orders", col("orders.id").eq(col("tickets.order_id")))
+            .select(("tickets.event_id", col("*").count()))
+            .filter(col("tickets.event_id").is_in(event_ids.clone()) & col("orders.status").eq("paid"))
+            .group_by(["tickets.event_id"])
+            .get::<(i64, i64)>()
+            .await?
+        {
+            issued_by_event.insert(event_id, count.max(0) as u64);
+        }
+
+        for (event_id, count) in db::table("tickets")
+            .join("orders", col("orders.id").eq(col("tickets.order_id")))
+            .select(("tickets.event_id", col("*").count()))
+            .filter(
+                col("tickets.event_id").is_in(event_ids)
+                    & col("orders.status").eq("paid")
+                    & col("tickets.checked_in_at").is_not_null(),
+            )
+            .group_by(["tickets.event_id"])
+            .get::<(i64, i64)>()
+            .await?
+        {
+            checked_in_by_event.insert(event_id, count.max(0) as u64);
+        }
+    }
+
     let mut rows = Vec::with_capacity(events.len());
     let mut grand_revenue_sen = 0_i64;
     let mut revenue_by_currency_map: BTreeMap<String, i64> = BTreeMap::new();
@@ -167,23 +232,11 @@ pub async fn index(
         let total_capacity = event.all_effective_capacity(&event.ticket_tiers);
         let total_remaining = event.all_effective_remaining(&event.ticket_tiers);
 
-        let (tickets_issued, tickets_checked_in) = check_in_actions::paid_check_in_stats(event.id).await?;
-
-        let pending_orders = Order::query()
-            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
-            .count()
-            .await?;
-
-        let needs_refund_orders = Order::query()
-            .filter(Order::event_id.eq(event.id) & Order::needs_refund_at.is_not_null())
-            .count()
-            .await?;
-
-        let revenue_sen: i64 = Order::query()
-            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid))
-            .sum(Order::total_sen)
-            .await?
-            .unwrap_or(0);
+        let tickets_issued = issued_by_event.get(&event.id).copied().unwrap_or(0);
+        let tickets_checked_in = checked_in_by_event.get(&event.id).copied().unwrap_or(0);
+        let pending_orders = pending_by_event.get(&event.id).copied().unwrap_or(0);
+        let needs_refund_orders = refunds_by_event.get(&event.id).copied().unwrap_or(0);
+        let revenue_sen = revenue_by_event.get(&event.id).copied().unwrap_or(0);
 
         grand_revenue_sen += revenue_sen;
         if revenue_sen > 0 {
@@ -240,11 +293,22 @@ pub async fn index(
             .get()
             .await?;
 
+        let account_ids: Vec<i64> = accounts.iter().map(|account| account.id).collect();
+        let mut events_count_by_user: HashMap<i64, u64> = HashMap::new();
+        if !account_ids.is_empty() {
+            for (owner_id, count) in db::table("events")
+                .select(("user_id", col("*").count()))
+                .filter(col("user_id").is_in(account_ids))
+                .group_by(["user_id"])
+                .get::<(i64, i64)>()
+                .await?
+            {
+                events_count_by_user.insert(owner_id, count.max(0) as u64);
+            }
+        }
+
         for account in accounts {
-            let events_count = Event::query()
-                .filter(Event::user_id.eq(Some(account.id)))
-                .count()
-                .await?;
+            let events_count = events_count_by_user.get(&account.id).copied().unwrap_or(0);
             organizers_for_moderation.push(json!({
                 "id": account.id,
                 "name": account.name,
@@ -603,15 +667,18 @@ pub async fn show(
 
     let signed_scanner_url = url::temporary_signed_route(check_ins::index, 24.hours(), &event)?;
     let public_event_url = url::to(&format!("/events/{}", event.slug));
-    let webhook_url = if event.payment_provider == "stripe" {
-        url::to("/api/webhooks/stripe/checkout")
-    } else {
-        url::to(&format!("/api/webhooks/{}", event.payment_provider))
+    let webhook_url = match event.payment_provider.as_str() {
+        "stripe" => Some(url::to("/api/webhooks/stripe/checkout")),
+        "toyyibpay" => Some(url::to("/api/webhooks/toyyibpay/checkout")),
+        "billplz" => Some(url::to("/api/webhooks/billplz/checkout")),
+        "free" | "manual_qr" | "sandbox" => None,
+        other => Some(url::to(&format!("/api/webhooks/{other}"))),
     };
 
     let now_ts = laravel::now().timestamp();
     let total_allocated = Event::total_allocated(&tiers);
     let shared_remaining = event.shared_remaining(&tiers);
+    let event_analytics = analytics::for_event_with_tiers(&event, &tiers).await?;
     let tier_rows: Vec<OrganizerTierRow> = tiers
         .into_iter()
         .map(|tier| {
@@ -736,8 +803,6 @@ pub async fn show(
             EventAddonView::from_model(addon, sold)
         })
         .collect();
-
-    let event_analytics = analytics::for_event(&event).await?;
 
     Ok(inertia::render(
         "Dashboard/EventShow",

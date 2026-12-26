@@ -269,3 +269,71 @@ async fn hub_moderation_blocks_unapproved_publishing_until_admin_approves(app: A
 
     Ok(())
 }
+
+#[laravel::test(app = moderated_hub_app)]
+async fn duplicating_draft_respects_hub_moderation_and_preserves_draft_state(app: Application) -> laravel::Result<()> {
+    let pending_host = User::factory().pending_approval().create().await?;
+    let approved_host = User::factory().create().await?;
+
+    let pending_draft = create!(Event::factory().owned_by(&pending_host) {
+        title: "Pending Host Draft".to_owned(),
+        published: false,
+    })
+    .await?;
+    TicketTier::factory()
+        .for_(TicketTier::event, &pending_draft)
+        .create()
+        .await?;
+
+    app.post(format!("/dashboard/events/{}/duplicate", pending_draft.slug))
+        .acting_as(&pending_host)
+        .await
+        .assert_redirect();
+
+    let pending_clone = Event::first_where(Event::title.eq("Pending Host Draft (Next Edition)"))
+        .await?
+        .expect("pending host duplicate created");
+    assert!(!pending_clone.published);
+
+    let approved_draft = create!(Event::factory().owned_by(&approved_host) {
+        title: "Approved Host Draft".to_owned(),
+        published: false,
+    })
+    .await?;
+    TicketTier::factory()
+        .for_(TicketTier::event, &approved_draft)
+        .create()
+        .await?;
+
+    app.post(format!("/dashboard/events/{}/duplicate", approved_draft.slug))
+        .acting_as(&approved_host)
+        .await
+        .assert_redirect();
+
+    let approved_draft_clone = Event::first_where(Event::title.eq("Approved Host Draft (Next Edition)"))
+        .await?
+        .expect("approved draft duplicate created");
+    assert!(!approved_draft_clone.published);
+
+    let approved_live = create!(Event::factory().owned_by(&approved_host) {
+        title: "Approved Host Live".to_owned(),
+        published: true,
+    })
+    .await?;
+    TicketTier::factory()
+        .for_(TicketTier::event, &approved_live)
+        .create()
+        .await?;
+
+    app.post(format!("/dashboard/events/{}/duplicate", approved_live.slug))
+        .acting_as(&approved_host)
+        .await
+        .assert_redirect();
+
+    let approved_live_clone = Event::first_where(Event::title.eq("Approved Host Live (Next Edition)"))
+        .await?
+        .expect("approved live duplicate created");
+    assert!(approved_live_clone.published);
+
+    Ok(())
+}

@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::actions::tickets::MAX_SELF_SERVICE_TRANSFERS;
 use crate::config::services::{Billplz, Stripe, ToyyibPay};
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{
     billplz_checkouts, order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers,
     order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts,
@@ -60,7 +61,11 @@ pub struct StoreOrder {
     pub addons: BTreeMap<String, i32>,
 }
 
-pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Result<Redirect> {
+pub async fn store(
+    event: Event,
+    ticketing: Section<Ticketing>,
+    input: ValidRequest<StoreOrder>,
+) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let result = orders::reserve(ReserveRequest {
         event_id: event.id,
@@ -125,13 +130,22 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         };
         inertia::flash("toast", message)?;
     } else {
+        let hold_label = format_hold_duration(ticketing.hold_seconds);
         inertia::flash(
             "toast",
-            "Tickets atomically reserved! Complete payment before the 10-minute hold expires.",
+            format!("Tickets atomically reserved! Complete payment before the {hold_label} hold expires."),
         )?;
     }
 
     Ok(Redirect::to(url::signed_route(show, &order)?))
+}
+
+fn format_hold_duration(seconds: i64) -> String {
+    if seconds > 0 && seconds % 60 == 0 {
+        format!("{}-minute", seconds / 60)
+    } else {
+        format!("{}-second", seconds.max(1))
+    }
 }
 
 pub async fn show(

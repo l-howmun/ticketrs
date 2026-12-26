@@ -32,18 +32,34 @@ services:
             - TICKET_DEFAULT_CURRENCY=${TICKET_DEFAULT_CURRENCY:-MYR}
             - TICKET_DEFAULT_LOCALE=${TICKET_DEFAULT_LOCALE:-en-MY}
             - TICKET_DEFAULT_TIMEZONE=${TICKET_DEFAULT_TIMEZONE:-Asia/Kuala_Lumpur}
+            - TICKET_DEFAULT_CITY=${TICKET_DEFAULT_CITY:-}
+            - TICKET_BRAND_COLOR=${TICKET_BRAND_COLOR:-}
+            - TICKET_SHOW_POWERED_BY=${TICKET_SHOW_POWERED_BY:-true}
             - TICKET_ALLOW_REGISTRATION=${TICKET_ALLOW_REGISTRATION:-true}
+            - TICKET_REQUIRE_ORGANIZER_APPROVAL=${TICKET_REQUIRE_ORGANIZER_APPROVAL:-false}
             - TICKET_FIRST_USER_IS_ADMIN=${TICKET_FIRST_USER_IS_ADMIN:-false}
             - TICKET_HOLD_SECONDS=${TICKET_HOLD_SECONDS:-600}
             - TRUSTED_PROXIES=${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
-            # Optional transactional email via Resend (defaults to log mailer)
+            # Optional transactional email via SMTP or Resend (defaults to log mailer)
             - MAIL_MAILER=${MAIL_MAILER:-log}
+            - MAIL_HOST=${MAIL_HOST:-}
+            - MAIL_PORT=${MAIL_PORT:-587}
+            - MAIL_USERNAME=${MAIL_USERNAME:-}
+            - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+            - MAIL_ENCRYPTION=${MAIL_ENCRYPTION:-starttls}
             - RESEND_API_KEY=${RESEND_API_KEY:-}
             - MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS:-hello@example.com}
             - MAIL_FROM_NAME=${MAIL_FROM_NAME:-TicketRS}
-            # Optional global Stripe Checkout fallback
+            # Optional global Stripe, ToyyibPay & Billplz fallbacks
             - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
             - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+            - TOYYIBPAY_SECRET_KEY=${TOYYIBPAY_SECRET_KEY:-}
+            - TOYYIBPAY_CATEGORY_CODE=${TOYYIBPAY_CATEGORY_CODE:-}
+            - TOYYIBPAY_SANDBOX=${TOYYIBPAY_SANDBOX:-false}
+            - BILLPLZ_API_KEY=${BILLPLZ_API_KEY:-}
+            - BILLPLZ_COLLECTION_ID=${BILLPLZ_COLLECTION_ID:-}
+            - BILLPLZ_X_SIGNATURE_KEY=${BILLPLZ_X_SIGNATURE_KEY:-}
+            - BILLPLZ_SANDBOX=${BILLPLZ_SANDBOX:-false}
             # Optional OAuth Social Login
             - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
             - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}

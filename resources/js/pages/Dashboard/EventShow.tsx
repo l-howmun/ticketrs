@@ -4,12 +4,14 @@ import {
     ArrowLeft,
     ArrowRightLeft,
     Ban,
+    BarChart3,
     CalendarClock,
     CheckCircle2,
     ChevronLeft,
     ChevronRight,
     Download,
     ExternalLink,
+    Layers,
     Lock,
     Pencil,
     QrCode,
@@ -17,9 +19,10 @@ import {
     RotateCcw,
     Search,
     Share2,
+    Users,
     Webhook,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import EventAddonsPanel from '../../components/EventAddonsPanel';
@@ -37,6 +40,7 @@ import {
     ButtonAnchor,
     ButtonLink,
     Card,
+    cn,
     ConfirmDialog,
     CopyButton,
     Field,
@@ -158,11 +162,23 @@ interface Props {
     links: {
         signedScannerUrl: string;
         publicEventUrl: string;
-        webhookUrl: string;
+        webhookUrl: string | null;
         csvExportUrl: string;
         ordersCsvUrl?: string;
         checkInsCsvUrl?: string;
     };
+}
+
+type EventTab = 'operations' | 'checkout' | 'audience' | 'analytics';
+const EVENT_TABS: EventTab[] = ['operations', 'checkout', 'audience', 'analytics'];
+
+function parseEventTab(url: string): EventTab {
+    const queryIndex = url.indexOf('?');
+    if (queryIndex === -1) {
+        return 'operations';
+    }
+    const raw = new URLSearchParams(url.slice(queryIndex + 1)).get('tab');
+    return raw && (EVENT_TABS as string[]).includes(raw) ? (raw as EventTab) : 'operations';
 }
 
 export default function EventShow({
@@ -195,8 +211,11 @@ export default function EventShow({
     stats,
     links,
 }: Props) {
-    const { props } = usePage<SharedPageProps>();
+    const page = usePage<SharedPageProps>();
+    const { props } = page;
     const locale = props.site?.defaultLocale ?? 'en-MY';
+    const [activeTab, setActiveTab] = useState<EventTab>(() => parseEventTab(page.url));
+    const tabRefs = useRef<Partial<Record<EventTab, HTMLButtonElement | null>>>({});
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidSubmitting, setVoidSubmitting] = useState(false);
@@ -207,6 +226,40 @@ export default function EventShow({
     const [transferTicketTarget, setTransferTicketTarget] = useState<AttendeeRow | null>(null);
     const [ordersSearch, setOrdersSearch] = useState(filters.ordersQ ?? '');
     const [attendeesSearch, setAttendeesSearch] = useState(filters.attendeesQ ?? '');
+
+    function selectTab(nextTab: EventTab) {
+        setActiveTab(nextTab);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (nextTab === 'operations') {
+                url.searchParams.delete('tab');
+            } else {
+                url.searchParams.set('tab', nextTab);
+            }
+            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+    }
+
+    function handleTabKeyDown(eventKey: KeyboardEvent<HTMLButtonElement>, currentTab: EventTab) {
+        const index = EVENT_TABS.indexOf(currentTab);
+        let nextIndex: number | null = null;
+        if (eventKey.key === 'ArrowRight') {
+            nextIndex = (index + 1) % EVENT_TABS.length;
+        } else if (eventKey.key === 'ArrowLeft') {
+            nextIndex = (index - 1 + EVENT_TABS.length) % EVENT_TABS.length;
+        } else if (eventKey.key === 'Home') {
+            nextIndex = 0;
+        } else if (eventKey.key === 'End') {
+            nextIndex = EVENT_TABS.length - 1;
+        }
+
+        if (nextIndex !== null) {
+            eventKey.preventDefault();
+            const target = EVENT_TABS[nextIndex];
+            selectTab(target);
+            tabRefs.current[target]?.focus();
+        }
+    }
 
     const editTicketForm = useForm({
         attendee_name: '',
@@ -274,6 +327,7 @@ export default function EventShow({
         const nextAttendees = key === 'attendees_q' ? value.trim() : filters.attendeesQ.trim();
         if (nextOrders) params.orders_q = nextOrders;
         if (nextAttendees) params.attendees_q = nextAttendees;
+        if (activeTab !== 'operations') params.tab = activeTab;
 
         router.get(`/dashboard/events/${event.slug}`, params, {
             preserveState: true,
@@ -412,23 +466,45 @@ export default function EventShow({
                         </p>
                     </Banner>
 
-                    <Card variant="inset" padding="sm">
-                        <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
-                                <Webhook className="h-3.5 w-3.5 text-ink-muted" />
-                                Payment Gateway Webhook URL
-                            </span>
-                            <CopyButton
-                                value={links.webhookUrl}
-                                label="Copy URL"
-                                copiedLabel="Copied!"
-                                ariaLabel="Copy payment gateway webhook URL"
-                                variant="secondary"
-                                size="xs"
-                            />
-                        </div>
-                        <p className="mt-1.5 break-all font-mono text-[11px] text-ink-muted">{links.webhookUrl}</p>
-                    </Card>
+                    {links.webhookUrl ? (
+                        <Card variant="inset" padding="sm">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                                    <Webhook className="h-3.5 w-3.5 text-ink-muted" />
+                                    Payment Gateway Webhook URL
+                                </span>
+                                <CopyButton
+                                    value={links.webhookUrl}
+                                    label="Copy URL"
+                                    copiedLabel="Copied!"
+                                    ariaLabel="Copy payment gateway webhook URL"
+                                    variant="secondary"
+                                    size="xs"
+                                />
+                            </div>
+                            <p className="mt-1.5 break-all font-mono text-[11px] text-ink-muted">{links.webhookUrl}</p>
+                        </Card>
+                    ) : (
+                        <Card variant="inset" padding="sm">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                                    <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
+                                    Public Event Share Link
+                                </span>
+                                <CopyButton
+                                    value={links.publicEventUrl}
+                                    label="Copy Link"
+                                    copiedLabel="Copied!"
+                                    ariaLabel="Copy public event share link"
+                                    variant="secondary"
+                                    size="xs"
+                                />
+                            </div>
+                            <p className="mt-1.5 break-all font-mono text-[11px] text-ink-muted">
+                                {links.publicEventUrl}
+                            </p>
+                        </Card>
+                    )}
                 </div>
             </Card>
 
@@ -553,169 +629,413 @@ export default function EventShow({
                 </section>
             )}
 
-            <div className="mt-8 grid gap-6 lg:grid-cols-3">
-                <div className="space-y-6">
-                    <Card padding="md" className="p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <SectionLabel>Ticket Tiers</SectionLabel>
-                            {capacitySummary?.maxCapacity != null && (
-                                <Badge tone={capacitySummary.sharedRemaining === 0 ? 'danger' : 'brand'} mono>
-                                    Cap {capacitySummary.totalAllocated} / {capacitySummary.maxCapacity}
+            <div
+                role="tablist"
+                aria-label="Event management sections"
+                className="mt-8 grid grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface p-1.5 sm:grid-cols-4"
+            >
+                {(
+                    [
+                        {
+                            id: 'operations',
+                            label: 'Operations',
+                            icon: QrCode,
+                            badgeCount: ordersPagination.total,
+                            badgeTone: 'neutral' as const,
+                            showZero: true,
+                        },
+                        {
+                            id: 'checkout',
+                            label: 'Checkout & Perks',
+                            icon: Layers,
+                            badgeCount: promoCodes.length + addons.length + questions.length,
+                            badgeTone: 'neutral' as const,
+                            showZero: true,
+                        },
+                        {
+                            id: 'audience',
+                            label: 'Audience & Series',
+                            icon: Users,
+                            badgeCount: waitlistCount,
+                            badgeTone: unnotifiedWaitlistCount > 0 ? ('warning' as const) : ('neutral' as const),
+                            showZero: false,
+                        },
+                        {
+                            id: 'analytics',
+                            label: 'Analytics & Webhooks',
+                            icon: BarChart3,
+                            badgeCount: webhookEndpoints.length,
+                            badgeTone: 'neutral' as const,
+                            showZero: false,
+                        },
+                    ] as const
+                ).map((item) => {
+                    const Icon = item.icon;
+                    const selected = activeTab === item.id;
+                    return (
+                        <button
+                            key={item.id}
+                            ref={(node) => {
+                                tabRefs.current[item.id] = node;
+                            }}
+                            id={`event-tab-${item.id}`}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            aria-controls={`event-panel-${item.id}`}
+                            tabIndex={selected ? 0 : -1}
+                            onClick={() => selectTab(item.id)}
+                            onKeyDown={(e) => handleTabKeyDown(e, item.id)}
+                            className={cn(
+                                'flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors',
+                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                                selected
+                                    ? 'bg-surface-elevated text-ink ring-1 ring-line-strong'
+                                    : 'text-ink-muted hover:text-ink',
+                            )}
+                        >
+                            <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">{item.label}</span>
+                            {(item.showZero || item.badgeCount > 0) && (
+                                <Badge tone={item.badgeTone} mono>
+                                    {item.badgeCount}
                                 </Badge>
                             )}
-                        </div>
-                        <div className="mt-3 space-y-2.5">
-                            {tiers.map((tier) => {
-                                const inviteUrl = tier.access_code
-                                    ? `${links.publicEventUrl}?code=${encodeURIComponent(tier.access_code)}`
-                                    : null;
+                        </button>
+                    );
+                })}
+            </div>
 
-                                return (
-                                    <Card key={tier.id} variant="inset" padding="none" className="space-y-2 p-3">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-1.5">
-                                                    <span className="text-sm font-medium text-ink">{tier.name}</span>
-                                                    {tier.is_hidden && (
-                                                        <Badge tone="warning">
-                                                            <Lock className="mr-1 h-2.5 w-2.5" />
-                                                            Hidden
-                                                        </Badge>
-                                                    )}
-                                                    {tier.sales_status === 'scheduled' && (
-                                                        <Badge tone="info">Scheduled</Badge>
-                                                    )}
-                                                    {tier.sales_status === 'ended' && (
-                                                        <Badge tone="neutral">Sales Ended</Badge>
-                                                    )}
-                                                    {tier.sales_status === 'sold_out' && (
-                                                        <Badge tone="danger">Sold Out</Badge>
-                                                    )}
+            {activeTab === 'operations' && (
+                <div
+                    role="tabpanel"
+                    id="event-panel-operations"
+                    aria-labelledby="event-tab-operations"
+                    className="mt-6 grid gap-6 lg:grid-cols-3"
+                >
+                    <div className="space-y-6">
+                        <Card padding="md" className="p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <SectionLabel>Ticket Tiers</SectionLabel>
+                                {capacitySummary?.maxCapacity != null && (
+                                    <Badge tone={capacitySummary.sharedRemaining === 0 ? 'danger' : 'brand'} mono>
+                                        Cap {capacitySummary.totalAllocated} / {capacitySummary.maxCapacity}
+                                    </Badge>
+                                )}
+                            </div>
+                            <div className="mt-3 space-y-2.5">
+                                {tiers.map((tier) => {
+                                    const inviteUrl = tier.access_code
+                                        ? `${links.publicEventUrl}?code=${encodeURIComponent(tier.access_code)}`
+                                        : null;
+
+                                    return (
+                                        <Card key={tier.id} variant="inset" padding="none" className="space-y-2 p-3">
+                                            <div className="flex items-start justify-between gap-3">
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-sm font-medium text-ink">
+                                                            {tier.name}
+                                                        </span>
+                                                        {tier.is_hidden && (
+                                                            <Badge tone="warning">
+                                                                <Lock className="mr-1 h-2.5 w-2.5" />
+                                                                Hidden
+                                                            </Badge>
+                                                        )}
+                                                        {tier.sales_status === 'scheduled' && (
+                                                            <Badge tone="info">Scheduled</Badge>
+                                                        )}
+                                                        {tier.sales_status === 'ended' && (
+                                                            <Badge tone="neutral">Sales Ended</Badge>
+                                                        )}
+                                                        {tier.sales_status === 'sold_out' && (
+                                                            <Badge tone="danger">Sold Out</Badge>
+                                                        )}
+                                                    </div>
+                                                    <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                        {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                                                    </div>
                                                 </div>
-                                                <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
-                                                    {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                                                <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
+                                                    {formatMoney(tier.price_sen, event.currency, locale)}
                                                 </div>
                                             </div>
-                                            <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
-                                                {formatMoney(tier.price_sen, event.currency, locale)}
-                                            </div>
-                                        </div>
 
-                                        {(tier.sales_start_at || tier.sales_end_at) && (
-                                            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-                                                <CalendarClock className="h-3 w-3 shrink-0 text-ink-subtle" />
-                                                <span>
-                                                    {tier.sales_start_at
-                                                        ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
-                                                        : 'Open now'}
-                                                    {tier.sales_end_at
-                                                        ? ` · Ends ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
-                                                        : ''}
-                                                </span>
-                                            </div>
-                                        )}
-
-                                        {tier.is_hidden && tier.access_code && inviteUrl && (
-                                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
-                                                <span className="font-mono text-[11px] text-warning-soft">
-                                                    Code: {tier.access_code}
-                                                </span>
-                                                <CopyButton
-                                                    value={inviteUrl}
-                                                    label="Copy Invite Link"
-                                                    copiedLabel="Copied!"
-                                                    ariaLabel={`Copy invite link for ${tier.name}`}
-                                                    variant="secondary"
-                                                    size="xs"
-                                                />
-                                            </div>
-                                        )}
-                                    </Card>
-                                );
-                            })}
-                        </div>
-                    </Card>
-
-                    <CompTicketForm
-                        event={event}
-                        tiers={tiers}
-                        sharedRemaining={capacitySummary?.sharedRemaining ?? null}
-                    />
-                </div>
-
-                <div className="space-y-6 lg:col-span-2">
-                    <Card padding="md" className="p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
-                            <search>
-                                <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
-                                    <label htmlFor="orders-search" className="sr-only">
-                                        Search orders
-                                    </label>
-                                    <div className="relative">
-                                        <Search
-                                            aria-hidden="true"
-                                            className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
-                                        />
-                                        <Input
-                                            id="orders-search"
-                                            name="orders_q"
-                                            controlSize="sm"
-                                            type="search"
-                                            enterKeyHint="search"
-                                            spellCheck={false}
-                                            value={ordersSearch}
-                                            onChange={(e) => setOrdersSearch(e.target.value)}
-                                            placeholder="Search orders..."
-                                            className="w-44 pl-8 text-xs sm:w-56"
-                                        />
-                                    </div>
-                                    <Button type="submit" variant="subtle" size="xs">
-                                        Find
-                                    </Button>
-                                </form>
-                            </search>
-                        </div>
-
-                        {orders.length === 0 ? (
-                            <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
-                        ) : (
-                            <div className="mt-3 divide-y divide-line/80">
-                                {orders.map((order) => (
-                                    <div key={order.id} className="space-y-2.5 py-3 text-sm">
-                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div className="min-w-0">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono text-xs font-semibold text-brand-text">
-                                                        {order.reference}
+                                            {(tier.sales_start_at || tier.sales_end_at) && (
+                                                <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                                                    <CalendarClock className="h-3 w-3 shrink-0 text-ink-subtle" />
+                                                    <span>
+                                                        {tier.sales_start_at
+                                                            ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
+                                                            : 'Open now'}
+                                                        {tier.sales_end_at
+                                                            ? ` · Ends ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
+                                                            : ''}
                                                     </span>
-                                                    <span className="font-medium text-ink">{order.buyer_name}</span>
-                                                    {order.is_comp && <Badge tone="info">Comp</Badge>}
-                                                    {order.promo_code && order.discount_sen > 0 && (
-                                                        <Badge tone="brand" mono>
-                                                            {order.promo_code} −
-                                                            {formatMoney(order.discount_sen, event.currency, locale)}
-                                                        </Badge>
+                                                </div>
+                                            )}
+
+                                            {tier.is_hidden && tier.access_code && inviteUrl && (
+                                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
+                                                    <span className="font-mono text-[11px] text-warning-soft">
+                                                        Code: {tier.access_code}
+                                                    </span>
+                                                    <CopyButton
+                                                        value={inviteUrl}
+                                                        label="Copy Invite Link"
+                                                        copiedLabel="Copied!"
+                                                        ariaLabel={`Copy invite link for ${tier.name}`}
+                                                        variant="secondary"
+                                                        size="xs"
+                                                    />
+                                                </div>
+                                            )}
+                                        </Card>
+                                    );
+                                })}
+                            </div>
+                        </Card>
+
+                        <CompTicketForm
+                            event={event}
+                            tiers={tiers}
+                            sharedRemaining={capacitySummary?.sharedRemaining ?? null}
+                        />
+                    </div>
+
+                    <div className="space-y-6 lg:col-span-2">
+                        <Card padding="md" className="p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
+                                <search>
+                                    <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
+                                        <label htmlFor="orders-search" className="sr-only">
+                                            Search orders
+                                        </label>
+                                        <div className="relative">
+                                            <Search
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                            />
+                                            <Input
+                                                id="orders-search"
+                                                name="orders_q"
+                                                controlSize="sm"
+                                                type="search"
+                                                enterKeyHint="search"
+                                                spellCheck={false}
+                                                value={ordersSearch}
+                                                onChange={(e) => setOrdersSearch(e.target.value)}
+                                                placeholder="Search orders..."
+                                                className="w-44 pl-8 text-xs sm:w-56"
+                                            />
+                                        </div>
+                                        <Button type="submit" variant="subtle" size="xs">
+                                            Find
+                                        </Button>
+                                    </form>
+                                </search>
+                            </div>
+
+                            {orders.length === 0 ? (
+                                <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
+                            ) : (
+                                <div className="mt-3 divide-y divide-line/80">
+                                    {orders.map((order) => (
+                                        <div key={order.id} className="space-y-2.5 py-3 text-sm">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-mono text-xs font-semibold text-brand-text">
+                                                            {order.reference}
+                                                        </span>
+                                                        <span className="font-medium text-ink">{order.buyer_name}</span>
+                                                        {order.is_comp && <Badge tone="info">Comp</Badge>}
+                                                        {order.promo_code && order.discount_sen > 0 && (
+                                                            <Badge tone="brand" mono>
+                                                                {order.promo_code} −
+                                                                {formatMoney(
+                                                                    order.discount_sen,
+                                                                    event.currency,
+                                                                    locale,
+                                                                )}
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                    <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                        {order.tier_name} × {order.quantity} ·{' '}
+                                                        {formatMoney(order.total_sen, event.currency, locale)} ·{' '}
+                                                        {order.buyer_email}
+                                                    </div>
+                                                    {order.receipt_note && (
+                                                        <div className="mt-1 font-mono text-[11px] text-ink-muted">
+                                                            Receipt note: {order.receipt_note}
+                                                        </div>
+                                                    )}
+                                                    {order.void_reason && (
+                                                        <div className="mt-1 text-xs text-danger-text">
+                                                            Void reason: {order.void_reason}
+                                                        </div>
+                                                    )}
+                                                    {order.answers.length > 0 && (
+                                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                            {order.answers.map((answer) => (
+                                                                <span
+                                                                    key={answer.id}
+                                                                    className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
+                                                                >
+                                                                    <span className="text-ink-subtle">
+                                                                        {answer.question_label}:
+                                                                    </span>{' '}
+                                                                    {answer.answer_value}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                    {order.addons && order.addons.length > 0 && (
+                                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                            {order.addons.map((addon) => (
+                                                                <span
+                                                                    key={addon.id}
+                                                                    className="rounded-lg border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand-text tabular-nums"
+                                                                >
+                                                                    {addon.addon_name} × {addon.quantity}
+                                                                </span>
+                                                            ))}
+                                                        </div>
                                                     )}
                                                 </div>
-                                                <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
-                                                    {order.tier_name} × {order.quantity} ·{' '}
-                                                    {formatMoney(order.total_sen, event.currency, locale)} ·{' '}
-                                                    {order.buyer_email}
+
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {order.receipt_image_url && (
+                                                        <a
+                                                            href={order.receipt_image_url}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                                                        >
+                                                            <ExternalLink className="h-3 w-3" />
+                                                            <span>Receipt</span>
+                                                        </a>
+                                                    )}
+                                                    <OrderStatusBadge status={order.status} />
+                                                    {order.status === 'paid' && voidingRef !== order.reference && (
+                                                        <Button
+                                                            variant="danger-ghost"
+                                                            size="xs"
+                                                            onClick={() => {
+                                                                setVoidingRef(order.reference);
+                                                                setVoidReason('');
+                                                            }}
+                                                        >
+                                                            <Ban className="h-3 w-3" />
+                                                            <span>Void</span>
+                                                        </Button>
+                                                    )}
                                                 </div>
-                                                {order.receipt_note && (
-                                                    <div className="mt-1 font-mono text-[11px] text-ink-muted">
-                                                        Receipt note: {order.receipt_note}
+                                            </div>
+
+                                            {voidingRef === order.reference && (
+                                                <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
+                                                    {order.payment_provider === 'stripe' && (
+                                                        <p className="text-xs text-warning-soft">
+                                                            Voiding revokes QR passes and restores seats locally. Issue
+                                                            the monetary refund separately in your Stripe Dashboard.
+                                                        </p>
+                                                    )}
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Input
+                                                            controlSize="sm"
+                                                            type="text"
+                                                            maxLength={255}
+                                                            value={voidReason}
+                                                            onChange={(e) => setVoidReason(e.target.value)}
+                                                            placeholder="Optional reason (e.g. Refund requested)"
+                                                            className="min-w-52 flex-1 text-xs"
+                                                        />
+                                                        <Button
+                                                            variant="danger"
+                                                            size="xs"
+                                                            disabled={voidSubmitting}
+                                                            onClick={() => submitVoidOrder(order.reference)}
+                                                        >
+                                                            {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            disabled={voidSubmitting}
+                                                            onClick={() => {
+                                                                setVoidingRef(null);
+                                                                setVoidReason('');
+                                                            }}
+                                                        >
+                                                            Cancel
+                                                        </Button>
                                                     </div>
-                                                )}
-                                                {order.void_reason && (
-                                                    <div className="mt-1 text-xs text-danger-text">
-                                                        Void reason: {order.void_reason}
-                                                    </div>
-                                                )}
-                                                {order.answers.length > 0 && (
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {ordersPagination.last_page > 1 && (
+                                <PaginationControls meta={ordersPagination} label="orders" />
+                            )}
+                        </Card>
+
+                        <Card padding="md" className="p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
+                                <search>
+                                    <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
+                                        <label htmlFor="attendees-search" className="sr-only">
+                                            Search attendees
+                                        </label>
+                                        <div className="relative">
+                                            <Search
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                            />
+                                            <Input
+                                                id="attendees-search"
+                                                name="attendees_q"
+                                                controlSize="sm"
+                                                type="search"
+                                                enterKeyHint="search"
+                                                spellCheck={false}
+                                                value={attendeesSearch}
+                                                onChange={(e) => setAttendeesSearch(e.target.value)}
+                                                placeholder="Search attendees..."
+                                                className="w-44 pl-8 text-xs sm:w-56"
+                                            />
+                                        </div>
+                                        <Button type="submit" variant="subtle" size="xs">
+                                            Find
+                                        </Button>
+                                    </form>
+                                </search>
+                            </div>
+
+                            {attendees.length === 0 ? (
+                                <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
+                            ) : (
+                                <div className="mt-3 divide-y divide-line/80">
+                                    {attendees.map((attendee) => (
+                                        <div
+                                            key={attendee.id}
+                                            className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="font-medium text-ink">{attendee.attendee_name}</div>
+                                                <div className="font-mono text-xs text-ink-subtle">
+                                                    {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
+                                                </div>
+                                                {attendee.answers.length > 0 && (
                                                     <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                        {order.answers.map((answer) => (
+                                                        {attendee.answers.map((answer) => (
                                                             <span
                                                                 key={answer.id}
                                                                 className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
@@ -728,342 +1048,201 @@ export default function EventShow({
                                                         ))}
                                                     </div>
                                                 )}
-                                                {order.addons && order.addons.length > 0 && (
-                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                        {order.addons.map((addon) => (
-                                                            <span
-                                                                key={addon.id}
-                                                                className="rounded-lg border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand-text tabular-nums"
-                                                            >
-                                                                {addon.addon_name} × {addon.quantity}
-                                                            </span>
-                                                        ))}
+                                            </div>
+                                            {attendee.is_voided ? (
+                                                <Badge tone="danger">Voided</Badge>
+                                            ) : attendee.checked_in_at ? (
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    <Badge tone="success">Checked In</Badge>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        onClick={() => {
+                                                            setUndoReason('');
+                                                            setUndoTarget(attendee);
+                                                        }}
+                                                    >
+                                                        <RotateCcw className="h-3 w-3" />
+                                                        <span>Undo</span>
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                    <Badge tone="neutral" className="text-ink-muted">
+                                                        Not Yet Scanned
+                                                    </Badge>
+                                                    {attendee.transfer_count > 0 && (
+                                                        <Badge tone="info" mono>
+                                                            {attendee.transfer_count}× moved
+                                                        </Badge>
+                                                    )}
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        onClick={() => openEditAttendee(attendee)}
+                                                    >
+                                                        <Pencil className="h-3 w-3" />
+                                                        <span>Edit</span>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="xs"
+                                                        onClick={() => openTransferAttendee(attendee)}
+                                                    >
+                                                        <ArrowRightLeft className="h-3 w-3" />
+                                                        <span>Transfer</span>
+                                                    </Button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {attendeesPagination.last_page > 1 && (
+                                <PaginationControls meta={attendeesPagination} label="attendees" />
+                            )}
+                        </Card>
+
+                        {recentTicketTransfers.length > 0 && (
+                            <Card padding="md" className="p-5">
+                                <SectionLabel>Ticket Transfer Audit ({recentTicketTransfers.length})</SectionLabel>
+                                <div className="mt-3 divide-y divide-line/80">
+                                    {recentTicketTransfers.map((transfer) => (
+                                        <div
+                                            key={transfer.id}
+                                            className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono text-ink-subtle line-through">
+                                                        {transfer.previous_code}
+                                                    </span>
+                                                    <span className="text-ink-subtle">→</span>
+                                                    <span className="font-mono font-semibold text-brand-text">
+                                                        {transfer.new_code}
+                                                    </span>
+                                                    <span className="text-ink-muted">by {transfer.actor_label}</span>
+                                                </div>
+                                                <div className="mt-1 text-ink-secondary">
+                                                    {transfer.from_name}{' '}
+                                                    <span className="font-mono text-[11px] text-ink-subtle">
+                                                        ({transfer.from_email})
+                                                    </span>{' '}
+                                                    → {transfer.to_name}{' '}
+                                                    <span className="font-mono text-[11px] text-ink-subtle">
+                                                        ({transfer.to_email})
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                                {formatEventDate(transfer.transferred_at, locale, event.timezone)}
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </Card>
+                        )}
+
+                        {recentUndoAudits.length > 0 && (
+                            <Card padding="md" className="p-5">
+                                <SectionLabel>Check-In Reversal Audit ({recentUndoAudits.length})</SectionLabel>
+                                <div className="mt-3 divide-y divide-line/80">
+                                    {recentUndoAudits.map((audit) => (
+                                        <div
+                                            key={audit.id}
+                                            className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                        >
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="font-mono font-semibold text-warning-soft">
+                                                        {audit.ticket_code}
+                                                    </span>
+                                                    <span className="font-medium text-ink">{audit.attendee_name}</span>
+                                                    <span className="text-ink-muted">
+                                                        undone by {audit.actor_label}
+                                                    </span>
+                                                </div>
+                                                {audit.reason && (
+                                                    <div className="mt-1 text-ink-secondary">
+                                                        Reason: {audit.reason}
                                                     </div>
                                                 )}
                                             </div>
-
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                {order.receipt_image_url && (
-                                                    <a
-                                                        href={order.receipt_image_url}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
-                                                    >
-                                                        <ExternalLink className="h-3 w-3" />
-                                                        <span>Receipt</span>
-                                                    </a>
-                                                )}
-                                                <OrderStatusBadge status={order.status} />
-                                                {order.status === 'paid' && voidingRef !== order.reference && (
-                                                    <Button
-                                                        variant="danger-ghost"
-                                                        size="xs"
-                                                        onClick={() => {
-                                                            setVoidingRef(order.reference);
-                                                            setVoidReason('');
-                                                        }}
-                                                    >
-                                                        <Ban className="h-3 w-3" />
-                                                        <span>Void</span>
-                                                    </Button>
-                                                )}
-                                            </div>
+                                            <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                                {formatEventDate(audit.occurred_at, locale, event.timezone)}
+                                            </span>
                                         </div>
-
-                                        {voidingRef === order.reference && (
-                                            <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
-                                                {order.payment_provider === 'stripe' && (
-                                                    <p className="text-xs text-warning-soft">
-                                                        Voiding revokes QR passes and restores seats locally. Issue the
-                                                        monetary refund separately in your Stripe Dashboard.
-                                                    </p>
-                                                )}
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <Input
-                                                        controlSize="sm"
-                                                        type="text"
-                                                        maxLength={255}
-                                                        value={voidReason}
-                                                        onChange={(e) => setVoidReason(e.target.value)}
-                                                        placeholder="Optional reason (e.g. Refund requested)"
-                                                        className="min-w-52 flex-1 text-xs"
-                                                    />
-                                                    <Button
-                                                        variant="danger"
-                                                        size="xs"
-                                                        disabled={voidSubmitting}
-                                                        onClick={() => submitVoidOrder(order.reference)}
-                                                    >
-                                                        {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="xs"
-                                                        disabled={voidSubmitting}
-                                                        onClick={() => {
-                                                            setVoidingRef(null);
-                                                            setVoidReason('');
-                                                        }}
-                                                    >
-                                                        Cancel
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
+                                    ))}
+                                </div>
+                            </Card>
                         )}
-
-                        {ordersPagination.last_page > 1 && (
-                            <PaginationControls meta={ordersPagination} label="orders" />
-                        )}
-                    </Card>
-
-                    <Card padding="md" className="p-5">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                            <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
-                            <search>
-                                <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
-                                    <label htmlFor="attendees-search" className="sr-only">
-                                        Search attendees
-                                    </label>
-                                    <div className="relative">
-                                        <Search
-                                            aria-hidden="true"
-                                            className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
-                                        />
-                                        <Input
-                                            id="attendees-search"
-                                            name="attendees_q"
-                                            controlSize="sm"
-                                            type="search"
-                                            enterKeyHint="search"
-                                            spellCheck={false}
-                                            value={attendeesSearch}
-                                            onChange={(e) => setAttendeesSearch(e.target.value)}
-                                            placeholder="Search attendees..."
-                                            className="w-44 pl-8 text-xs sm:w-56"
-                                        />
-                                    </div>
-                                    <Button type="submit" variant="subtle" size="xs">
-                                        Find
-                                    </Button>
-                                </form>
-                            </search>
-                        </div>
-
-                        {attendees.length === 0 ? (
-                            <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
-                        ) : (
-                            <div className="mt-3 divide-y divide-line/80">
-                                {attendees.map((attendee) => (
-                                    <div
-                                        key={attendee.id}
-                                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="font-medium text-ink">{attendee.attendee_name}</div>
-                                            <div className="font-mono text-xs text-ink-subtle">
-                                                {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
-                                            </div>
-                                            {attendee.answers.length > 0 && (
-                                                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                    {attendee.answers.map((answer) => (
-                                                        <span
-                                                            key={answer.id}
-                                                            className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
-                                                        >
-                                                            <span className="text-ink-subtle">
-                                                                {answer.question_label}:
-                                                            </span>{' '}
-                                                            {answer.answer_value}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
-                                        {attendee.is_voided ? (
-                                            <Badge tone="danger">Voided</Badge>
-                                        ) : attendee.checked_in_at ? (
-                                            <div className="flex shrink-0 items-center gap-2">
-                                                <Badge tone="success">Checked In</Badge>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    onClick={() => {
-                                                        setUndoReason('');
-                                                        setUndoTarget(attendee);
-                                                    }}
-                                                >
-                                                    <RotateCcw className="h-3 w-3" />
-                                                    <span>Undo</span>
-                                                </Button>
-                                            </div>
-                                        ) : (
-                                            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                                                <Badge tone="neutral" className="text-ink-muted">
-                                                    Not Yet Scanned
-                                                </Badge>
-                                                {attendee.transfer_count > 0 && (
-                                                    <Badge tone="info" mono>
-                                                        {attendee.transfer_count}× moved
-                                                    </Badge>
-                                                )}
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    onClick={() => openEditAttendee(attendee)}
-                                                >
-                                                    <Pencil className="h-3 w-3" />
-                                                    <span>Edit</span>
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="xs"
-                                                    onClick={() => openTransferAttendee(attendee)}
-                                                >
-                                                    <ArrowRightLeft className="h-3 w-3" />
-                                                    <span>Transfer</span>
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        {attendeesPagination.last_page > 1 && (
-                            <PaginationControls meta={attendeesPagination} label="attendees" />
-                        )}
-                    </Card>
-
-                    {recentTicketTransfers.length > 0 && (
-                        <Card padding="md" className="p-5">
-                            <SectionLabel>Ticket Transfer Audit ({recentTicketTransfers.length})</SectionLabel>
-                            <div className="mt-3 divide-y divide-line/80">
-                                {recentTicketTransfers.map((transfer) => (
-                                    <div
-                                        key={transfer.id}
-                                        className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="font-mono text-ink-subtle line-through">
-                                                    {transfer.previous_code}
-                                                </span>
-                                                <span className="text-ink-subtle">→</span>
-                                                <span className="font-mono font-semibold text-brand-text">
-                                                    {transfer.new_code}
-                                                </span>
-                                                <span className="text-ink-muted">by {transfer.actor_label}</span>
-                                            </div>
-                                            <div className="mt-1 text-ink-secondary">
-                                                {transfer.from_name}{' '}
-                                                <span className="font-mono text-[11px] text-ink-subtle">
-                                                    ({transfer.from_email})
-                                                </span>{' '}
-                                                → {transfer.to_name}{' '}
-                                                <span className="font-mono text-[11px] text-ink-subtle">
-                                                    ({transfer.to_email})
-                                                </span>
-                                            </div>
-                                        </div>
-                                        <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
-                                            {formatEventDate(transfer.transferred_at, locale, event.timezone)}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </Card>
-                    )}
-
-                    {recentUndoAudits.length > 0 && (
-                        <Card padding="md" className="p-5">
-                            <SectionLabel>Check-In Reversal Audit ({recentUndoAudits.length})</SectionLabel>
-                            <div className="mt-3 divide-y divide-line/80">
-                                {recentUndoAudits.map((audit) => (
-                                    <div
-                                        key={audit.id}
-                                        className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <span className="font-mono font-semibold text-warning-soft">
-                                                    {audit.ticket_code}
-                                                </span>
-                                                <span className="font-medium text-ink">{audit.attendee_name}</span>
-                                                <span className="text-ink-muted">undone by {audit.actor_label}</span>
-                                            </div>
-                                            {audit.reason && (
-                                                <div className="mt-1 text-ink-secondary">Reason: {audit.reason}</div>
-                                            )}
-                                        </div>
-                                        <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
-                                            {formatEventDate(audit.occurred_at, locale, event.timezone)}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </Card>
-                    )}
+                    </div>
                 </div>
-            </div>
+            )}
 
-            <div className="below-fold-section mt-6">
-                <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
-            </div>
+            {activeTab === 'checkout' && (
+                <div role="tabpanel" id="event-panel-checkout" aria-labelledby="event-tab-checkout" className="mt-6">
+                    <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
 
-            <div className="below-fold-section mt-6">
-                <EventAddonsPanel event={event} addons={addons} locale={locale} />
-            </div>
+                    <div className="mt-6">
+                        <EventAddonsPanel event={event} addons={addons} locale={locale} />
+                    </div>
 
-            <div className="below-fold-section mt-6">
-                <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
-            </div>
+                    <div className="mt-6">
+                        <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
+                    </div>
+                </div>
+            )}
 
-            <div className="below-fold-section">
-                <WaitlistAndBroadcastPanel
-                    event={event}
-                    totalRemaining={totalRemaining}
-                    waitlistEntries={waitlistEntries}
-                    waitlistCount={waitlistCount}
-                    unnotifiedWaitlistCount={unnotifiedWaitlistCount}
-                    paidRecipientCount={paidRecipientCount}
-                    broadcasts={broadcasts}
-                    locale={locale}
-                />
-            </div>
-
-            <div className="below-fold-section mt-6">
-                <OrganizerWebhooksPanel
-                    event={event}
-                    endpoints={webhookEndpoints}
-                    deliveries={webhookDeliveries}
-                    locale={locale}
-                />
-            </div>
-
-            <div className="below-fold-section mt-6">
-                <EventSeriesPanel
-                    event={event}
-                    eventSeries={eventSeries}
-                    canPublishEvents={canPublishEvents}
-                    locale={locale}
-                />
-            </div>
-
-            {analytics && (
-                <div className="below-fold-section mt-6">
-                    <EventAnalyticsPanel
+            {activeTab === 'audience' && (
+                <div role="tabpanel" id="event-panel-audience" aria-labelledby="event-tab-audience">
+                    <WaitlistAndBroadcastPanel
                         event={event}
-                        analytics={analytics}
-                        ordersCsvUrl={links.ordersCsvUrl ?? `/dashboard/events/${event.slug}/orders.csv`}
-                        checkInsCsvUrl={links.checkInsCsvUrl ?? `/dashboard/events/${event.slug}/check-ins.csv`}
+                        totalRemaining={totalRemaining}
+                        waitlistEntries={waitlistEntries}
+                        waitlistCount={waitlistCount}
+                        unnotifiedWaitlistCount={unnotifiedWaitlistCount}
+                        paidRecipientCount={paidRecipientCount}
+                        broadcasts={broadcasts}
+                        locale={locale}
+                    />
+
+                    <div className="mt-6">
+                        <EventSeriesPanel
+                            event={event}
+                            eventSeries={eventSeries}
+                            canPublishEvents={canPublishEvents}
+                            locale={locale}
+                        />
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'analytics' && (
+                <div
+                    role="tabpanel"
+                    id="event-panel-analytics"
+                    aria-labelledby="event-tab-analytics"
+                    className="mt-6 space-y-6"
+                >
+                    {analytics && (
+                        <EventAnalyticsPanel
+                            event={event}
+                            analytics={analytics}
+                            ordersCsvUrl={links.ordersCsvUrl ?? `/dashboard/events/${event.slug}/orders.csv`}
+                            checkInsCsvUrl={links.checkInsCsvUrl ?? `/dashboard/events/${event.slug}/check-ins.csv`}
+                            locale={locale}
+                        />
+                    )}
+
+                    <OrganizerWebhooksPanel
+                        event={event}
+                        endpoints={webhookEndpoints}
+                        deliveries={webhookDeliveries}
                         locale={locale}
                     />
                 </div>

@@ -93,14 +93,14 @@ Multi-organizer hubs, native Malaysian payment gateways, recurring event workflo
 
 ---
 
-## Exploring (Post-`v1.5`)
+## Planned — `v1.6` (Localization, Hub Branding & Conference Scale)
 
-Ideas under consideration based on community feedback:
+Next milestone focused on multi-organizer brand identity, localized public ticketing, multi-track events, and native mobile passes:
 
-- **Apple & Google Wallet Passes:** Native pass downloads alongside signed web QR passes for instant lock-screen access at the door.
-- **Multi-Session / Track Check-In:** Per-session admission rules and scan counts for multi-track workshops and conferences.
-- **Custom Domains & Per-Organizer Themes:** Organizer-scoped domains or accent palettes for multi-organizer community hubs.
-- **Multi-Language Public Box Office:** Localized public checkout, pass, and reminder copy built on `APP_LOCALE` / `APP_FALLBACK_LOCALE`.
+- [ ] **Per-Organizer Brand Themes & Accent Palettes:** Organizer-scoped `#RRGGBB` accent colors applied on `/o/{handle}` and each organizer's event, checkout, and ticket pass pages (reusing `TICKET_BRAND_COLOR` validation and WCAG AA contrast selection).
+- [ ] **Multi-Language Public Box Office:** Localized public event, checkout, QR pass, and email/reminder copy built on Laravel Rust's `lang/` JSON translation files (`APP_LOCALE` / `APP_FALLBACK_LOCALE`), starting with English (`en`) and Bahasa Melayu (`ms`) plus community-contributed locales.
+- [ ] **Multi-Session / Track Check-In:** Optional per-event sessions or tracks with independent admission rules and scan counters inside the offline-resilient door scanner (ideal for workshops, meal vouchers, and multi-track conferences).
+- [ ] **Apple & Google Wallet Passes:** Optional native Wallet pass downloads alongside signed web QR passes for instant lock-screen access at the door.
 
 ---
 

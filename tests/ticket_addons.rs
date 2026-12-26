@@ -380,3 +380,77 @@ async fn stripe_checkout_with_addons_charges_exact_total_and_duplication_and_ser
 
     Ok(())
 }
+
+#[laravel::test]
+async fn updating_unlimited_addon_to_finite_capacity_counts_existing_reservations(
+    app: Application,
+) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let _mail = mail::fake();
+
+    let owner = User::factory().create().await?;
+    let event = create!(Event::factory().owned_by(&owner) {
+        is_free: false,
+        payment_provider: "manual_qr".to_owned(),
+    })
+    .await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        price_sen: 2500_i64,
+        capacity: 20_i32,
+        remaining: 20_i32,
+    })
+    .await?;
+    let addon = create!(EventAddon::factory().for_(EventAddon::event, &event) {
+        name: "Workshop Kit".to_owned(),
+        price_sen: 1500_i64,
+        capacity: None::<i32>,
+        remaining: None::<i32>,
+        max_per_order: 5_i32,
+    })
+    .await?;
+
+    // Reserve 3 kits while the add-on is still unlimited.
+    app.post(format!("/api/events/{}/reserve", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Zara",
+            "buyer_email": "zara@example.my",
+            "quantity": 1,
+            "addons": { addon.id.to_string(): 3 },
+        }))
+        .await
+        .assert_created();
+
+    // Switching to finite capacity below 3 already reserved fails validation.
+    app.put(format!("/dashboard/events/{}/addons/{}", event.slug, addon.id))
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Workshop Kit",
+            "price_sen": 1500,
+            "capacity": 2,
+            "max_per_order": 5,
+            "is_active": true,
+        }))
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["capacity"]);
+
+    // Switching to finite capacity 5 computes remaining = 2 (5 - 3).
+    app.put(format!("/dashboard/events/{}/addons/{}", event.slug, addon.id))
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Workshop Kit",
+            "price_sen": 1500,
+            "capacity": 5,
+            "max_per_order": 5,
+            "is_active": true,
+        }))
+        .await
+        .assert_redirect();
+
+    let updated = EventAddon::find_or_fail(addon.id).await?;
+    assert_eq!(updated.capacity, Some(5));
+    assert_eq!(updated.remaining, Some(2));
+
+    Ok(())
+}
