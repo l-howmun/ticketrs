@@ -185,18 +185,24 @@ pub async fn show(
         0
     };
 
-    let effective_payment_qr_url = if event.payment_provider == "manual_qr" {
-        if let Some(event_qr_url) = media::public_url(event.payment_qr_path.as_deref()) {
-            Some(event_qr_url)
-        } else if let Some(owner_id) = event.user_id {
-            User::find(owner_id)
-                .await?
-                .and_then(|owner| media::public_url(owner.payment_qr_path.as_deref()))
+    let (brand_color, effective_payment_qr_url) = {
+        let owner = match event.user_id {
+            Some(owner_id) => User::find(owner_id).await?,
+            None => None,
+        };
+        let brand_color = owner.as_ref().and_then(User::normalized_brand_color);
+        let payment_qr_url = if event.payment_provider == "manual_qr" {
+            if let Some(event_qr_url) = media::public_url(event.payment_qr_path.as_deref()) {
+                Some(event_qr_url)
+            } else {
+                owner
+                    .as_ref()
+                    .and_then(|owner| media::public_url(owner.payment_qr_path.as_deref()))
+            }
         } else {
             None
-        }
-    } else {
-        None
+        };
+        (brand_color, payment_qr_url)
     };
 
     let payment_url = url::signed_route(order_payments::store, &order)?;
@@ -318,6 +324,7 @@ pub async fn show(
             toyyibpayConfigured => toyyibpay_configured,
             billplzCheckoutUrl => billplz_checkout_url,
             billplzConfigured => billplz_configured,
+            brandColor => brand_color,
         },
     ))
 }

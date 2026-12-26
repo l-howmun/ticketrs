@@ -97,7 +97,7 @@ Multi-organizer hubs, native Malaysian payment gateways, recurring event workflo
 
 Next milestone focused on multi-organizer brand identity, localized public ticketing, multi-track events, and native mobile passes:
 
-- [ ] **Per-Organizer Brand Themes & Accent Palettes:** Organizer-scoped `#RRGGBB` accent colors applied on `/o/{handle}` and each organizer's event, checkout, and ticket pass pages (reusing `TICKET_BRAND_COLOR` validation and WCAG AA contrast selection).
+- [x] **Per-Organizer Brand Themes & Accent Palettes:** Organizer-scoped `#RRGGBB` accent colors applied on `/o/{handle}` and each organizer's event, checkout, and ticket pass pages (reusing `TICKET_BRAND_COLOR` validation and WCAG AA contrast selection).
 - [ ] **Multi-Language Public Box Office:** Localized public event, checkout, QR pass, and email/reminder copy built on Laravel Rust's `lang/` JSON translation files (`APP_LOCALE` / `APP_FALLBACK_LOCALE`), starting with English (`en`) and Bahasa Melayu (`ms`) plus community-contributed locales.
 - [ ] **Multi-Session / Track Check-In:** Optional per-event sessions or tracks with independent admission rules and scan counters inside the offline-resilient door scanner (ideal for workshops, meal vouchers, and multi-track conferences).
 - [ ] **Apple & Google Wallet Passes:** Optional native Wallet pass downloads alongside signed web QR passes for instant lock-screen access at the door.

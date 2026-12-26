@@ -7,7 +7,7 @@ use laravel::mail::Address;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::config::ticketing::Ticketing;
+use crate::config::ticketing::{Ticketing, normalize_hex_color};
 
 const RESERVED_ORGANIZER_HANDLES: &[&str] = &[
     "admin",
@@ -50,6 +50,7 @@ pub struct User {
     pub organizer_handle: Option<String>,
     pub organizer_bio: Option<String>,
     pub organizer_website: Option<String>,
+    pub organizer_brand_color: Option<String>,
     #[default]
     pub is_approved_organizer: bool,
     #[default]
@@ -122,6 +123,14 @@ impl User {
 
         Ok(parsed.to_string())
     }
+
+    pub fn normalized_brand_color(&self) -> Option<String> {
+        self.organizer_brand_color.as_deref().and_then(normalize_hex_color)
+    }
+
+    pub fn normalize_brand_color(raw: &str) -> Result<String, &'static str> {
+        normalize_hex_color(raw).ok_or("Brand accent color must be a 6-digit hex color like #10b981.")
+    }
 }
 
 impl From<&User> for Address {
@@ -147,6 +156,7 @@ impl UserFactory {
             organizer_handle: None::<String>,
             organizer_bio: None::<String>,
             organizer_website: None::<String>,
+            organizer_brand_color: None::<String>,
             is_approved_organizer: true,
             default_payment_provider: "manual_qr".to_owned(),
             payment_instructions: None::<String>,

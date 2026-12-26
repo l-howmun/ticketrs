@@ -1,10 +1,10 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, ExternalLink, KeyRound, ShieldCheck, UserCog } from 'lucide-react';
+import { ArrowLeft, ExternalLink, KeyRound, Palette, RotateCcw, ShieldCheck, UserCog } from 'lucide-react';
 import type { FormEvent } from 'react';
 
 import { Badge, Button, Card, Field, Input, PasswordInput, SectionLabel, Textarea } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { SharedPageProps } from '../../types/ticketing';
+import { BRAND_COLOR_PRESETS, getBrandInkColor, normalizeHexColor, type SharedPageProps } from '../../types/ticketing';
 
 interface Props {
     profile: {
@@ -16,6 +16,7 @@ interface Props {
         organizerHandle?: string | null;
         organizerBio?: string | null;
         organizerWebsite?: string | null;
+        organizerBrandColor?: string | null;
         isApprovedOrganizer?: boolean;
         canPublishEvents?: boolean;
     };
@@ -24,6 +25,7 @@ interface Props {
 export default function Account({ profile }: Props) {
     const { props } = usePage<SharedPageProps>();
     const siteName = props.site?.name ?? 'TicketRS';
+    const siteBrandColor = normalizeHexColor(props.site?.brandColor) ?? '#10b981';
     const canPublish = profile.canPublishEvents ?? true;
 
     const profileForm = useForm({
@@ -32,8 +34,14 @@ export default function Account({ profile }: Props) {
         organizer_handle: profile.organizerHandle ?? '',
         organizer_bio: profile.organizerBio ?? '',
         organizer_website: profile.organizerWebsite ?? '',
+        organizer_brand_color: profile.organizerBrandColor ?? '',
         current_password: '',
     });
+
+    const normalizedInputColor = normalizeHexColor(profileForm.data.organizer_brand_color);
+    const hasCustomBrandColor = profileForm.data.organizer_brand_color.trim().length > 0;
+    const effectivePreviewColor = normalizedInputColor ?? siteBrandColor;
+    const previewInk = getBrandInkColor(effectivePreviewColor);
 
     const emailChanged = profileForm.data.email.trim().toLowerCase() !== profile.email.toLowerCase();
 
@@ -221,6 +229,118 @@ export default function Account({ profile }: Props) {
                                         onChange={(e) => profileForm.setData('organizer_website', e.target.value)}
                                         placeholder="https://community.example.org"
                                     />
+                                </Field>
+
+                                <Field
+                                    id="account-organizer-brand-color"
+                                    label="Brand Accent Color (Optional)"
+                                    hint="Applied to your /o/{handle} page, event pages, checkout, QR passes, and door scanner. Leave blank to inherit the site default."
+                                    error={profileForm.errors.organizer_brand_color}
+                                    labelMeta={
+                                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted tabular-nums">
+                                            <Palette aria-hidden="true" className="h-3 w-3" />
+                                            <span>{effectivePreviewColor}</span>
+                                        </span>
+                                    }
+                                >
+                                    <div className="space-y-3">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            {BRAND_COLOR_PRESETS.map((preset) => {
+                                                const active = normalizedInputColor === preset.hex;
+                                                return (
+                                                    <button
+                                                        key={preset.hex}
+                                                        type="button"
+                                                        aria-label={`${preset.name} (${preset.hex})`}
+                                                        aria-pressed={active}
+                                                        title={`${preset.name} (${preset.hex})`}
+                                                        onClick={() =>
+                                                            profileForm.setData('organizer_brand_color', preset.hex)
+                                                        }
+                                                        style={{ backgroundColor: preset.hex }}
+                                                        className={`h-7 w-7 cursor-pointer rounded-full border border-line-strong transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-surface ${
+                                                            active
+                                                                ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface'
+                                                                : ''
+                                                        }`}
+                                                    />
+                                                );
+                                            })}
+                                        </div>
+
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                aria-label="Pick brand accent color"
+                                                value={effectivePreviewColor}
+                                                onChange={(e) =>
+                                                    profileForm.setData(
+                                                        'organizer_brand_color',
+                                                        e.target.value.toLowerCase(),
+                                                    )
+                                                }
+                                                className="h-10 w-12 shrink-0 cursor-pointer rounded-xl border border-line-strong bg-surface-inset p-1"
+                                            />
+                                            <Input
+                                                name="organizer_brand_color"
+                                                type="text"
+                                                mono
+                                                maxLength={7}
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={profileForm.data.organizer_brand_color}
+                                                invalid={Boolean(profileForm.errors.organizer_brand_color)}
+                                                onChange={(e) =>
+                                                    profileForm.setData('organizer_brand_color', e.target.value)
+                                                }
+                                                placeholder={siteBrandColor}
+                                            />
+                                            {hasCustomBrandColor && (
+                                                <Button
+                                                    type="button"
+                                                    variant="subtle"
+                                                    size="sm"
+                                                    onClick={() => profileForm.setData('organizer_brand_color', '')}
+                                                >
+                                                    <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                                                    <span>Reset</span>
+                                                </Button>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-inset p-3">
+                                            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                                                <span className="font-mono text-ink tabular-nums">
+                                                    {effectivePreviewColor}
+                                                </span>
+                                                <span>{hasCustomBrandColor ? '(Custom)' : '(Default)'}</span>
+                                                <Badge tone="neutral">
+                                                    {previewInk === '#09090b' ? 'Dark ink' : 'Light ink'}
+                                                </Badge>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <span
+                                                    className="inline-flex items-center rounded-lg border px-2 py-0.5 font-mono text-xs font-medium"
+                                                    style={{
+                                                        backgroundColor: `color-mix(in oklab, ${effectivePreviewColor} 15%, transparent)`,
+                                                        borderColor: `color-mix(in oklab, ${effectivePreviewColor} 35%, transparent)`,
+                                                        color: `color-mix(in oklab, ${effectivePreviewColor} 82%, white)`,
+                                                    }}
+                                                >
+                                                    @{profileForm.data.organizer_handle || 'your-handle'}
+                                                </span>
+                                                <span
+                                                    className="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold"
+                                                    style={{
+                                                        backgroundColor: effectivePreviewColor,
+                                                        color: previewInk,
+                                                    }}
+                                                >
+                                                    Get Tickets
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </Field>
                             </div>
 

@@ -12,6 +12,7 @@ interface OrganizerProfile {
     bio: string | null;
     website: string | null;
     avatar: string | null;
+    brandColor?: string | null;
 }
 
 interface Props {
@@ -173,7 +174,7 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
         .join('');
 
     return (
-        <AppLayout>
+        <AppLayout brandColor={organizer.brandColor}>
             <Head title={`${organizer.name} (@${organizer.handle}) — ${siteName}`} />
 
             <div className="mb-6">

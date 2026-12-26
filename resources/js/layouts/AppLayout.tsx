@@ -8,15 +8,16 @@ import { applyBrandColor, type SharedPageProps } from '../types/ticketing';
 
 interface AppLayoutProps {
     children: ReactNode;
+    brandColor?: string | null;
 }
 
-export default function AppLayout({ children }: AppLayoutProps) {
+export default function AppLayout({ children, brandColor: brandColorOverride = null }: AppLayoutProps) {
     const page = usePage<SharedPageProps>();
     const toast = page.flash?.toast;
     const status = page.props.status;
     const user = page.props.auth?.user ?? null;
     const siteName = page.props.site?.name ?? page.props.name ?? 'TicketRS';
-    const brandColor = page.props.site?.brandColor ?? null;
+    const brandColor = brandColorOverride ?? page.props.site?.brandColor ?? null;
     const showPoweredBy = page.props.site?.showPoweredBy ?? true;
     const sandboxEnabled = page.props.site?.sandboxEnabled ?? false;
     const currentPath = page.url.split('?')[0] || '/';

@@ -1,7 +1,9 @@
-use app::models::{Event, TicketTier, User};
+use app::http::handlers::{orders, ticket_passes};
+use app::models::{Event, Order, Ticket, TicketTier, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
+use laravel::{mail, url, workflow};
 
 fn moderated_hub_app() -> Application {
     app::testing::configure()
@@ -334,6 +336,184 @@ async fn duplicating_draft_respects_hub_moderation_and_preserves_draft_state(app
         .await?
         .expect("approved live duplicate created");
     assert!(approved_live_clone.published);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn organizer_brand_theme_validates_normalizes_updates_and_clears_hex(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+
+    for invalid_color in ["#10b981; background:url(https://evil.test)", "#fff"] {
+        app.put("/dashboard/account/profile")
+            .acting_as(&owner)
+            .json(json!({
+                "name": owner.name,
+                "email": owner.email,
+                "organizer_handle": "theme-guild",
+                "organizer_brand_color": invalid_color,
+            }))
+            .await
+            .assert_unprocessable()
+            .assert_invalid(&["organizer_brand_color"]);
+    }
+
+    app.put("/dashboard/account/profile")
+        .acting_as(&owner)
+        .json(json!({
+            "name": "Theme Guild",
+            "email": owner.email,
+            "organizer_handle": "theme-guild",
+            "organizer_brand_color": "#6366F1",
+        }))
+        .await
+        .assert_redirect();
+
+    let updated = User::find_or_fail(owner.id).await?;
+    assert_eq!(updated.organizer_brand_color.as_deref(), Some("#6366f1"));
+
+    {
+        let account_res = app.get("/dashboard/account").acting_as(&updated).await;
+        account_res.assert_ok();
+        assert_eq!(
+            account_res
+                .assert_inertia()
+                .prop("profile")
+                .and_then(|profile| profile.get("organizerBrandColor")),
+            Some(&json!("#6366f1"))
+        );
+    }
+
+    // Updating email and brand color together persists organizer_brand_color on the email_changed branch.
+    app.put("/dashboard/account/profile")
+        .acting_as(&updated)
+        .json(json!({
+            "name": "Theme Guild",
+            "email": "theme-new@example.my",
+            "organizer_handle": "theme-guild",
+            "organizer_brand_color": "#0EA5E9",
+            "current_password": "password",
+        }))
+        .await
+        .assert_redirect();
+
+    let rethemed = User::find_or_fail(owner.id).await?;
+    assert_eq!(rethemed.email, "theme-new@example.my");
+    assert_eq!(rethemed.organizer_brand_color.as_deref(), Some("#0ea5e9"));
+
+    // Clearing brand color resets back to None / null across public surfaces.
+    app.put("/dashboard/account/profile")
+        .acting_as(&rethemed)
+        .json(json!({
+            "name": "Theme Guild",
+            "email": rethemed.email,
+            "organizer_handle": "theme-guild",
+            "organizer_brand_color": "",
+        }))
+        .await
+        .assert_redirect();
+
+    assert!(User::find_or_fail(owner.id).await?.organizer_brand_color.is_none());
+
+    let cleared_profile = app.get("/o/theme-guild").await;
+    cleared_profile.assert_ok();
+    assert_eq!(
+        cleared_profile
+            .assert_inertia()
+            .prop("organizer")
+            .and_then(|organizer| organizer.get("brandColor")),
+        Some(&json!(null))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn organizer_brand_theme_propagates_to_profile_event_order_pass_and_scanner(
+    app: Application,
+) -> laravel::Result<()> {
+    let _workflows = workflow::fake();
+    let _mail = mail::fake();
+
+    let owner = create!(User::factory() {
+        name: "Theme Guild".to_owned(),
+        organizer_handle: Some("theme-guild".to_owned()),
+        organizer_brand_color: Some("#6366f1".to_owned()),
+    })
+    .await?;
+
+    let event = create!(Event::factory().owned_by(&owner) {
+        title: "Themed Free Meetup".to_owned(),
+        organizer_name: "Theme Guild".to_owned(),
+        published: true,
+        is_free: true,
+        payment_provider: "free".to_owned(),
+        starts_at: laravel::now().plus(7.days()).timestamp(),
+    })
+    .await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        name: "RSVP".to_owned(),
+        price_sen: 0,
+        capacity: 25,
+        remaining: 25,
+    })
+    .await?;
+
+    {
+        let profile_res = app.get("/o/theme-guild").await;
+        profile_res.assert_ok();
+        assert_eq!(
+            profile_res
+                .assert_inertia()
+                .prop("organizer")
+                .and_then(|organizer| organizer.get("brandColor")),
+            Some(&json!("#6366f1"))
+        );
+    }
+
+    {
+        let event_res = app.get(format!("/events/{}", event.slug)).await;
+        event_res.assert_ok();
+        assert_eq!(event_res.assert_inertia().prop("brandColor"), Some(&json!("#6366f1")));
+    }
+
+    app.post(format!("/events/{}/orders", event.slug))
+        .json(json!({
+            "ticket_tier_id": tier.id,
+            "buyer_name": "Ada Attendee",
+            "buyer_email": "ada@example.my",
+            "quantity": 1,
+        }))
+        .await
+        .assert_redirect();
+
+    let order = Order::first_where(Order::event_id.eq(event.id))
+        .await?
+        .expect("free order created");
+    let ticket = Ticket::first_where(Ticket::order_id.eq(order.id))
+        .await?
+        .expect("ticket issued");
+
+    {
+        let order_res = app.get(url::signed_route(orders::show, &order)?).await;
+        order_res.assert_ok();
+        assert_eq!(order_res.assert_inertia().prop("brandColor"), Some(&json!("#6366f1")));
+    }
+
+    {
+        let pass_res = app.get(url::signed_route(ticket_passes::show, &ticket.code)?).await;
+        pass_res.assert_ok();
+        assert_eq!(pass_res.assert_inertia().prop("brandColor"), Some(&json!("#6366f1")));
+    }
+
+    {
+        let scanner_res = app
+            .get(format!("/events/{}/scanner", event.slug))
+            .acting_as(&owner)
+            .await;
+        scanner_res.assert_ok();
+        assert_eq!(scanner_res.assert_inertia().prop("brandColor"), Some(&json!("#6366f1")));
+    }
 
     Ok(())
 }
