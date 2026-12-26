@@ -6,7 +6,7 @@ Deploy TicketRS on [Railway](https://railway.com) directly from the prebuilt Git
 
 1. **Create a new service from Docker Image:**
    - In your Railway project, click **+ New** -> **Docker Image**.
-   - Enter `ghcr.io/l-howmun/ticketrs:latest` (for production, pin a release tag like `ghcr.io/l-howmun/ticketrs:v1.4.0`).
+   - Enter `ghcr.io/l-howmun/ticketrs:latest` (for production, pin a release tag like `ghcr.io/l-howmun/ticketrs:v1.5.0`).
 
 2. **Attach a persistent Volume:**
    - Open the service -> right-click the canvas (or open **Settings** -> **Volumes**) -> **Add Volume**.

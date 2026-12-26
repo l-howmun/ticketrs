@@ -6,7 +6,7 @@ Security fixes are applied to the latest `1.x` release on the `main` branch.
 
 | Version | Supported |
 | :--- | :---: |
-| `1.4.x` / `main` | Yes |
+| `1.5.x` / `main` | Yes |
 
 ## Reporting a Vulnerability
 
