@@ -9,7 +9,7 @@ use laravel::url;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::actions::{check_ins as check_in_actions, orders};
+use crate::actions::{analytics, check_ins as check_in_actions, orders};
 use crate::config::services::{Billplz, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
@@ -263,6 +263,7 @@ pub async fn index(
         "Dashboard/Index",
         props! {
             events => rows,
+            portfolioCsvUrl => "/dashboard/reports/events.csv",
             summary => json!({
                 "revenueSen": grand_revenue_sen,
                 "revenueByCurrency": revenue_by_currency,
@@ -736,12 +737,15 @@ pub async fn show(
         })
         .collect();
 
+    let event_analytics = analytics::for_event(&event).await?;
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
             event,
             tiers => tier_rows,
             addons => event_addons,
+            analytics => event_analytics,
             eventSeries => event_series,
             canPublishEvents => can_publish_events,
             capacitySummary => json!({
@@ -785,6 +789,8 @@ pub async fn show(
                 "publicEventUrl": public_event_url,
                 "webhookUrl": webhook_url,
                 "csvExportUrl": format!("/dashboard/events/{}/attendees.csv", event.slug),
+                "ordersCsvUrl": format!("/dashboard/events/{}/orders.csv", event.slug),
+                "checkInsCsvUrl": format!("/dashboard/events/{}/check-ins.csv", event.slug),
             }),
         },
     ))

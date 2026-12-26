@@ -110,6 +110,52 @@ export interface PublicSeriesEvent {
     venue: string;
 }
 
+export interface ConversionSummary {
+    total_orders: number;
+    paid_orders: number;
+    pending_orders: number;
+    expired_orders: number;
+    cancelled_orders: number;
+    voided_orders: number;
+    comp_orders: number;
+    conversion_rate_pct: number;
+    check_in_rate_pct: number;
+}
+
+export interface TierAnalyticsRow {
+    tier_id: number;
+    tier_name: string;
+    capacity: number;
+    sold: number;
+    checked_in: number;
+    revenue_sen: number;
+}
+
+export interface ProviderRevenueRow {
+    provider: string;
+    orders_count: number;
+    revenue_sen: number;
+}
+
+export interface ArrivalBucket {
+    bucket_start_utc: string;
+    label: string;
+    count: number;
+    cumulative: number;
+    cumulative_pct: number;
+}
+
+export interface EventAnalytics {
+    conversion: ConversionSummary;
+    gross_ticket_sen: number;
+    discount_sen: number;
+    addons_sen: number;
+    net_revenue_sen: number;
+    by_tier: TierAnalyticsRow[];
+    by_provider: ProviderRevenueRow[];
+    arrival_curve: ArrivalBucket[];
+}
+
 export type WebhookEventType = 'order.paid' | 'order.voided' | 'ticket.checked_in' | 'ticket.transferred';
 
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';
