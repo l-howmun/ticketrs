@@ -3,8 +3,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::http::handlers::{
-    api_events, api_reservations, check_in_reversals, check_in_syncs, check_ins, scanner_manifests, stripe_webhooks,
-    tier_unlocks, webhook_events,
+    api_events, api_reservations, billplz_webhooks, check_in_reversals, check_in_syncs, check_ins, scanner_manifests,
+    stripe_webhooks, tier_unlocks, toyyibpay_webhooks, webhook_events,
 };
 
 pub fn routes(route: &mut Router) {
@@ -33,6 +33,12 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(60).bucket("check_in_undo"));
     route
         .post("/webhooks/stripe/checkout", stripe_webhooks::store)
+        .middleware(Throttle::per_minute(60).bucket("webhooks"));
+    route
+        .post("/webhooks/toyyibpay/checkout", toyyibpay_webhooks::store)
+        .middleware(Throttle::per_minute(60).bucket("webhooks"));
+    route
+        .post("/webhooks/billplz/checkout", billplz_webhooks::store)
         .middleware(Throttle::per_minute(60).bucket("webhooks"));
     route
         .post("/webhooks/{provider}", webhook_events::store)

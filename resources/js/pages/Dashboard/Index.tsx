@@ -94,8 +94,19 @@ interface Props {
         hasStripeSecretKey: boolean;
         hasStripeWebhookSecret: boolean;
         hasGlobalStripeConfig: boolean;
+        hasToyyibpaySecretKey?: boolean;
+        toyyibpayCategoryCode?: string | null;
+        toyyibpaySandbox?: boolean;
+        hasGlobalToyyibpayConfig?: boolean;
+        hasBillplzApiKey?: boolean;
+        billplzCollectionId?: string | null;
+        hasBillplzXSignatureKey?: boolean;
+        billplzSandbox?: boolean;
+        hasGlobalBillplzConfig?: boolean;
         webhookBaseUrl: string;
         stripeWebhookUrl: string;
+        toyyibpayWebhookUrl?: string;
+        billplzWebhookUrl?: string;
     };
 }
 
@@ -116,6 +127,16 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
         clear_stripe_secret_key: false,
         stripe_webhook_secret: '',
         clear_stripe_webhook_secret: false,
+        toyyibpay_secret_key: '',
+        clear_toyyibpay_secret_key: false,
+        toyyibpay_category_code: paymentSettings.toyyibpayCategoryCode ?? '',
+        toyyibpay_sandbox: Boolean(paymentSettings.toyyibpaySandbox),
+        billplz_api_key: '',
+        clear_billplz_api_key: false,
+        billplz_collection_id: paymentSettings.billplzCollectionId ?? '',
+        billplz_x_signature_key: '',
+        clear_billplz_x_signature_key: false,
+        billplz_sandbox: Boolean(paymentSettings.billplzSandbox),
     });
 
     const [showStripeSettings, setShowStripeSettings] = useState(
@@ -125,6 +146,23 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
     );
     const isStripeSelected = data.default_payment_provider === 'stripe';
     const stripePanelVisible = isStripeSelected || showStripeSettings;
+
+    const [showToyyibpaySettings, setShowToyyibpaySettings] = useState(
+        paymentSettings.defaultProvider === 'toyyibpay' ||
+            Boolean(paymentSettings.hasToyyibpaySecretKey) ||
+            Boolean(paymentSettings.toyyibpayCategoryCode),
+    );
+    const isToyyibpaySelected = data.default_payment_provider === 'toyyibpay';
+    const toyyibpayPanelVisible = isToyyibpaySelected || showToyyibpaySettings;
+
+    const [showBillplzSettings, setShowBillplzSettings] = useState(
+        paymentSettings.defaultProvider === 'billplz' ||
+            Boolean(paymentSettings.hasBillplzApiKey) ||
+            Boolean(paymentSettings.billplzCollectionId) ||
+            Boolean(paymentSettings.hasBillplzXSignatureKey),
+    );
+    const isBillplzSelected = data.default_payment_provider === 'billplz';
+    const billplzPanelVisible = isBillplzSelected || showBillplzSettings;
 
     const qrInputRef = useRef<HTMLInputElement | null>(null);
     const qrForm = useForm<{ payment_qr: File | null }>({
@@ -156,6 +194,12 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
                     clear_stripe_secret_key: false,
                     stripe_webhook_secret: '',
                     clear_stripe_webhook_secret: false,
+                    toyyibpay_secret_key: '',
+                    clear_toyyibpay_secret_key: false,
+                    billplz_api_key: '',
+                    clear_billplz_api_key: false,
+                    billplz_x_signature_key: '',
+                    clear_billplz_x_signature_key: false,
                 })),
         });
     }
@@ -455,8 +499,8 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
                                     <option value="free">Free / RSVP Events</option>
                                     <option value="manual_qr">Manual QR / Bank Transfer (DuitNow, PayNow)</option>
                                     <option value="stripe">Stripe Checkout (Cards, FPX, GrabPay)</option>
-                                    <option value="toyyibpay">ToyyibPay (Custom Webhook Integration)</option>
-                                    <option value="billplz">Billplz (Custom Webhook Integration)</option>
+                                    <option value="toyyibpay">ToyyibPay (FPX Online Banking)</option>
+                                    <option value="billplz">Billplz (FPX, Cards &amp; E-Wallets)</option>
                                     <option value="sandbox">Sandbox Demo</option>
                                 </Select>
                             </Field>
@@ -637,14 +681,264 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
                                 )}
                             </div>
 
+                            <div className="space-y-3 border-t border-line pt-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                        <CreditCard className="h-3.5 w-3.5 text-brand-text" />
+                                        <span>ToyyibPay Credentials (MYR / FPX)</span>
+                                    </span>
+                                    {!isToyyibpaySelected && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() => setShowToyyibpaySettings((open) => !open)}
+                                        >
+                                            {toyyibpayPanelVisible ? 'Hide' : 'Configure'}
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {toyyibpayPanelVisible && (
+                                    <div className="space-y-3">
+                                        {!paymentSettings.hasToyyibpaySecretKey &&
+                                            paymentSettings.hasGlobalToyyibpayConfig && (
+                                                <p className="text-[11px] text-ink-muted">
+                                                    Instance-wide{' '}
+                                                    <code className="font-mono text-brand-text">
+                                                        TOYYIBPAY_SECRET_KEY
+                                                    </code>{' '}
+                                                    fallback is active. Save your own credentials below to route FPX
+                                                    payouts to your account.
+                                                </p>
+                                            )}
+
+                                        <Field
+                                            label="ToyyibPay User Secret Key"
+                                            hint="Encrypted at rest. Leave blank to keep existing key."
+                                            error={errors.toyyibpay_secret_key}
+                                            labelMeta={
+                                                paymentSettings.hasToyyibpaySecretKey ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={data.toyyibpay_secret_key}
+                                                disabled={data.clear_toyyibpay_secret_key}
+                                                onChange={(e) => setData('toyyibpay_secret_key', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasToyyibpaySecretKey
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'ToyyibPay userSecretKey'
+                                                }
+                                            />
+                                            {paymentSettings.hasToyyibpaySecretKey && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_toyyibpay_secret_key}
+                                                        onChange={(e) =>
+                                                            setData('clear_toyyibpay_secret_key', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                                    />
+                                                    <span>Clear saved ToyyibPay secret key</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <Field label="Category Code" error={errors.toyyibpay_category_code}>
+                                            <Input
+                                                controlSize="sm"
+                                                type="text"
+                                                mono
+                                                autoComplete="off"
+                                                value={data.toyyibpay_category_code}
+                                                onChange={(e) => setData('toyyibpay_category_code', e.target.value)}
+                                                placeholder="e.g. j01abcde"
+                                            />
+                                        </Field>
+
+                                        <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-secondary">
+                                            <input
+                                                type="checkbox"
+                                                checked={data.toyyibpay_sandbox}
+                                                onChange={(e) => setData('toyyibpay_sandbox', e.target.checked)}
+                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                            />
+                                            <span>Use ToyyibPay sandbox (dev.toyyibpay.com)</span>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="space-y-3 border-t border-line pt-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                        <CreditCard className="h-3.5 w-3.5 text-brand-text" />
+                                        <span>Billplz Credentials (MYR)</span>
+                                    </span>
+                                    {!isBillplzSelected && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() => setShowBillplzSettings((open) => !open)}
+                                        >
+                                            {billplzPanelVisible ? 'Hide' : 'Configure'}
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {billplzPanelVisible && (
+                                    <div className="space-y-3">
+                                        {!paymentSettings.hasBillplzApiKey &&
+                                            paymentSettings.hasGlobalBillplzConfig && (
+                                                <p className="text-[11px] text-ink-muted">
+                                                    Instance-wide{' '}
+                                                    <code className="font-mono text-brand-text">BILLPLZ_API_KEY</code>{' '}
+                                                    fallback is active. Save your own credentials below to route funds
+                                                    to your Billplz account.
+                                                </p>
+                                            )}
+
+                                        <Field
+                                            label="Billplz API Secret Key"
+                                            hint="Encrypted at rest."
+                                            error={errors.billplz_api_key}
+                                            labelMeta={
+                                                paymentSettings.hasBillplzApiKey ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={data.billplz_api_key}
+                                                disabled={data.clear_billplz_api_key}
+                                                onChange={(e) => setData('billplz_api_key', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasBillplzApiKey
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'Billplz API key'
+                                                }
+                                            />
+                                            {paymentSettings.hasBillplzApiKey && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_billplz_api_key}
+                                                        onChange={(e) =>
+                                                            setData('clear_billplz_api_key', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                                    />
+                                                    <span>Clear saved Billplz API key</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <Field label="Collection ID" error={errors.billplz_collection_id}>
+                                            <Input
+                                                controlSize="sm"
+                                                type="text"
+                                                mono
+                                                autoComplete="off"
+                                                value={data.billplz_collection_id}
+                                                onChange={(e) => setData('billplz_collection_id', e.target.value)}
+                                                placeholder="e.g. abcd1234"
+                                            />
+                                        </Field>
+
+                                        <Field
+                                            label="Billplz X-Signature Key"
+                                            hint="Used to verify HMAC-SHA256 callback signatures."
+                                            error={errors.billplz_x_signature_key}
+                                            labelMeta={
+                                                paymentSettings.hasBillplzXSignatureKey ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={data.billplz_x_signature_key}
+                                                disabled={data.clear_billplz_x_signature_key}
+                                                onChange={(e) => setData('billplz_x_signature_key', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasBillplzXSignatureKey
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'X-Signature payment key'
+                                                }
+                                            />
+                                            {paymentSettings.hasBillplzXSignatureKey && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_billplz_x_signature_key}
+                                                        onChange={(e) =>
+                                                            setData('clear_billplz_x_signature_key', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                                    />
+                                                    <span>Clear saved Billplz X-Signature key</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-secondary">
+                                            <input
+                                                type="checkbox"
+                                                checked={data.billplz_sandbox}
+                                                onChange={(e) => setData('billplz_sandbox', e.target.checked)}
+                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                            />
+                                            <span>Use Billplz sandbox (billplz-sandbox.com)</span>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
                             <Card variant="inset" padding="none" className="p-2.5 font-mono text-[11px] text-ink-muted">
                                 <div className="text-ink-subtle">
-                                    {isStripeSelected ? 'Stripe Webhook Endpoint:' : 'Webhook Endpoint:'}
+                                    {isStripeSelected
+                                        ? 'Stripe Webhook Endpoint:'
+                                        : isToyyibpaySelected
+                                          ? 'ToyyibPay Callback Endpoint:'
+                                          : isBillplzSelected
+                                            ? 'Billplz Callback Endpoint:'
+                                            : 'Webhook Endpoint:'}
                                 </div>
                                 <div className="mt-0.5 break-all text-brand-text">
                                     {isStripeSelected
                                         ? paymentSettings.stripeWebhookUrl
-                                        : `${paymentSettings.webhookBaseUrl}/${data.default_payment_provider}`}
+                                        : isToyyibpaySelected
+                                          ? (paymentSettings.toyyibpayWebhookUrl ??
+                                            `${paymentSettings.webhookBaseUrl}/toyyibpay/checkout`)
+                                          : isBillplzSelected
+                                            ? (paymentSettings.billplzWebhookUrl ??
+                                              `${paymentSettings.webhookBaseUrl}/billplz/checkout`)
+                                            : `${paymentSettings.webhookBaseUrl}/${data.default_payment_provider}`}
                                 </div>
                                 {isStripeSelected && (
                                     <div className="mt-1 font-sans text-[11px] text-ink-subtle">

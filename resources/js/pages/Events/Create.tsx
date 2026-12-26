@@ -495,8 +495,8 @@ export default function Create({ defaults }: Props) {
                                         >
                                             <option value="manual_qr">Manual QR / Bank Transfer</option>
                                             <option value="stripe">Stripe Checkout</option>
-                                            <option value="toyyibpay">ToyyibPay (Custom Webhook Integration)</option>
-                                            <option value="billplz">Billplz (Custom Webhook Integration)</option>
+                                            <option value="toyyibpay">ToyyibPay (FPX Online Banking)</option>
+                                            <option value="billplz">Billplz (FPX, Cards &amp; E-Wallets)</option>
                                             <option value="sandbox">Sandbox Demo</option>
                                         </Select>
                                     </Field>
@@ -528,9 +528,10 @@ export default function Create({ defaults }: Props) {
 
                                 {(data.payment_provider === 'toyyibpay' || data.payment_provider === 'billplz') && (
                                     <Banner tone="neutral" className="text-xs">
-                                        TicketRS does not redirect to ToyyibPay/Billplz checkout automatically. Share a
-                                        payment link in the instructions above and confirm orders via the generic
-                                        webhook endpoint in your dashboard.
+                                        Hosted {data.payment_provider === 'toyyibpay' ? 'ToyyibPay' : 'Billplz'}{' '}
+                                        checkout redirects buyers automatically for <strong>MYR</strong> events. Save
+                                        your encrypted credentials in <strong>Organizer Dashboard</strong> (or set
+                                        global env fallbacks).
                                     </Banner>
                                 )}
 

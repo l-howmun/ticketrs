@@ -26,6 +26,57 @@ impl Stripe {
 }
 
 #[derive(Debug, Clone, Section)]
+pub struct ToyyibPay {
+    #[env("TOYYIBPAY_SECRET_KEY")]
+    pub secret_key: Option<String>,
+
+    #[env("TOYYIBPAY_CATEGORY_CODE")]
+    pub category_code: Option<String>,
+
+    #[env("TOYYIBPAY_SANDBOX", default = false)]
+    pub sandbox: bool,
+}
+
+impl ToyyibPay {
+    pub fn secret_key(&self) -> Option<&str> {
+        self.secret_key.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+
+    pub fn category_code(&self) -> Option<&str> {
+        self.category_code.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Billplz {
+    #[env("BILLPLZ_API_KEY")]
+    pub api_key: Option<String>,
+
+    #[env("BILLPLZ_COLLECTION_ID")]
+    pub collection_id: Option<String>,
+
+    #[env("BILLPLZ_X_SIGNATURE_KEY")]
+    pub x_signature_key: Option<String>,
+
+    #[env("BILLPLZ_SANDBOX", default = false)]
+    pub sandbox: bool,
+}
+
+impl Billplz {
+    pub fn api_key(&self) -> Option<&str> {
+        self.api_key.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+
+    pub fn collection_id(&self) -> Option<&str> {
+        self.collection_id.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+
+    pub fn x_signature_key(&self) -> Option<&str> {
+        self.x_signature_key.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct Smtp {
     #[env("MAIL_HOST", default = "127.0.0.1")]
     pub host: String,

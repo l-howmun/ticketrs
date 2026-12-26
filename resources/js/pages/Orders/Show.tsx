@@ -51,6 +51,10 @@ interface Props {
     receiptImageUrl: string | null;
     stripeCheckoutUrl: string | null;
     stripeConfigured: boolean;
+    toyyibpayCheckoutUrl?: string | null;
+    toyyibpayConfigured?: boolean;
+    billplzCheckoutUrl?: string | null;
+    billplzConfigured?: boolean;
     maxTransfers: number;
 }
 
@@ -68,6 +72,10 @@ export default function Show({
     receiptImageUrl,
     stripeCheckoutUrl,
     stripeConfigured,
+    toyyibpayCheckoutUrl = null,
+    toyyibpayConfigured = false,
+    billplzCheckoutUrl = null,
+    billplzConfigured = false,
     maxTransfers,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
@@ -183,6 +191,34 @@ export default function Show({
         setPaying(true);
         router.post(
             stripeCheckoutUrl,
+            {},
+            {
+                onFinish: () => setPaying(false),
+            },
+        );
+    }
+
+    function startToyyibpayCheckout() {
+        if (!toyyibpayCheckoutUrl) {
+            return;
+        }
+        setPaying(true);
+        router.post(
+            toyyibpayCheckoutUrl,
+            {},
+            {
+                onFinish: () => setPaying(false),
+            },
+        );
+    }
+
+    function startBillplzCheckout() {
+        if (!billplzCheckoutUrl) {
+            return;
+        }
+        setPaying(true);
+        router.post(
+            billplzCheckoutUrl,
             {},
             {
                 onFinish: () => setPaying(false),
@@ -510,15 +546,27 @@ export default function Show({
                                     </Card>
                                 )}
 
-                                {(event.payment_provider === 'toyyibpay' || event.payment_provider === 'billplz') && (
+                                {event.payment_provider === 'toyyibpay' && !toyyibpayConfigured && (
                                     <Card
                                         variant="inset"
                                         padding="sm"
                                         className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
                                     >
-                                        Complete payment using the organizer&apos;s instructions above and quote your
-                                        order reference <span className="font-mono text-ink">{order.reference}</span>.
-                                        Your QR passes unlock automatically once payment is confirmed.
+                                        {event.currency.toUpperCase() !== 'MYR'
+                                            ? 'ToyyibPay Checkout only supports MYR events.'
+                                            : 'Online ToyyibPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.'}
+                                    </Card>
+                                )}
+
+                                {event.payment_provider === 'billplz' && !billplzConfigured && (
+                                    <Card
+                                        variant="inset"
+                                        padding="sm"
+                                        className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
+                                    >
+                                        {event.currency.toUpperCase() !== 'MYR'
+                                            ? 'Billplz Checkout only supports MYR events.'
+                                            : 'Online Billplz Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.'}
                                     </Card>
                                 )}
 
@@ -534,6 +582,32 @@ export default function Show({
                                             <span>{paying ? 'Redirecting to Stripe...' : 'Pay with Stripe'}</span>
                                         </Button>
                                     )}
+
+                                    {event.payment_provider === 'toyyibpay' &&
+                                        toyyibpayConfigured &&
+                                        toyyibpayCheckoutUrl && (
+                                            <Button
+                                                variant="primary"
+                                                disabled={paying}
+                                                onClick={startToyyibpayCheckout}
+                                            >
+                                                <CreditCard className="h-4 w-4" />
+                                                <span>
+                                                    {paying
+                                                        ? 'Redirecting to ToyyibPay...'
+                                                        : 'Pay with ToyyibPay (FPX)'}
+                                                </span>
+                                            </Button>
+                                        )}
+
+                                    {event.payment_provider === 'billplz' &&
+                                        billplzConfigured &&
+                                        billplzCheckoutUrl && (
+                                            <Button variant="primary" disabled={paying} onClick={startBillplzCheckout}>
+                                                <CreditCard className="h-4 w-4" />
+                                                <span>{paying ? 'Redirecting to Billplz...' : 'Pay with Billplz'}</span>
+                                            </Button>
+                                        )}
 
                                     {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                         <>
