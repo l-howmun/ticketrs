@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+### Added
+- **Organizer Profile Pages & Hub Moderation ([#59](https://github.com/l-howmun/ticketrs/pull/59)):** Public organizer profile pages at `/o/{handle}` and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs while keeping BYO direct payments.
+- **Native ToyyibPay & Billplz Hosted Checkout ([#60](https://github.com/l-howmun/ticketrs/pull/60)):** End-to-end ToyyibPay and Billplz hosted checkout redirects and verified server callbacks with encrypted per-organizer credentials and optional global `.env` fallbacks.
+- **Recurring Event Series ([#61](https://github.com/l-howmun/ticketrs/pull/61)):** Series schedule generator for recurring events with cloned configuration and public series date listings on event pages.
+- **Ticket Add-Ons & Merchandise ([#62](https://github.com/l-howmun/ticketrs/pull/62)):** Optional event add-ons (merchandise, meals, parking passes) with atomic stock tracking, promo/checkout pricing integration, restoration on cancellation/void, cloning across duplicated and series events, and conditional attendee CSV reporting.
+- **Check-In & Revenue Analytics Exports ([#63](https://github.com/l-howmun/ticketrs/pull/63)):** Event and dashboard check-in/revenue analytics panel with formula-safe CSV exports and shared CSV helpers.
+
+### Changed
+- Consolidated GitHub Actions (`docker/metadata-action` `v6`, `actions/upload-artifact` `v7`, `actions/attest-build-provenance` `v4`), Cargo (`tokio` `1.55.0`), and frontend (`@inertiajs/vite` `3.12.0`, `@tailwindcss/vite` `4.3.5`, `lucide-react` `1.95.0`, `typescript` `7.1.2`, `concurrently` `10.1.0`) updates, superseding Dependabot PRs `#49`–`#57` ([#64](https://github.com/l-howmun/ticketrs/pull/64)).
+- Updated `SECURITY.md` supported version table to `1.5.x`, tallied `ROADMAP.md` and `README.md`, and bumped pinned `deploy/` image tag examples to `v1.5.0`.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added

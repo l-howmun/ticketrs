@@ -2,7 +2,7 @@
 
 TicketRS is a single-binary, self-hostable open-source event ticketing and mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React + TypeScript + Tailwind v4)**, and **SQLite WAL / PostgreSQL**.
 
-This roadmap tracks shipped milestones through `v1.4` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
+This roadmap tracks shipped milestones through `v1.5` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
 
 ---
 
@@ -81,15 +81,26 @@ Event-day resilience, attendee self-service, flexible tier controls, and real-ti
 
 ---
 
-## Exploring (Post-`v1.4`)
+## Shipped — `v1.5` (Community Hubs, Local Payments & Event Scale)
+
+Multi-organizer hubs, native Malaysian payment gateways, recurring event workflows, merchandise add-ons, and analytics exports:
+
+- [x] **Organizer Profile Pages (`/o/{handle}`) & Hub Moderation** ([#59](https://github.com/l-howmun/ticketrs/pull/59)): Public organizer brand pages and optional admin approval gate (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs (keeping BYO direct payments).
+- [x] **Native ToyyibPay & Billplz Hosted Checkout** ([#60](https://github.com/l-howmun/ticketrs/pull/60)): Native checkout redirects and verified server callbacks for ToyyibPay and Billplz with encrypted per-organizer credentials and optional global `.env` fallbacks.
+- [x] **Recurring Event Series** ([#61](https://github.com/l-howmun/ticketrs/pull/61)): Series schedule generator for weekly/recurring meetups and workshops with public series date listings on event pages.
+- [x] **Ticket Add-Ons & Merchandise** ([#62](https://github.com/l-howmun/ticketrs/pull/62)): Optional add-ons (t-shirts, lunch vouchers, parking passes) with atomic stock tracking, promo/checkout pricing, cancel/void restoration, duplication/series cloning, and conditional attendee CSV reporting.
+- [x] **Check-In & Revenue Analytics Exports** ([#63](https://github.com/l-howmun/ticketrs/pull/63)): Event and dashboard check-in/revenue analytics summaries with formula-safe CSV exports.
+
+---
+
+## Exploring (Post-`v1.5`)
 
 Ideas under consideration based on community feedback:
 
-- **Organizer Profile Pages (`/o/{handle}`) & Hub Moderation:** Public organizer brand pages and optional admin approval gate for multi-organizer community hubs (keeping BYO direct payments).
-- **Additional Local Payment Rails:** Native Checkout redirects for ToyyibPay, Billplz, and other regional gateways.
-- **Recurring Event Series:** Templates/series schedules for weekly meetups, workshops, and community runs without manual duplication.
-- **Ticket Add-Ons / Merchandise:** Simple optional add-ons (t-shirts, lunch vouchers, parking passes) scoped per order alongside tickets.
-- **Check-In & Revenue Analytics Exports:** Door arrival curves, conversion summaries, and multi-event CSV reporting.
+- **Apple & Google Wallet Passes:** Native pass downloads alongside signed web QR passes for instant lock-screen access at the door.
+- **Multi-Session / Track Check-In:** Per-session admission rules and scan counts for multi-track workshops and conferences.
+- **Custom Domains & Per-Organizer Themes:** Organizer-scoped domains or accent palettes for multi-organizer community hubs.
+- **Multi-Language Public Box Office:** Localized public checkout, pass, and reminder copy built on `APP_LOCALE` / `APP_FALLBACK_LOCALE`.
 
 ---
 

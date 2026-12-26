@@ -60,7 +60,7 @@ Most ticketing platforms either take **3.5%–10% + per-ticket fees** on every c
 | :--- | :--- | :--- | :--- |
 | **Deployment footprint** | **Single Rust binary / 1 Docker container** (embedded worker + SQLite WAL) | Managed SaaS (no self-hosting) | Multi-container stack (App + Worker + Redis + Postgres/MySQL) |
 | **Zero-oversell seat holds** | Atomic SQL lock + **Durable Workflow** auto-expiry timer | Platform-managed | App-level locks + external worker/cron |
-| **Platform fees** | **0%** — BYO Stripe Checkout + local **DuitNow / PayNow / PromptPay** QR | ~3.7%–6.6% + fixed fee per ticket (or paid SaaS plan) | 0% (BYO gateway; manual local QR varies) |
+| **Platform fees** | **0%** — BYO Stripe Checkout, **ToyyibPay / Billplz**, and local **DuitNow / PayNow / PromptPay** QR | ~3.7%–6.6% + fixed fee per ticket (or paid SaaS plan) | 0% (BYO gateway; manual local QR varies) |
 | **Mobile door QR check-in** | Built-in web camera scanner + **zero-login 24h signed volunteer link** | Native mobile app + organizer login | Separate scanner app or organizer login |
 | **Tech stack &amp; RAM** | **Laravel Rust** + Inertia v3 + SQLite WAL (**~25–40 MB RAM**) | Closed-source SaaS | Python/Django or PHP/Laravel + Redis (**~300–800+ MB RAM**) |
 
@@ -177,14 +177,15 @@ What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAY
 
 * **First-Class Free Events &amp; BYO Payments:**
   * **Free / RSVP Mode:** Skips payment steps completely and issues signed QR passes immediately.
-  * **Stripe Checkout:** End-to-end Stripe Checkout Session redirects and verified `Stripe-Signature` webhooks, with global or per-organizer encrypted keys (`laravel::crypt::Encrypted<String>`).
+  * **Stripe, ToyyibPay &amp; Billplz Hosted Checkout:** End-to-end hosted checkout redirects and verified callbacks (`Stripe-Signature`, ToyyibPay callback, Billplz X-Signature), with global or per-organizer encrypted keys (`laravel::crypt::Encrypted<String>`).
   * **Manual QR / Bank Transfer (DuitNow QR, PayNow, PromptPay):** Upload a payment QR image + transfer instructions; organizers approve orders in 1 tap from `/dashboard`.
-  * **Automated Gateway Webhooks (ToyyibPay, Billplz, custom):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
+  * **Automated Gateway Webhooks (custom providers):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
 * **Zero-Oversell Atomic Reservations &amp; Durable Workflows:** Inventory decrements execute inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** that automatically returns unpaid seats to the pool when the hold expires.
-* **Event Lifecycle, Tier Controls &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
+* **Event Lifecycle, Series, Add-Ons &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, recurring event series generation with public series date links, optional ticket add-ons/merchandise with atomic stock tracking, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
+* **Public Organizer Profiles &amp; Hub Moderation:** Branded organizer pages at `/o/{handle}` and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs.
 * **Confirmation Emails, Reminders, Transfers &amp; Ticket Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment on order completion, automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
 * **Mobile-First Offline-Resilient Door Scanner + Signed Volunteer Links:** Installable PWA scanner with signed offline pass caching, batch check-in sync, and audited undo check-in. Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
-* **Organizer Webhooks, Auth, Policies &amp; Social Login:** SSRF-hardened HMAC-SHA256 signed outbound webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`) with test pings and redelivery, email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, CSV attendee export, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
+* **Analytics, Webhooks, Auth &amp; Social Login:** Event and dashboard check-in/revenue analytics with formula-safe CSV exports, SSRF-hardened HMAC-SHA256 signed outbound webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`) with test pings and redelivery, email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
 
 ---
 
@@ -205,11 +206,14 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `TICKET_DEFAULT_CURRENCY` / `_LOCALE` / `_TIMEZONE` / `_CITY` | `MYR` / `en-MY` / `Asia/Kuala_Lumpur` / `""` | Default currency, Intl formatting locale, timezone, and optional city for new events |
 | `TICKET_BRAND_COLOR` / `TICKET_SHOW_POWERED_BY` | *(CSS default)* / `true` | Runtime `#RRGGBB` accent override (no rebuild needed) and footer attribution toggle |
 | `TICKET_ALLOW_REGISTRATION` | `true` | Set `false` after creating your admin account for single-organization lockdown (manage users via `users:create` / `users:reset-password`) |
+| `TICKET_REQUIRE_ORGANIZER_APPROVAL` | `false` | Require admin approval before newly registered organizers can publish events in multi-organizer hubs |
 | `TICKET_FIRST_USER_IS_ADMIN` | `false` | Keep `false` on public instances; promote admins via `users:make-admin <email>` |
 | `TICKET_ENABLE_SANDBOX_PAYMENTS` | `false` | Enables 1-click demo sandbox payments (blocked automatically when `APP_ENV=production`) |
 | `TICKET_HOLD_SECONDS` | `600` | Durable Workflow seat hold duration in seconds |
 | `TICKET_SIGNING_SECRET` | *(required in prod)* | HMAC-SHA256 secret (min 32 chars) for `TK1.*` QR pass tokens |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(optional)* | Global Stripe Checkout fallback (organizers can also save encrypted keys in `/dashboard`) |
+| `TOYYIBPAY_SECRET_KEY` / `TOYYIBPAY_CATEGORY_CODE` / `TOYYIBPAY_SANDBOX` | *(optional)* / `false` | Global ToyyibPay hosted checkout fallback (per-organizer encrypted keys supported in `/dashboard`) |
+| `BILLPLZ_API_KEY` / `BILLPLZ_COLLECTION_ID` / `BILLPLZ_X_SIGNATURE_KEY` / `BILLPLZ_SANDBOX` | *(optional)* / `false` | Global Billplz hosted checkout fallback (per-organizer encrypted keys supported in `/dashboard`) |
 | `TICKET_WEBHOOK_SECRET` / `_REQUIRE_SIGNATURE` | *(optional)* / `false` | Global secret (min 32 chars) and strict `X-Webhook-Signature` HMAC enforcement for `/api/webhooks/{provider}` |
 | `MAIL_MAILER` / `MAIL_HOST` / `RESEND_API_KEY` / `MAIL_FROM_ADDRESS` | `log` | Transactional email transport (`log`, `smtp`, `resend`, `ses`) for confirmation emails, `.ics` invites, recovery, and broadcasts |
 | `FILESYSTEM_DISK` / `AWS_BUCKET` / `AWS_ENDPOINT` | `local` | Media &amp; receipt storage (`local` volume for single-container, or `s3` for S3/R2/MinIO in multi-replica deployments) |
@@ -247,7 +251,7 @@ k6 run benchmarks/flash_sale.js
 
 ## Roadmap
 
-See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.4`), post-`v1.4` ideas, and explicit non-goals.
+See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.5`), post-`v1.5` ideas, and explicit non-goals.
 
 ---
 
