@@ -28,6 +28,26 @@ pub struct UpdatePaymentSettings {
     pub stripe_webhook_secret: Option<String>,
     #[serde(default)]
     pub clear_stripe_webhook_secret: bool,
+    #[validate(max_length(500))]
+    pub toyyibpay_secret_key: Option<String>,
+    #[serde(default)]
+    pub clear_toyyibpay_secret_key: bool,
+    #[validate(max_length(64))]
+    pub toyyibpay_category_code: Option<String>,
+    #[serde(default)]
+    pub toyyibpay_sandbox: bool,
+    #[validate(max_length(500))]
+    pub billplz_api_key: Option<String>,
+    #[serde(default)]
+    pub clear_billplz_api_key: bool,
+    #[validate(max_length(64))]
+    pub billplz_collection_id: Option<String>,
+    #[validate(max_length(500))]
+    pub billplz_x_signature_key: Option<String>,
+    #[serde(default)]
+    pub clear_billplz_x_signature_key: bool,
+    #[serde(default)]
+    pub billplz_sandbox: bool,
 }
 
 pub async fn update(
@@ -37,6 +57,11 @@ pub async fn update(
     let new_secret = trimmed_non_empty(form.payment_gateway_secret.as_deref());
     let new_stripe_key = trimmed_non_empty(form.stripe_secret_key.as_deref());
     let new_stripe_webhook_secret = trimmed_non_empty(form.stripe_webhook_secret.as_deref());
+    let new_toyyibpay_secret = trimmed_non_empty(form.toyyibpay_secret_key.as_deref());
+    let toyyibpay_category_code = trimmed_non_empty(form.toyyibpay_category_code.as_deref());
+    let new_billplz_api_key = trimmed_non_empty(form.billplz_api_key.as_deref());
+    let billplz_collection_id = trimmed_non_empty(form.billplz_collection_id.as_deref());
+    let new_billplz_x_signature = trimmed_non_empty(form.billplz_x_signature_key.as_deref());
 
     if !form.clear_gateway_secret
         && new_secret
@@ -67,6 +92,10 @@ pub async fn update(
     update!(user {
         default_payment_provider: form.default_payment_provider,
         payment_instructions: form.payment_instructions,
+        toyyibpay_category_code,
+        toyyibpay_sandbox: form.toyyibpay_sandbox,
+        billplz_collection_id,
+        billplz_sandbox: form.billplz_sandbox,
     })
     .await?;
 
@@ -102,6 +131,42 @@ pub async fn update(
     } else if let Some(secret) = new_stripe_webhook_secret {
         update!(user {
             stripe_webhook_secret: Some(secret),
+        })
+        .await?;
+    }
+
+    if form.clear_toyyibpay_secret_key {
+        update!(user {
+            toyyibpay_secret_key: None::<String>,
+        })
+        .await?;
+    } else if let Some(secret) = new_toyyibpay_secret {
+        update!(user {
+            toyyibpay_secret_key: Some(secret),
+        })
+        .await?;
+    }
+
+    if form.clear_billplz_api_key {
+        update!(user {
+            billplz_api_key: None::<String>,
+        })
+        .await?;
+    } else if let Some(key) = new_billplz_api_key {
+        update!(user {
+            billplz_api_key: Some(key),
+        })
+        .await?;
+    }
+
+    if form.clear_billplz_x_signature_key {
+        update!(user {
+            billplz_x_signature_key: None::<String>,
+        })
+        .await?;
+    } else if let Some(sig) = new_billplz_x_signature {
+        update!(user {
+            billplz_x_signature_key: Some(sig),
         })
         .await?;
     }

@@ -10,13 +10,13 @@ use serde::Serialize;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::actions::tickets::MAX_SELF_SERVICE_TRANSFERS;
-use crate::config::services::Stripe;
+use crate::config::services::{Billplz, Stripe, ToyyibPay};
 use crate::http::handlers::{
-    order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers, order_tickets,
-    stripe_checkouts, ticket_passes,
+    billplz_checkouts, order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers,
+    order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts,
 };
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
-use crate::services::stripe;
+use crate::services::{billplz, stripe, toyyibpay};
 use crate::support::media;
 
 #[derive(Serialize)]
@@ -131,6 +131,8 @@ pub async fn show(
     auth: Auth<User>,
     order: Order,
     stripe_config: Section<Stripe>,
+    toyyibpay_config: Section<ToyyibPay>,
+    billplz_config: Section<Billplz>,
     request: Request,
 ) -> laravel::Result<Page> {
     let event = Event::find_or_fail(order.event_id).await?;
@@ -187,6 +189,23 @@ pub async fn show(
     let (stripe_checkout_url, stripe_configured) = if order.is_pending() && event.payment_provider == "stripe" {
         let configured = stripe::resolve_secret_key(&event, &stripe_config).await?.is_some();
         (Some(url::signed_route(stripe_checkouts::store, &order)?), configured)
+    } else {
+        (None, false)
+    };
+    let (toyyibpay_checkout_url, toyyibpay_configured) = if order.is_pending() && event.payment_provider == "toyyibpay"
+    {
+        let configured = event.currency.eq_ignore_ascii_case("MYR")
+            && toyyibpay::resolve_credentials(&event, &toyyibpay_config)
+                .await?
+                .is_some();
+        (Some(url::signed_route(toyyibpay_checkouts::store, &order)?), configured)
+    } else {
+        (None, false)
+    };
+    let (billplz_checkout_url, billplz_configured) = if order.is_pending() && event.payment_provider == "billplz" {
+        let configured = event.currency.eq_ignore_ascii_case("MYR")
+            && billplz::resolve_credentials(&event, &billplz_config).await?.is_some();
+        (Some(url::signed_route(billplz_checkouts::store, &order)?), configured)
     } else {
         (None, false)
     };
@@ -264,6 +283,10 @@ pub async fn show(
             receiptImageUrl => receipt_image_url,
             stripeCheckoutUrl => stripe_checkout_url,
             stripeConfigured => stripe_configured,
+            toyyibpayCheckoutUrl => toyyibpay_checkout_url,
+            toyyibpayConfigured => toyyibpay_configured,
+            billplzCheckoutUrl => billplz_checkout_url,
+            billplzConfigured => billplz_configured,
         },
     ))
 }

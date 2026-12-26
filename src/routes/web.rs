@@ -4,13 +4,13 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    account, attendee_exports, auth, check_ins, comp_orders, dashboard, dashboard_ticket_transfers, dashboard_tickets,
-    event_broadcasts, event_cover_images, event_duplications, event_payment_qrs, event_questions, events, media,
-    order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
-    order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
-    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
-    ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, waitlists, web_manifests, webhook_deliveries,
-    webhook_endpoints, webhook_tests,
+    account, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard, dashboard_ticket_transfers,
+    dashboard_tickets, event_broadcasts, event_cover_images, event_duplications, event_payment_qrs, event_questions,
+    events, media, order_approvals, order_calendars, order_cancellations, order_payments, order_receipts,
+    order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals,
+    organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts,
+    ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks,
+    toyyibpay_checkouts, waitlists, web_manifests, webhook_deliveries, webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -48,6 +48,14 @@ pub fn routes(route: &mut Router) {
         .post("/orders/{order}/stripe-checkout", stripe_checkouts::store)
         .middleware(ValidateSignature)
         .middleware(Throttle::per_minute(10).bucket("stripe_checkout"));
+    route
+        .post("/orders/{order}/toyyibpay-checkout", toyyibpay_checkouts::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(10).bucket("toyyibpay_checkout"));
+    route
+        .post("/orders/{order}/billplz-checkout", billplz_checkouts::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(10).bucket("billplz_checkout"));
     route
         .post("/orders/{order}/cancellations", order_cancellations::store)
         .middleware(ValidateSignature)

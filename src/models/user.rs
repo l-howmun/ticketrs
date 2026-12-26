@@ -62,6 +62,18 @@ pub struct User {
     pub stripe_secret_key: Option<Encrypted<String>>,
     #[serde(skip)]
     pub stripe_webhook_secret: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub toyyibpay_secret_key: Option<Encrypted<String>>,
+    pub toyyibpay_category_code: Option<String>,
+    #[default]
+    pub toyyibpay_sandbox: bool,
+    #[serde(skip)]
+    pub billplz_api_key: Option<Encrypted<String>>,
+    pub billplz_collection_id: Option<String>,
+    #[serde(skip)]
+    pub billplz_x_signature_key: Option<Encrypted<String>>,
+    #[default]
+    pub billplz_sandbox: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -142,6 +154,13 @@ impl UserFactory {
             payment_gateway_secret: None::<String>,
             stripe_secret_key: None::<String>,
             stripe_webhook_secret: None::<String>,
+            toyyibpay_secret_key: None::<String>,
+            toyyibpay_category_code: None::<String>,
+            toyyibpay_sandbox: false,
+            billplz_api_key: None::<String>,
+            billplz_collection_id: None::<String>,
+            billplz_x_signature_key: None::<String>,
+            billplz_sandbox: false,
         })
     }
 

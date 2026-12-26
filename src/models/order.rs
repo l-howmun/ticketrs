@@ -46,6 +46,7 @@ pub struct Order {
     pub receipt_image_path: Option<String>,
     pub payment_provider: Option<String>,
     pub payment_ref: Option<String>,
+    pub gateway_bill_id: Option<String>,
     pub workflow_run_id: Option<RunId>,
     #[serde(skip)]
     pub client_ip: Option<String>,
@@ -108,6 +109,7 @@ impl OrderFactory {
             receipt_image_path: None::<String>,
             payment_provider: None::<String>,
             payment_ref: None::<String>,
+            gateway_bill_id: None::<String>,
             workflow_run_id: None::<RunId>,
         })
     }

@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::{check_ins as check_in_actions, orders};
-use crate::config::services::Stripe;
+use crate::config::services::{Billplz, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
 use crate::models::{
@@ -133,6 +133,8 @@ struct AttendeeRow {
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     stripe: Section<Stripe>,
+    toyyibpay_config: Section<ToyyibPay>,
+    billplz_config: Section<Billplz>,
     ticketing: Section<Ticketing>,
 ) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
@@ -223,6 +225,8 @@ pub async fn index(
 
     let webhook_base = url::to("/api/webhooks");
     let stripe_webhook_url = url::to("/api/webhooks/stripe/checkout");
+    let toyyibpay_webhook_url = url::to("/api/webhooks/toyyibpay/checkout");
+    let billplz_webhook_url = url::to("/api/webhooks/billplz/checkout");
 
     let mut organizers_for_moderation = Vec::new();
     if user.is_admin {
@@ -277,8 +281,19 @@ pub async fn index(
                 "hasStripeSecretKey": user.stripe_secret_key.is_some(),
                 "hasStripeWebhookSecret": user.stripe_webhook_secret.is_some(),
                 "hasGlobalStripeConfig": stripe.secret_key().is_some(),
+                "hasToyyibpaySecretKey": user.toyyibpay_secret_key.is_some(),
+                "toyyibpayCategoryCode": user.toyyibpay_category_code,
+                "toyyibpaySandbox": user.toyyibpay_sandbox,
+                "hasGlobalToyyibpayConfig": toyyibpay_config.secret_key().is_some() && toyyibpay_config.category_code().is_some(),
+                "hasBillplzApiKey": user.billplz_api_key.is_some(),
+                "billplzCollectionId": user.billplz_collection_id,
+                "hasBillplzXSignatureKey": user.billplz_x_signature_key.is_some(),
+                "billplzSandbox": user.billplz_sandbox,
+                "hasGlobalBillplzConfig": billplz_config.api_key().is_some() && billplz_config.collection_id().is_some() && billplz_config.x_signature_key().is_some(),
                 "webhookBaseUrl": webhook_base,
                 "stripeWebhookUrl": stripe_webhook_url,
+                "toyyibpayWebhookUrl": toyyibpay_webhook_url,
+                "billplzWebhookUrl": billplz_webhook_url,
             }),
         },
     ))
