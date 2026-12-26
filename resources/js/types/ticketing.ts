@@ -25,6 +25,19 @@ export interface SiteConfig {
     socialProviders: string[];
 }
 
+export interface LocaleOption {
+    code: string;
+    label: string;
+}
+
+export interface I18nProps {
+    locale: string;
+    htmlLang: string;
+    intlLocale: string;
+    availableLocales: LocaleOption[];
+    messages: Record<string, string>;
+}
+
 export interface SharedPageProps {
     [key: string]: unknown;
     name?: string;
@@ -33,6 +46,7 @@ export interface SharedPageProps {
         user: AuthUser | null;
     };
     site?: SiteConfig;
+    i18n?: I18nProps;
 }
 
 export interface EventCard {
@@ -573,9 +587,9 @@ export function applyBrandColor(brandColor?: string | null): void {
     }
 }
 
-export function formatMoney(amountMinor: number, currency = 'MYR', locale = 'en-MY'): string {
+export function formatMoney(amountMinor: number, currency = 'MYR', locale = 'en-MY', freeLabel = 'FREE'): string {
     if (amountMinor === 0) {
-        return 'FREE';
+        return freeLabel;
     }
 
     const code = (currency || 'MYR').trim().toUpperCase();

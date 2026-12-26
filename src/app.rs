@@ -6,7 +6,7 @@ use laravel::{Application, inertia, model};
 
 use crate::config::services::Smtp;
 use crate::config::ticketing::Ticketing;
-use crate::http::middleware::{HandleInertiaRequests, web_security_headers};
+use crate::http::middleware::{HandleInertiaRequests, localize, web_security_headers};
 use crate::models::User;
 use crate::routes;
 
@@ -24,6 +24,13 @@ pub fn configure() -> ApplicationBuilder {
             app.mail().extend("smtp", async |app, _mailer| {
                 let smtp = app.config().section::<Smtp>().clone();
                 crate::mail::smtp::SmtpTransport::new(smtp)
+            });
+        })
+        .with_views(|views, _| {
+            views.minijinja(|environment| {
+                environment.add_function("app_locale", || {
+                    crate::support::i18n::html_lang(&laravel::lang::locale())
+                });
             });
         })
         .with_head(|head, config| {
@@ -70,6 +77,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(web_security_headers);
 
             middleware.web(|web| {
+                web.append(localize);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

@@ -28,6 +28,7 @@ import {
     Input,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { useI18n } from '../../lib/i18n';
 import {
     formatMoney,
     type EventRecord,
@@ -84,8 +85,8 @@ export default function Show({
     brandColor = null,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const { t, intlLocale: locale } = useI18n();
     const site = props.site;
-    const locale = site?.defaultLocale ?? 'en-MY';
     const isLoggedIn = Boolean(props.auth?.user);
 
     const [secondsLeft, setSecondsLeft] = useState(remainingHoldSeconds);
@@ -269,7 +270,9 @@ export default function Show({
 
     return (
         <AppLayout brandColor={brandColor}>
-            <Head title={`Order ${order.reference} — ${site?.name ?? 'TicketRS'}`} />
+            <Head
+                title={t('Order :reference — :site', { reference: order.reference, site: site?.name ?? 'TicketRS' })}
+            />
 
             <div className="mx-auto max-w-4xl">
                 <div className="print-hide mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -278,26 +281,26 @@ export default function Show({
                         className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                     >
                         <ArrowLeft className="h-4 w-4" />
-                        <span>Back to {event.title}</span>
+                        <span>{t('Back to :title', { title: event.title })}</span>
                     </Link>
 
                     <div className="flex flex-wrap items-center gap-2">
                         {order.status === 'paid' && calendarUrl && (
                             <ButtonAnchor href={calendarUrl} download variant="secondary" size="sm">
                                 <CalendarPlus className="h-3.5 w-3.5" />
-                                <span>Add to Calendar (.ics)</span>
+                                <span>{t('Add to Calendar (.ics)')}</span>
                             </ButtonAnchor>
                         )}
                         {order.status === 'paid' && (
                             <Button variant="secondary" size="sm" onClick={() => window.print()}>
                                 <Printer className="h-3.5 w-3.5" />
-                                <span>Print Passes</span>
+                                <span>{t('Print Passes')}</span>
                             </Button>
                         )}
                         {isLoggedIn && (
                             <ButtonLink href={`/dashboard/events/${event.slug}`} variant="brand-outline" size="sm">
                                 <QrIcon className="h-3.5 w-3.5" />
-                                <span>Organizer Console &amp; Scanner</span>
+                                <span>{t('Organizer Console & Scanner')}</span>
                             </ButtonLink>
                         )}
                     </div>
@@ -306,11 +309,13 @@ export default function Show({
                 <Card variant="default" padding="lg" className="rounded-3xl">
                     <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
-                            <div className="font-mono text-xs text-ink-muted tabular-nums">ORDER {order.reference}</div>
+                            <div className="font-mono text-xs text-ink-muted tabular-nums">
+                                {t('ORDER :reference', { reference: order.reference })}
+                            </div>
                             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{event.title}</h1>
                             <p className="mt-1 text-sm text-ink-muted tabular-nums">
-                                {tier.name} × {order.quantity} · {formatMoney(order.total_sen, event.currency, locale)}{' '}
-                                · {order.buyer_name}
+                                {tier.name} × {order.quantity} ·{' '}
+                                {formatMoney(order.total_sen, event.currency, locale, t('FREE'))} · {order.buyer_name}
                             </p>
                         </div>
 
@@ -320,20 +325,25 @@ export default function Show({
                     {(order.discount_sen > 0 || orderAddons.length > 0) && (
                         <Card variant="inset" padding="sm" className="mt-5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between text-ink-muted">
-                                <span>
-                                    Tickets ({tier.name} × {order.quantity})
-                                </span>
+                                <span>{t('Tickets (:name × :qty)', { name: tier.name, qty: order.quantity })}</span>
                                 <span className="font-mono tabular-nums">
-                                    {formatMoney(order.unit_price_sen * order.quantity, event.currency, locale)}
+                                    {formatMoney(
+                                        order.unit_price_sen * order.quantity,
+                                        event.currency,
+                                        locale,
+                                        t('FREE'),
+                                    )}
                                 </span>
                             </div>
                             {order.discount_sen > 0 && (
                                 <div className="flex items-center justify-between text-brand-text">
                                     <span className="font-mono">
-                                        Promo Discount{order.promo_code ? ` (${order.promo_code})` : ''}
+                                        {order.promo_code
+                                            ? t('Promo Discount (:code)', { code: order.promo_code })
+                                            : t('Promo Discount')}
                                     </span>
                                     <span className="font-mono tabular-nums">
-                                        −{formatMoney(order.discount_sen, event.currency, locale)}
+                                        −{formatMoney(order.discount_sen, event.currency, locale, t('FREE'))}
                                     </span>
                                 </div>
                             )}
@@ -344,15 +354,15 @@ export default function Show({
                                     </span>
                                     <span className="font-mono tabular-nums">
                                         {addon.total_sen === 0
-                                            ? 'Free'
-                                            : formatMoney(addon.total_sen, event.currency, locale)}
+                                            ? t('Free')
+                                            : formatMoney(addon.total_sen, event.currency, locale, t('FREE'))}
                                     </span>
                                 </div>
                             ))}
                             <div className="flex items-center justify-between border-t border-line pt-2 text-sm font-semibold text-ink">
-                                <span>Total</span>
+                                <span>{t('Total')}</span>
                                 <span className="font-mono tabular-nums">
-                                    {formatMoney(order.total_sen, event.currency, locale)}
+                                    {formatMoney(order.total_sen, event.currency, locale, t('FREE'))}
                                 </span>
                             </div>
                         </Card>
@@ -364,9 +374,11 @@ export default function Show({
                                 <div className="flex items-center gap-2.5 text-warning-text">
                                     <Clock className="h-5 w-5 shrink-0 text-warning" />
                                     <div>
-                                        <div className="text-sm font-semibold">Seats reserved for you</div>
+                                        <div className="text-sm font-semibold">{t('Seats reserved for you')}</div>
                                         <div className="text-xs text-warning-text/80">
-                                            Complete payment before the timer hits zero so your tickets stay held.
+                                            {t(
+                                                'Complete payment before the timer hits zero so your tickets stay held.',
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -390,7 +402,7 @@ export default function Show({
                                                 <div className="rounded-xl bg-white p-3 shadow-sm">
                                                     <img
                                                         src={paymentQrUrl}
-                                                        alt="Manual bank payment QR code"
+                                                        alt={t('Manual bank payment QR code')}
                                                         width={192}
                                                         height={192}
                                                         className="h-48 w-48 object-contain"
@@ -404,24 +416,28 @@ export default function Show({
                                                     fullWidth
                                                 >
                                                     <Download className="h-3.5 w-3.5" />
-                                                    <span>Save QR Image</span>
+                                                    <span>{t('Save QR Image')}</span>
                                                 </ButtonAnchor>
                                             </div>
                                         )}
 
                                         <div className="min-w-0 flex-1 space-y-3">
                                             <div className="font-semibold uppercase tracking-wider text-warning-soft">
-                                                Payment Instructions ({event.payment_provider})
+                                                {t('Payment Instructions (:provider)', {
+                                                    provider: event.payment_provider,
+                                                })}
                                             </div>
 
                                             <p className="whitespace-pre-line leading-relaxed text-ink-secondary">
                                                 {event.payment_instructions ||
-                                                    'Scan or save the payment QR code in your banking or e-wallet app, then include your order reference below so the organizer can approve your tickets.'}
+                                                    t(
+                                                        'Scan or save the payment QR code in your banking or e-wallet app, then include your order reference below so the organizer can approve your tickets.',
+                                                    )}
                                             </p>
 
                                             {event.payment_reference && (
                                                 <div className="font-mono text-[11px] text-ink-muted">
-                                                    Account / Ref ID:{' '}
+                                                    {t('Account / Ref ID:')}{' '}
                                                     <span className="text-ink-secondary">
                                                         {event.payment_reference}
                                                     </span>
@@ -431,7 +447,7 @@ export default function Show({
                                             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5">
                                                 <div>
                                                     <div className="text-[11px] uppercase tracking-wider text-ink-subtle">
-                                                        Transfer Reference (Required)
+                                                        {t('Transfer Reference (Required)')}
                                                     </div>
                                                     <div className="mt-0.5 font-mono text-sm font-semibold text-brand-text tabular-nums">
                                                         {order.reference}
@@ -439,9 +455,11 @@ export default function Show({
                                                 </div>
                                                 <CopyButton
                                                     value={order.reference}
-                                                    label="Copy Ref"
-                                                    copiedLabel="Copied"
-                                                    ariaLabel={`Copy transfer reference ${order.reference}`}
+                                                    label={t('Copy Ref')}
+                                                    copiedLabel={t('Copied')}
+                                                    ariaLabel={t('Copy transfer reference :reference', {
+                                                        reference: order.reference,
+                                                    })}
                                                     variant="subtle"
                                                     size="xs"
                                                 />
@@ -454,11 +472,12 @@ export default function Show({
                             {receiptUploadUrl && (
                                 <Card variant="inset" padding="sm" className="border-warning/20 text-xs">
                                     <div className="font-semibold uppercase tracking-wider text-warning-soft">
-                                        Submit Transfer Reference or Receipt
+                                        {t('Submit Transfer Reference or Receipt')}
                                     </div>
                                     <p className="mt-1 text-ink-muted">
-                                        Share your bank reference number or upload a transfer screenshot so the
-                                        organizer can verify your payment faster.
+                                        {t(
+                                            'Share your bank reference number or upload a transfer screenshot so the organizer can verify your payment faster.',
+                                        )}
                                     </p>
 
                                     {(order.receipt_note || receiptImageUrl) && (
@@ -472,7 +491,7 @@ export default function Show({
                                                 >
                                                     <img
                                                         src={receiptImageUrl}
-                                                        alt="Submitted payment receipt"
+                                                        alt={t('Submitted payment receipt')}
                                                         width={56}
                                                         height={56}
                                                         className="h-14 w-14 object-cover"
@@ -481,7 +500,7 @@ export default function Show({
                                             )}
                                             <div className="min-w-0 flex-1 space-y-0.5">
                                                 <div className="text-[11px] uppercase tracking-wider text-ink-subtle">
-                                                    Submitted Proof
+                                                    {t('Submitted Proof')}
                                                 </div>
                                                 {order.receipt_note && (
                                                     <div className="font-mono text-xs text-ink">
@@ -495,7 +514,7 @@ export default function Show({
                                                         rel="noreferrer"
                                                         className="inline-block text-xs font-medium text-brand-text hover:text-brand-soft"
                                                     >
-                                                        View uploaded receipt
+                                                        {t('View uploaded receipt')}
                                                     </a>
                                                 )}
                                             </div>
@@ -504,7 +523,7 @@ export default function Show({
 
                                     <form onSubmit={submitReceipt} className="mt-3.5 space-y-3">
                                         <Field
-                                            label="Bank / DuitNow Reference Note"
+                                            label={t('Bank / DuitNow Reference Note')}
                                             error={receiptForm.errors.receipt_note}
                                         >
                                             <Input
@@ -521,7 +540,7 @@ export default function Show({
 
                                         <Field
                                             id="receipt-image"
-                                            label="Receipt Screenshot (PNG, JPEG, WebP · max 5 MB)"
+                                            label={t('Receipt Screenshot (PNG, JPEG, WebP · max 5 MB)')}
                                             error={receiptForm.errors.receipt_image}
                                         >
                                             <FileInput
@@ -546,7 +565,7 @@ export default function Show({
                                         >
                                             <Upload className="h-3.5 w-3.5" />
                                             <span>
-                                                {receiptForm.processing ? 'Sending...' : 'Send Payment Reference'}
+                                                {receiptForm.processing ? t('Sending...') : t('Send Payment Reference')}
                                             </span>
                                         </Button>
                                     </form>
@@ -560,8 +579,9 @@ export default function Show({
                                         padding="sm"
                                         className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
                                     >
-                                        Online Stripe Checkout is not configured for this event yet. Please contact the
-                                        organizer or check back once Stripe credentials are saved.
+                                        {t(
+                                            'Online Stripe Checkout is not configured for this event yet. Please contact the organizer or check back once Stripe credentials are saved.',
+                                        )}
                                     </Card>
                                 )}
 
@@ -572,8 +592,10 @@ export default function Show({
                                         className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
                                     >
                                         {event.currency.toUpperCase() !== 'MYR'
-                                            ? 'ToyyibPay Checkout only supports MYR events.'
-                                            : 'Online ToyyibPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.'}
+                                            ? t('ToyyibPay Checkout only supports MYR events.')
+                                            : t(
+                                                  'Online ToyyibPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.',
+                                              )}
                                     </Card>
                                 )}
 
@@ -584,21 +606,23 @@ export default function Show({
                                         className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
                                     >
                                         {event.currency.toUpperCase() !== 'MYR'
-                                            ? 'Billplz Checkout only supports MYR events.'
-                                            : 'Online Billplz Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.'}
+                                            ? t('Billplz Checkout only supports MYR events.')
+                                            : t(
+                                                  'Online Billplz Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.',
+                                              )}
                                     </Card>
                                 )}
 
                                 {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                     <div className="mb-3 text-xs font-medium uppercase tracking-wider text-warning-text/80">
-                                        Demo Sandbox Payment (fires real idempotent webhook)
+                                        {t('Demo Sandbox Payment (fires real idempotent webhook)')}
                                     </div>
                                 )}
                                 <div className="flex flex-wrap items-center gap-2.5">
                                     {event.payment_provider === 'stripe' && stripeConfigured && stripeCheckoutUrl && (
                                         <Button variant="primary" disabled={paying} onClick={startStripeCheckout}>
                                             <CreditCard className="h-4 w-4" />
-                                            <span>{paying ? 'Redirecting to Stripe...' : 'Pay with Stripe'}</span>
+                                            <span>{paying ? t('Redirecting to Stripe...') : t('Pay with Stripe')}</span>
                                         </Button>
                                     )}
 
@@ -613,8 +637,8 @@ export default function Show({
                                                 <CreditCard className="h-4 w-4" />
                                                 <span>
                                                     {paying
-                                                        ? 'Redirecting to ToyyibPay...'
-                                                        : 'Pay with ToyyibPay (FPX)'}
+                                                        ? t('Redirecting to ToyyibPay...')
+                                                        : t('Pay with ToyyibPay (FPX)')}
                                                 </span>
                                             </Button>
                                         )}
@@ -624,7 +648,9 @@ export default function Show({
                                         billplzCheckoutUrl && (
                                             <Button variant="primary" disabled={paying} onClick={startBillplzCheckout}>
                                                 <CreditCard className="h-4 w-4" />
-                                                <span>{paying ? 'Redirecting to Billplz...' : 'Pay with Billplz'}</span>
+                                                <span>
+                                                    {paying ? t('Redirecting to Billplz...') : t('Pay with Billplz')}
+                                                </span>
                                             </Button>
                                         )}
 
@@ -636,7 +662,7 @@ export default function Show({
                                                 onClick={() => simulatePay('duitnow_qr')}
                                             >
                                                 <QrIcon className="h-4 w-4" />
-                                                <span>Pay via DuitNow QR (Sandbox)</span>
+                                                <span>{t('Pay via DuitNow QR (Sandbox)')}</span>
                                             </Button>
 
                                             <Button
@@ -645,7 +671,7 @@ export default function Show({
                                                 onClick={() => simulatePay('fpx_sandbox')}
                                             >
                                                 <CreditCard className="h-4 w-4" />
-                                                <span>Pay via FPX / Gateway (Sandbox)</span>
+                                                <span>{t('Pay via FPX / Gateway (Sandbox)')}</span>
                                             </Button>
                                         </>
                                     )}
@@ -657,7 +683,7 @@ export default function Show({
                                         onClick={() => setConfirmCancelOpen(true)}
                                         className="ml-auto"
                                     >
-                                        Cancel &amp; Release Seats
+                                        {t('Cancel & Release Seats')}
                                     </Button>
                                 </div>
                             </div>
@@ -669,11 +695,14 @@ export default function Show({
                             <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
                             <div className="space-y-1">
                                 <div>
-                                    This order has been <strong>voided</strong> by the organizer. Its QR passes are no
-                                    longer valid for entry.
+                                    {t(
+                                        'This order has been voided by the organizer. Its QR passes are no longer valid for entry.',
+                                    )}
                                 </div>
                                 {order.void_reason && (
-                                    <div className="text-xs text-danger-text/90">Reason: {order.void_reason}</div>
+                                    <div className="text-xs text-danger-text/90">
+                                        {t('Reason: :reason', { reason: order.void_reason })}
+                                    </div>
                                 )}
                             </div>
                         </Banner>
@@ -683,8 +712,10 @@ export default function Show({
                         <Banner tone="danger" className="mt-6 flex items-center gap-3 p-5">
                             <XCircle className="h-5 w-5 shrink-0 text-danger" />
                             <div>
-                                This order was <strong>{order.status}</strong> and its {order.quantity} ticket(s) have
-                                been atomically returned to the tier pool.
+                                {t(
+                                    'This order was :status and its :count ticket(s) have been atomically returned to the tier pool.',
+                                    { status: t(order.status), count: order.quantity },
+                                )}
                             </div>
                         </Banner>
                     )}
@@ -698,12 +729,14 @@ export default function Show({
                                 <div className="flex items-center gap-2">
                                     <ShieldCheck className="h-4 w-4 shrink-0 text-brand-text" />
                                     <span>
-                                        HMAC-SHA256 signed QR passes · Provider:{' '}
+                                        {t('HMAC-SHA256 signed QR passes · Provider:')}{' '}
                                         <strong className="font-mono">{order.payment_provider ?? 'free'}</strong>
                                     </span>
                                 </div>
                                 {order.payment_ref && (
-                                    <span className="font-mono text-brand-soft/80">Ref: {order.payment_ref}</span>
+                                    <span className="font-mono text-brand-soft/80">
+                                        {t('Ref: :ref', { ref: order.payment_ref })}
+                                    </span>
                                 )}
                             </Banner>
 
@@ -730,10 +763,13 @@ export default function Show({
                 open={confirmCancelOpen}
                 onClose={() => setConfirmCancelOpen(false)}
                 onConfirm={cancelHold}
-                title="Cancel order and release seats?"
-                description={`This will cancel order ${order.reference} and immediately return ${order.quantity} ticket(s) back to the ${tier.name} pool.`}
-                confirmLabel="Cancel & Release Seats"
-                cancelLabel="Keep Seats"
+                title={t('Cancel order and release seats?')}
+                description={t(
+                    'This will cancel order :reference and immediately return :count ticket(s) back to the :tier pool.',
+                    { reference: order.reference, count: order.quantity, tier: tier.name },
+                )}
+                confirmLabel={t('Cancel & Release Seats')}
+                cancelLabel={t('Keep Seats')}
                 confirmVariant="danger"
                 processing={cancelling}
             />
@@ -746,18 +782,20 @@ export default function Show({
                     }
                 }}
                 onConfirm={submitEditTicket}
-                title="Edit attendee details"
+                title={t('Edit attendee details')}
                 description={
                     editTarget
-                        ? `Update the name or email printed on pass ${editTarget.code}. The QR code stays the same.`
+                        ? t('Update the name or email printed on pass :code. The QR code stays the same.', {
+                              code: editTarget.code,
+                          })
                         : ''
                 }
-                confirmLabel="Save Changes"
+                confirmLabel={t('Save Changes')}
                 confirmVariant="primary"
                 processing={editForm.processing}
             >
                 <div className="space-y-3">
-                    <Field label="Attendee Name" error={editForm.errors.attendee_name}>
+                    <Field label={t('Attendee Name')} error={editForm.errors.attendee_name}>
                         <Input
                             name="attendee_name"
                             type="text"
@@ -767,7 +805,7 @@ export default function Show({
                             onChange={(e) => editForm.setData('attendee_name', e.target.value)}
                         />
                     </Field>
-                    <Field label="Attendee Email" error={editForm.errors.attendee_email}>
+                    <Field label={t('Attendee Email')} error={editForm.errors.attendee_email}>
                         <Input
                             name="attendee_email"
                             type="email"
@@ -788,18 +826,25 @@ export default function Show({
                     }
                 }}
                 onConfirm={submitTransferTicket}
-                title="Transfer this pass?"
+                title={t('Transfer this pass?')}
                 description={
                     transferTarget
-                        ? `This immediately invalidates pass ${transferTarget.code} and emails a fresh QR code and private pass link to the new attendee. (${transferTarget.transfer_count ?? 0}/${maxTransfers} self-service transfers used.)`
+                        ? t(
+                              'This immediately invalidates pass :code and emails a fresh QR code and private pass link to the new attendee. (:used/:max self-service transfers used.)',
+                              {
+                                  code: transferTarget.code,
+                                  used: transferTarget.transfer_count ?? 0,
+                                  max: maxTransfers,
+                              },
+                          )
                         : ''
                 }
-                confirmLabel="Transfer & Rotate QR"
+                confirmLabel={t('Transfer & Rotate QR')}
                 confirmVariant="danger"
                 processing={transferForm.processing}
             >
                 <div className="space-y-3">
-                    <Field label="Recipient Name" error={transferForm.errors.to_name}>
+                    <Field label={t('Recipient Name')} error={transferForm.errors.to_name}>
                         <Input
                             name="to_name"
                             type="text"
@@ -807,12 +852,14 @@ export default function Show({
                             value={transferForm.data.to_name}
                             invalid={Boolean(transferForm.errors.to_name)}
                             onChange={(e) => transferForm.setData('to_name', e.target.value)}
-                            placeholder="Full name"
+                            placeholder={t('Full name')}
                         />
                     </Field>
                     <Field
-                        label="Recipient Email"
-                        hint="They will receive a fresh QR code and calendar invite. Your previous pass will be masked."
+                        label={t('Recipient Email')}
+                        hint={t(
+                            'They will receive a fresh QR code and calendar invite. Your previous pass will be masked.',
+                        )}
                         error={transferForm.errors.to_email}
                     >
                         <Input

@@ -4,6 +4,7 @@ import type { CSSProperties } from 'react';
 
 import { Badge, ButtonAnchor, ButtonLink, Card, EmptyState, StatCard } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { useI18n, type TranslationParams } from '../../lib/i18n';
 import { formatEventSchedule, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
 
 interface OrganizerProfile {
@@ -31,11 +32,13 @@ function OrganizerEventCard({
     locale,
     isPast,
     index,
+    t,
 }: {
     event: EventCard;
     locale: string;
     isPast: boolean;
     index: number;
+    t: (key: string, params?: TranslationParams) => string;
 }) {
     const sold = Math.max(0, event.total_capacity - event.total_remaining);
     const pct = event.total_capacity > 0 ? Math.min(100, Math.round((sold / event.total_capacity) * 100)) : 0;
@@ -78,12 +81,14 @@ function OrganizerEventCard({
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                             <Badge tone="neutral">{event.city}</Badge>
-                            {isPast && <Badge tone="neutral">Ended</Badge>}
+                            {isPast && <Badge tone="neutral">{t('Ended')}</Badge>}
                         </div>
                         <span className="font-mono text-xs font-semibold text-brand-text tabular-nums">
                             {event.is_free || event.min_price_sen === 0
-                                ? 'FREE RSVP'
-                                : `From ${formatMoney(event.min_price_sen, event.currency, locale)}`}
+                                ? t('FREE RSVP')
+                                : t('From :price', {
+                                      price: formatMoney(event.min_price_sen, event.currency, locale, t('FREE')),
+                                  })}
                         </span>
                     </div>
 
@@ -121,17 +126,20 @@ function OrganizerEventCard({
                             }
                         >
                             {isPast
-                                ? 'Event ended'
+                                ? t('Event ended')
                                 : isSoldOut
-                                  ? 'Sold out'
-                                  : `${event.total_remaining} / ${event.total_capacity} left`}
+                                  ? t('Sold out')
+                                  : t(':remaining / :capacity left', {
+                                        remaining: event.total_remaining,
+                                        capacity: event.total_capacity,
+                                    })}
                         </span>
-                        <span className="font-mono text-ink-subtle">{pct}% claimed</span>
+                        <span className="font-mono text-ink-subtle">{t(':pct% claimed', { pct })}</span>
                     </div>
                     <progress
                         value={pct}
                         max={100}
-                        aria-label={`${pct}% of tickets claimed for ${event.title}`}
+                        aria-label={t(':pct% of tickets claimed for :title', { pct, title: event.title })}
                         className="capacity-progress block h-1.5 w-full"
                         style={
                             {
@@ -152,7 +160,7 @@ function OrganizerEventCard({
                             fullWidth
                             className="font-semibold"
                         >
-                            {isPast || isSoldOut ? 'View Event' : event.is_free ? 'RSVP Free' : 'Get Tickets'}
+                            {isPast || isSoldOut ? t('View Event') : event.is_free ? t('RSVP Free') : t('Get Tickets')}
                         </ButtonLink>
                     </div>
                 </div>
@@ -163,8 +171,8 @@ function OrganizerEventCard({
 
 export default function Show({ organizer, events, pastEvents, stats }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const { t, intlLocale } = useI18n();
     const site = props.site;
-    const locale = site?.defaultLocale ?? 'en-MY';
     const siteName = site?.name ?? 'TicketRS';
     const initials = organizer.name
         .split(/\s+/)
@@ -183,7 +191,7 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                     className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                    <span>All events</span>
+                    <span>{t('All events')}</span>
                 </Link>
             </div>
 
@@ -218,7 +226,7 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                                 </p>
                             ) : (
                                 <p className="mt-2 text-sm text-ink-muted">
-                                    Verified community organizer hosting events on {siteName}.
+                                    {t('Verified community organizer hosting events on :name.', { name: siteName })}
                                 </p>
                             )}
                             {organizer.website && (
@@ -231,7 +239,7 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                                         size="sm"
                                     >
                                         <ExternalLink className="h-3.5 w-3.5" />
-                                        <span>Visit Website</span>
+                                        <span>{t('Visit Website')}</span>
                                     </ButtonAnchor>
                                 </div>
                             )}
@@ -239,23 +247,23 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                     </div>
 
                     <div className="grid w-full grid-cols-3 gap-3 sm:w-auto sm:min-w-[320px]">
-                        <StatCard variant="inset" label="Upcoming" value={String(stats.upcomingCount)} />
-                        <StatCard variant="inset" label="Seats Left" value={String(stats.availableSeats)} accent />
-                        <StatCard variant="inset" label="Past" value={String(stats.pastCount)} />
+                        <StatCard variant="inset" label={t('Upcoming')} value={String(stats.upcomingCount)} />
+                        <StatCard variant="inset" label={t('Seats Left')} value={String(stats.availableSeats)} accent />
+                        <StatCard variant="inset" label={t('Past')} value={String(stats.pastCount)} />
                     </div>
                 </div>
             </Card>
 
             <section className="mt-10">
-                <h2 className="mb-5 text-xl font-semibold tracking-tight text-ink">Upcoming Events</h2>
+                <h2 className="mb-5 text-xl font-semibold tracking-tight text-ink">{t('Upcoming Events')}</h2>
                 {events.length === 0 ? (
                     <EmptyState
                         icon={<Ticket className="h-10 w-10" />}
-                        title="No upcoming events right now"
-                        description={`Check back soon for new events hosted by ${organizer.name}.`}
+                        title={t('No upcoming events right now')}
+                        description={t('Check back soon for new events hosted by :name.', { name: organizer.name })}
                         action={
                             <ButtonLink href="/" variant="secondary" size="sm">
-                                Browse All Events
+                                {t('Browse All Events')}
                             </ButtonLink>
                         }
                     />
@@ -265,9 +273,10 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                             <OrganizerEventCard
                                 key={event.id}
                                 event={event}
-                                locale={locale}
+                                locale={intlLocale}
                                 isPast={false}
                                 index={index}
+                                t={t}
                             />
                         ))}
                     </div>
@@ -276,15 +285,16 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
 
             {pastEvents.length > 0 && (
                 <section className="below-fold-section mt-14 border-t border-line/60 pt-10">
-                    <h2 className="mb-5 text-lg font-semibold tracking-tight text-ink-secondary">Past Events</h2>
+                    <h2 className="mb-5 text-lg font-semibold tracking-tight text-ink-secondary">{t('Past Events')}</h2>
                     <div className="grid gap-5 opacity-85 md:grid-cols-2 lg:grid-cols-3">
                         {pastEvents.map((event, index) => (
                             <OrganizerEventCard
                                 key={event.id}
                                 event={event}
-                                locale={locale}
+                                locale={intlLocale}
                                 isPast={true}
                                 index={index}
+                                t={t}
                             />
                         ))}
                     </div>

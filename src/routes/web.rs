@@ -6,7 +6,7 @@ use laravel::rate_limit::Limit;
 use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard,
     dashboard_ticket_transfers, dashboard_tickets, event_addons, event_broadcasts, event_cover_images,
-    event_duplications, event_payment_qrs, event_questions, event_series, events, media, order_approvals,
+    event_duplications, event_payment_qrs, event_questions, event_series, events, locales, media, order_approvals,
     order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
     order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
     payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
@@ -17,6 +17,9 @@ use crate::http::handlers::{
 pub fn routes(route: &mut Router) {
     // Public event browsing & frictionless guest ticket checkout
     route.get("/", events::index);
+    route
+        .post("/locale", locales::update)
+        .middleware(Throttle::per_minute(30).bucket("locale"));
     route.get("/manifest.webmanifest", web_manifests::show);
     route.get("/o/{handle}", organizer_profiles::show);
     route.get("/events/{event}", events::show);

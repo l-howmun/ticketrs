@@ -360,6 +360,7 @@ jobs:
                   test -f public/build/manifest.json
                   cp -R public "${stage_dir}/public"
                   cp -R resources/views "${stage_dir}/resources/views"
+                  cp -R lang "${stage_dir}/lang"
                   cp .env.example LICENSE.md README.md "${stage_dir}/"
 
                   # Avoid macOS AppleDouble (._*) metadata entries in release tarballs.

@@ -1,5 +1,6 @@
 use laravel::auth::Auth;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::invalid;
@@ -78,18 +79,18 @@ pub async fn update(ticket: Ticket, Valid(form): Valid<UpdateTicketAttendeeInput
     let updated = match tickets::update_attendee(ticket.id, form.attendee_name, form.attendee_email).await {
         Ok(updated) => updated,
         Err(TicketActionError::OrderNotPaid) => {
-            invalid!(attendee_name => "Only paid tickets can be updated.");
+            invalid!(attendee_name => lang::get!("Only paid tickets can be updated."));
         }
         Err(TicketActionError::AlreadyCheckedIn) => {
-            invalid!(attendee_name => "This ticket has already been checked in and cannot be edited.");
+            invalid!(attendee_name => lang::get!("This ticket has already been checked in and cannot be edited."));
         }
         Err(TicketActionError::TransferLimitReached(max)) => {
-            invalid!(attendee_name => format!("Maximum of {max} self-service transfers reached."));
+            invalid!(attendee_name => lang::get!("Maximum of :max self-service transfers reached.", max = max));
         }
         Err(TicketActionError::Unexpected(err)) => return Err(err),
     };
 
-    inertia::flash("toast", "Attendee details updated.")?;
+    inertia::flash("toast", lang::get!("Attendee details updated."))?;
 
     Ok(Redirect::to(url::signed_route(show, &updated.code)?))
 }

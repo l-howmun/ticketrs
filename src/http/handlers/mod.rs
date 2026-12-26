@@ -21,6 +21,7 @@ pub mod event_payment_qrs;
 pub mod event_questions;
 pub mod event_series;
 pub mod events;
+pub mod locales;
 pub mod media;
 pub mod order_approvals;
 pub mod order_calendars;

@@ -1,6 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia;
+use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -33,7 +34,7 @@ pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> lara
 
     let name = form.name.trim().to_owned();
     if name.is_empty() {
-        invalid!(name => "Please enter your name.");
+        invalid!(name => lang::get!("Please enter your name."));
     }
 
     let email = form.email.trim().to_lowercase();
@@ -43,7 +44,7 @@ pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> lara
         .await?;
 
     if tiers.is_empty() {
-        invalid!(email => "This event does not have any ticket tiers yet.");
+        invalid!(email => lang::get!("This event does not have any ticket tiers yet."));
     }
 
     let now_ts = laravel::now().timestamp();
@@ -52,18 +53,18 @@ pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> lara
     let ticket_tier_id = match form.ticket_tier_id {
         Some(tier_id) => {
             let Some(tier) = tiers.iter().find(|t| t.id == tier_id && !t.is_hidden) else {
-                invalid!(ticket_tier_id => "Selected ticket tier does not belong to this event.");
+                invalid!(ticket_tier_id => lang::get!("Selected ticket tier does not belong to this event."));
             };
 
             if tier.effective_remaining(shared_remaining) > 0 {
-                invalid!(ticket_tier_id => "Tickets are still available for this tier.");
+                invalid!(ticket_tier_id => lang::get!("Tickets are still available for this tier."));
             }
 
             Some(tier.id)
         }
         None => {
             if event.public_effective_remaining(&tiers, now_ts) > 0 {
-                invalid!(email => "Tickets are still available for this event.");
+                invalid!(email => lang::get!("Tickets are still available for this event."));
             }
 
             None
@@ -86,7 +87,7 @@ pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> lara
     }
 
     // Always show the same confirmation so repeat signups do not leak who is on the list.
-    inertia::flash("toast", WAITLIST_JOINED_TOAST)?;
+    inertia::flash("toast", lang::get!(WAITLIST_JOINED_TOAST))?;
 
     Ok(redirect!(events::show, &event))
 }

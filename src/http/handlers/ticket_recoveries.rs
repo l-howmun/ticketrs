@@ -1,4 +1,5 @@
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::mail;
 use laravel::prelude::*;
 
@@ -57,7 +58,7 @@ pub async fn store(Valid(form): Valid<RecoverTickets>) -> laravel::Result<Redire
         }
     }
 
-    inertia::flash("toast", RECOVERY_TOAST)?;
+    inertia::flash("toast", lang::get!(RECOVERY_TOAST))?;
 
     Ok(redirect!(create))
 }
