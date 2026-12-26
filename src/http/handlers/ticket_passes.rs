@@ -1,4 +1,5 @@
 use laravel::auth::Auth;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::lang;
 use laravel::prelude::*;
@@ -6,7 +7,8 @@ use laravel::url;
 use laravel::validation::invalid;
 
 use crate::actions::tickets::{self, MAX_SELF_SERVICE_TRANSFERS, TicketActionError};
-use crate::http::handlers::{ticket_calendars, ticket_transfers};
+use crate::config::services::{AppleWallet, GoogleWallet};
+use crate::http::handlers::{ticket_calendars, ticket_transfers, wallet_passes};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
 
 #[laravel::input]
@@ -19,7 +21,13 @@ pub struct UpdateTicketAttendeeInput {
     pub attendee_email: String,
 }
 
-pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    ticket: Ticket,
+    apple_wallet: Section<AppleWallet>,
+    google_wallet: Section<GoogleWallet>,
+    request: Request,
+) -> laravel::Result<Page> {
     let event = Event::find_or_fail(ticket.event_id).await?;
 
     if !request.has_valid_signature() {
@@ -37,6 +45,16 @@ pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel
 
     let calendar_url = if is_paid {
         Some(url::signed_route(ticket_calendars::show, &ticket.code)?)
+    } else {
+        None
+    };
+    let apple_wallet_url = if is_paid && apple_wallet.is_configured() {
+        Some(url::signed_route(wallet_passes::apple, &ticket.code)?)
+    } else {
+        None
+    };
+    let google_wallet_url = if is_paid && google_wallet.is_configured() {
+        Some(url::signed_route(wallet_passes::google, &ticket.code)?)
     } else {
         None
     };
@@ -67,6 +85,8 @@ pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel
             orderStatus => order.status,
             orderVoidReason => order.void_reason,
             calendarUrl => calendar_url,
+            appleWalletUrl => apple_wallet_url,
+            googleWalletUrl => google_wallet_url,
             updateUrl => update_url,
             transferUrl => transfer_url,
             maxTransfers => MAX_SELF_SERVICE_TRANSFERS,

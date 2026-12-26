@@ -99,3 +99,183 @@ pub struct Smtp {
     #[env("MAIL_EHLO_DOMAIN")]
     pub ehlo_domain: Option<String>,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct AppleWallet {
+    #[env("APPLE_WALLET_PASS_TYPE_ID")]
+    pub pass_type_id: Option<String>,
+
+    #[env("APPLE_WALLET_TEAM_ID")]
+    pub team_id: Option<String>,
+
+    #[env("APPLE_WALLET_ORGANIZATION_NAME")]
+    pub organization_name: Option<String>,
+
+    #[env("APPLE_WALLET_CERT_PEM")]
+    pub cert_pem: Option<String>,
+
+    #[env("APPLE_WALLET_CERT_PATH")]
+    pub cert_path: Option<String>,
+
+    #[env("APPLE_WALLET_KEY_PEM")]
+    pub key_pem: Option<String>,
+
+    #[env("APPLE_WALLET_KEY_PATH")]
+    pub key_path: Option<String>,
+
+    #[env("APPLE_WALLET_WWDR_CERT_PEM")]
+    pub wwdr_cert_pem: Option<String>,
+
+    #[env("APPLE_WALLET_WWDR_CERT_PATH")]
+    pub wwdr_cert_path: Option<String>,
+}
+
+impl AppleWallet {
+    pub fn pass_type_id(&self) -> Option<&str> {
+        non_empty(self.pass_type_id.as_deref())
+    }
+
+    pub fn team_id(&self) -> Option<&str> {
+        non_empty(self.team_id.as_deref())
+    }
+
+    pub fn organization_name(&self) -> Option<&str> {
+        non_empty(self.organization_name.as_deref())
+    }
+
+    pub fn has_cert_source(&self) -> bool {
+        non_empty(self.cert_pem.as_deref()).is_some() || non_empty(self.cert_path.as_deref()).is_some()
+    }
+
+    pub fn has_key_source(&self) -> bool {
+        non_empty(self.key_pem.as_deref()).is_some() || non_empty(self.key_path.as_deref()).is_some()
+    }
+
+    pub fn has_wwdr_source(&self) -> bool {
+        non_empty(self.wwdr_cert_pem.as_deref()).is_some() || non_empty(self.wwdr_cert_path.as_deref()).is_some()
+    }
+
+    pub fn is_configured(&self) -> bool {
+        self.pass_type_id().is_some()
+            && self.team_id().is_some()
+            && self.has_cert_source()
+            && self.has_key_source()
+            && self.has_wwdr_source()
+    }
+
+    pub fn is_partially_configured(&self) -> bool {
+        let any_set = self.pass_type_id().is_some()
+            || self.team_id().is_some()
+            || self.has_cert_source()
+            || self.has_key_source()
+            || self.has_wwdr_source();
+        any_set && !self.is_configured()
+    }
+
+    pub fn load_cert_pem(&self) -> std::io::Result<Option<String>> {
+        load_pem_source(self.cert_pem.as_deref(), self.cert_path.as_deref())
+    }
+
+    pub fn load_key_pem(&self) -> std::io::Result<Option<String>> {
+        load_pem_source(self.key_pem.as_deref(), self.key_path.as_deref())
+    }
+
+    pub fn load_wwdr_cert_pem(&self) -> std::io::Result<Option<String>> {
+        load_pem_source(self.wwdr_cert_pem.as_deref(), self.wwdr_cert_path.as_deref())
+    }
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct GoogleWallet {
+    #[env("GOOGLE_WALLET_ISSUER_ID")]
+    pub issuer_id: Option<String>,
+
+    #[env("GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL")]
+    pub service_account_email: Option<String>,
+
+    #[env("GOOGLE_WALLET_PRIVATE_KEY")]
+    pub private_key: Option<String>,
+
+    #[env("GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_PATH")]
+    pub service_account_json_path: Option<String>,
+
+    #[env("GOOGLE_WALLET_CLASS_SUFFIX")]
+    pub class_suffix: Option<String>,
+}
+
+impl GoogleWallet {
+    pub fn issuer_id(&self) -> Option<&str> {
+        non_empty(self.issuer_id.as_deref())
+    }
+
+    pub fn class_suffix(&self) -> Option<&str> {
+        non_empty(self.class_suffix.as_deref())
+    }
+
+    pub fn has_credentials_source(&self) -> bool {
+        (non_empty(self.service_account_email.as_deref()).is_some() && non_empty(self.private_key.as_deref()).is_some())
+            || non_empty(self.service_account_json_path.as_deref()).is_some()
+    }
+
+    pub fn is_configured(&self) -> bool {
+        self.issuer_id().is_some() && self.has_credentials_source()
+    }
+
+    pub fn is_partially_configured(&self) -> bool {
+        let any_set = self.issuer_id().is_some()
+            || non_empty(self.service_account_email.as_deref()).is_some()
+            || non_empty(self.private_key.as_deref()).is_some()
+            || non_empty(self.service_account_json_path.as_deref()).is_some();
+        any_set && !self.is_configured()
+    }
+
+    pub fn load_service_account(&self) -> Result<Option<(String, String)>, String> {
+        if let (Some(email), Some(key)) = (
+            non_empty(self.service_account_email.as_deref()),
+            non_empty(self.private_key.as_deref()),
+        ) {
+            return Ok(Some((email.to_owned(), normalize_inline_pem(key))));
+        }
+
+        if let Some(path) = non_empty(self.service_account_json_path.as_deref()) {
+            let contents = std::fs::read_to_string(path)
+                .map_err(|err| format!("Failed to read GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_PATH `{path}`: {err}"))?;
+            let parsed: serde_json::Value = serde_json::from_str(&contents)
+                .map_err(|err| format!("Invalid JSON in GOOGLE_WALLET_SERVICE_ACCOUNT_JSON_PATH: {err}"))?;
+            let email = parsed
+                .get("client_email")
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Google service account JSON is missing `client_email`.".to_owned())?;
+            let private_key = parsed
+                .get("private_key")
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| "Google service account JSON is missing `private_key`.".to_owned())?;
+            return Ok(Some((email.to_owned(), normalize_inline_pem(private_key))));
+        }
+
+        Ok(None)
+    }
+}
+
+fn non_empty(raw: Option<&str>) -> Option<&str> {
+    raw.map(str::trim).filter(|value| !value.is_empty())
+}
+
+fn normalize_inline_pem(raw: &str) -> String {
+    raw.trim().replace("\\n", "\n")
+}
+
+fn load_pem_source(inline: Option<&str>, path: Option<&str>) -> std::io::Result<Option<String>> {
+    if let Some(value) = non_empty(inline) {
+        return Ok(Some(normalize_inline_pem(value)));
+    }
+    if let Some(file_path) = non_empty(path) {
+        let contents = std::fs::read_to_string(file_path)?;
+        return Ok(Some(normalize_inline_pem(&contents)));
+    }
+    Ok(None)
+}

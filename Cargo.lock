@@ -4340,6 +4340,9 @@ dependencies = [
 name = "ticketrs"
 version = "1.5.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "crc32fast",
  "hex",
  "hmac",
  "laravel-rust",
@@ -4347,6 +4350,7 @@ dependencies = [
  "mimalloc",
  "serde",
  "serde_json",
+ "sha1 0.11.0",
  "sha2",
  "thiserror",
  "tokio",

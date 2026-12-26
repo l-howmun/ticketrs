@@ -53,6 +53,7 @@ pub mod tier_unlocks;
 pub mod toyyibpay_checkouts;
 pub mod toyyibpay_webhooks;
 pub mod waitlists;
+pub mod wallet_passes;
 pub mod web_manifests;
 pub mod webhook_deliveries;
 pub mod webhook_endpoints;

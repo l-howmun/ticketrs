@@ -224,6 +224,7 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `TICKET_MAX_ACTIVE_HOLDS_PER_IP` / `_FREE_ORDERS_*` | `4` / `1` / `5` | Anti-scalping per-event caps (`0` disables) |
 | `TRUSTED_PROXIES` | *(unset)* | Reverse proxy IPs/CIDRs (or `*`) so rate limiters see real client IPs behind Caddy/nginx |
 | `GOOGLE_*` / `GITHUB_*` / `MICROSOFT_*` | *(optional)* | OAuth client ID &amp; secret pairs; social sign-in buttons appear automatically when set |
+| `APPLE_WALLET_*` / `GOOGLE_WALLET_*` | *(optional)* | Native Apple Wallet (`.pkpass`) and Google Wallet Save JWT pass downloads alongside signed web QR passes (hidden when unset; validated by `app:doctor`) |
 
 ### White-Label Re-Branding &amp; Localization
 

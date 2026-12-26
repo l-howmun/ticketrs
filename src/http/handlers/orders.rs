@@ -11,11 +11,11 @@ use serde::Serialize;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::actions::tickets::MAX_SELF_SERVICE_TRANSFERS;
-use crate::config::services::{Billplz, Stripe, ToyyibPay};
+use crate::config::services::{AppleWallet, Billplz, GoogleWallet, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{
     billplz_checkouts, order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers,
-    order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts,
+    order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts, wallet_passes,
 };
 use crate::models::{Event, EventPolicy, Order, OrderAddon, OrderAddonView, Ticket, TicketTier, User};
 use crate::services::{billplz, stripe, toyyibpay};
@@ -36,6 +36,8 @@ struct OrderTicketView {
     transferred_at: Option<String>,
     is_transferred_away: bool,
     pass_url: Option<String>,
+    apple_wallet_url: Option<String>,
+    google_wallet_url: Option<String>,
     update_url: Option<String>,
     transfer_url: Option<String>,
 }
@@ -160,6 +162,8 @@ pub async fn show(
     billplz_config: Section<Billplz>,
     request: Request,
 ) -> laravel::Result<Page> {
+    let apple_wallet_configured = laravel::config().section::<AppleWallet>().is_configured();
+    let google_wallet_configured = laravel::config().section::<GoogleWallet>().is_configured();
     let event = Event::find_or_fail(order.event_id).await?;
 
     let is_organizer = match auth.user().await? {
@@ -264,6 +268,16 @@ pub async fn show(
         } else {
             None
         };
+        let apple_wallet_url = if order.is_paid() && !mask_ticket && apple_wallet_configured {
+            Some(url::signed_route(wallet_passes::apple, &ticket.code)?)
+        } else {
+            None
+        };
+        let google_wallet_url = if order.is_paid() && !mask_ticket && google_wallet_configured {
+            Some(url::signed_route(wallet_passes::google, &ticket.code)?)
+        } else {
+            None
+        };
         let update_url = if can_self_manage {
             Some(url::signed_route(order_tickets::update, (&order, &ticket.code))?)
         } else {
@@ -292,6 +306,8 @@ pub async fn show(
             transferred_at: ticket.transferred_at.map(|ts| ts.to_string()),
             is_transferred_away,
             pass_url,
+            apple_wallet_url,
+            google_wallet_url,
             update_url,
             transfer_url,
         });
