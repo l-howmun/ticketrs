@@ -16,6 +16,7 @@ const RESERVED_ORGANIZER_HANDLES: &[&str] = &[
     "dashboard",
     "events",
     "forgot-password",
+    "locale",
     "login",
     "logout",
     "manifest.webmanifest",

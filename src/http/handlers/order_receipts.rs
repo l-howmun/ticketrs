@@ -1,6 +1,7 @@
 use laravel::auth::Auth;
 use laravel::http::{UploadedFile, header};
 use laravel::inertia;
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::storage::{self, NotFound};
@@ -29,7 +30,7 @@ pub async fn store(mut order: Order, Valid(form): Valid<StoreOrderReceipt>) -> l
         .filter(|value| !value.is_empty());
 
     if note.is_none() && form.receipt_image.is_none() {
-        invalid!(receipt_note => "Add a transfer reference note or upload a receipt image.");
+        invalid!(receipt_note => lang::get!("Add a transfer reference note or upload a receipt image."));
     }
 
     let previous_image = order.receipt_image_path.clone();
@@ -59,7 +60,10 @@ pub async fn store(mut order: Order, Valid(form): Valid<StoreOrderReceipt>) -> l
         media::delete_private_media(previous_image.as_deref()).await;
     }
 
-    inertia::flash("toast", "Payment reference sent to the organizer for verification.")?;
+    inertia::flash(
+        "toast",
+        lang::get!("Payment reference sent to the organizer for verification."),
+    )?;
 
     Ok(Redirect::to(url::signed_route(orders::show, &order)?))
 }

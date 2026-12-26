@@ -1,4 +1,5 @@
 use laravel::inertia;
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::url;
 use laravel::workflow;
@@ -13,7 +14,10 @@ pub async fn store(order: Order) -> laravel::Result<Redirect> {
     let _ = workflow::resume(payment_token(order.id), PaymentSignal::Cancelled).await;
 
     if released {
-        inertia::flash("toast", "Reservation cancelled and tickets returned to the pool.")?;
+        inertia::flash(
+            "toast",
+            lang::get!("Reservation cancelled and tickets returned to the pool."),
+        )?;
     }
 
     Ok(Redirect::to(url::signed_route(order_handlers::show, &order)?))

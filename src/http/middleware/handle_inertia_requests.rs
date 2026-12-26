@@ -1,9 +1,11 @@
 use laravel::inertia::{self, Props, props};
+use laravel::lang;
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::config::ticketing::{SocialProviders, Ticketing};
 use crate::models::User;
+use crate::support::i18n;
 
 pub struct HandleInertiaRequests;
 
@@ -13,6 +15,11 @@ impl inertia::Middleware for HandleInertiaRequests {
         let config = laravel::config();
         let ticketing = config.section::<Ticketing>();
         let social = config.section::<SocialProviders>();
+        let active_locale = lang::locale();
+        let html_lang = i18n::html_lang(&active_locale);
+        let intl_locale = i18n::intl_locale(&active_locale, &ticketing.default_locale);
+        let available_locales = i18n::available_locales();
+        let messages = i18n::frontend_messages(&active_locale, &config.app.fallback_locale);
 
         Ok(props! {
             name => config.app.name.clone(),
@@ -43,6 +50,13 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "requireOrganizerApproval": ticketing.require_organizer_approval,
                 "sandboxEnabled": ticketing.sandbox_enabled(),
                 "socialProviders": social.enabled(),
+            }),
+            i18n => json!({
+                "locale": active_locale,
+                "htmlLang": html_lang,
+                "intlLocale": intl_locale,
+                "availableLocales": available_locales,
+                "messages": messages,
             }),
         })
     }

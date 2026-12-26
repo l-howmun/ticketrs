@@ -1,9 +1,10 @@
-import { Link, usePage } from '@inertiajs/react';
-import { CheckCircle2, FlaskConical, LayoutDashboard, LogIn, LogOut, Plus, UserCog } from 'lucide-react';
+import { Link, router, usePage } from '@inertiajs/react';
+import { CheckCircle2, FlaskConical, Globe, LayoutDashboard, LogIn, LogOut, Plus, UserCog } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 
 import BrandMark from '../components/BrandMark';
 import { Banner, ButtonLink } from '../components/ui';
+import { useI18n } from '../lib/i18n';
 import { applyBrandColor, type SharedPageProps } from '../types/ticketing';
 
 interface AppLayoutProps {
@@ -13,6 +14,7 @@ interface AppLayoutProps {
 
 export default function AppLayout({ children, brandColor: brandColorOverride = null }: AppLayoutProps) {
     const page = usePage<SharedPageProps>();
+    const { t, locale, htmlLang, availableLocales } = useI18n();
     const toast = page.flash?.toast;
     const status = page.props.status;
     const user = page.props.auth?.user ?? null;
@@ -27,13 +29,26 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
         applyBrandColor(brandColor);
     }, [brandColor]);
 
+    useEffect(() => {
+        if (typeof document !== 'undefined') {
+            document.documentElement.lang = htmlLang;
+        }
+    }, [htmlLang]);
+
+    function handleLocaleChange(nextLocale: string) {
+        if (!nextLocale || nextLocale === locale) {
+            return;
+        }
+        router.post('/locale', { locale: nextLocale }, { preserveScroll: true });
+    }
+
     return (
         <div className="min-h-screen bg-canvas text-ink">
             <a
                 href="#main-content"
                 className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-ink focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand/60 focus:ring-offset-2 focus:ring-offset-canvas"
             >
-                Skip to main content
+                {t('Skip to main content')}
             </a>
 
             {sandboxEnabled && (
@@ -41,27 +56,30 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                     <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2 sm:px-6">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <FlaskConical aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                            <strong className="font-semibold text-ink">Live Sandbox Demo</strong>
-                            <span className="text-warning-text/90">Simulated payments · data resets on idle.</span>
+                            <strong className="font-semibold text-ink">{t('Live Sandbox Demo')}</strong>
+                            <span className="text-warning-text/90">
+                                {t('Simulated payments · data resets on idle.')}
+                            </span>
                         </div>
                         {user ? (
                             <Link
                                 href="/dashboard"
                                 className="font-medium text-ink underline-offset-4 transition-colors hover:text-warning-text hover:underline"
                             >
-                                Organizer Dashboard →
+                                {t('Organizer Dashboard →')}
                             </Link>
                         ) : (
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                 <span>
-                                    Demo organizer: <code className="font-mono text-ink">organizer@ticketrs.my</code> /{' '}
+                                    {t('Demo organizer:')}{' '}
+                                    <code className="font-mono text-ink">organizer@ticketrs.my</code> /{' '}
                                     <code className="font-mono text-ink">password</code>
                                 </span>
                                 <Link
                                     href="/login"
                                     className="font-medium text-ink underline-offset-4 transition-colors hover:text-warning-text hover:underline"
                                 >
-                                    Sign in →
+                                    {t('Sign in →')}
                                 </Link>
                             </div>
                         )}
@@ -92,7 +110,7 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                             aria-current={currentPath === '/' ? 'page' : undefined}
                             className={currentPath === '/' ? `text-sm ${activeNavClass}` : 'text-sm text-ink-secondary'}
                         >
-                            Events
+                            {t('Events')}
                         </ButtonLink>
                         <ButtonLink
                             href="/tickets/recover"
@@ -106,8 +124,29 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     : 'text-sm text-ink-secondary'
                             }
                         >
-                            Find my ticket
+                            {t('Find my ticket')}
                         </ButtonLink>
+
+                        {availableLocales.length > 1 && (
+                            <label className="relative inline-flex items-center">
+                                <Globe
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-ink-subtle"
+                                />
+                                <select
+                                    aria-label={t('Language')}
+                                    value={locale}
+                                    onChange={(e) => handleLocaleChange(e.target.value)}
+                                    className="h-8 cursor-pointer rounded-lg border border-line bg-surface pl-7 pr-2 text-xs font-medium text-ink-secondary transition-colors hover:border-line-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
+                                >
+                                    {availableLocales.map((option) => (
+                                        <option key={option.code} value={option.code}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
 
                         {user ? (
                             <>
@@ -124,7 +163,7 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     }
                                 >
                                     <LayoutDashboard aria-hidden="true" className="h-4 w-4 text-brand-text" />
-                                    <span className="sr-only sm:not-sr-only">Organizer</span>
+                                    <span className="sr-only sm:not-sr-only">{t('Organizer')}</span>
                                 </ButtonLink>
 
                                 <ButtonLink
@@ -140,7 +179,7 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     }
                                 >
                                     <UserCog aria-hidden="true" className="h-4 w-4 text-ink-muted" />
-                                    <span>Account</span>
+                                    <span>{t('Account')}</span>
                                 </ButtonLink>
 
                                 <ButtonLink
@@ -151,12 +190,12 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     className="text-sm"
                                 >
                                     <Plus aria-hidden="true" className="h-4 w-4" />
-                                    <span className="sr-only sm:not-sr-only">Host Event</span>
+                                    <span className="sr-only sm:not-sr-only">{t('Host Event')}</span>
                                 </ButtonLink>
 
                                 <ButtonLink href="/logout" method="post" as="button" variant="subtle" size="sm">
                                     <LogOut aria-hidden="true" className="h-3.5 w-3.5" />
-                                    <span className="sr-only md:not-sr-only">Sign Out</span>
+                                    <span className="sr-only md:not-sr-only">{t('Sign Out')}</span>
                                 </ButtonLink>
                             </>
                         ) : (
@@ -169,7 +208,7 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     className="text-sm"
                                 >
                                     <LogIn aria-hidden="true" className="h-4 w-4" />
-                                    <span>Sign In</span>
+                                    <span>{t('Sign In')}</span>
                                 </ButtonLink>
                                 <ButtonLink
                                     href="/events/create"
@@ -179,7 +218,7 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                                     className="hidden text-sm sm:inline-flex"
                                 >
                                     <Plus aria-hidden="true" className="h-4 w-4" />
-                                    <span>Host Event</span>
+                                    <span>{t('Host Event')}</span>
                                 </ButtonLink>
                             </>
                         )}
@@ -213,9 +252,11 @@ export default function AppLayout({ children, brandColor: brandColorOverride = n
                     <p>{siteName}</p>
                     <div className="flex flex-wrap items-center justify-center gap-4">
                         <Link href="/tickets/recover" className="text-ink-muted transition-colors hover:text-ink">
-                            Find my ticket
+                            {t('Find my ticket')}
                         </Link>
-                        {showPoweredBy && <span className="text-ink-subtle/80">Powered by TicketRS</span>}
+                        {showPoweredBy && (
+                            <span className="text-ink-subtle/80">{t('Powered by :brand', { brand: 'TicketRS' })}</span>
+                        )}
                     </div>
                 </div>
             </footer>

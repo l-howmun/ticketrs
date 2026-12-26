@@ -1,5 +1,6 @@
 import { ArrowRightLeft, Pencil } from 'lucide-react';
 
+import { useI18n } from '../lib/i18n';
 import { formatEventDate, type EventRecord, type TicketRecord, type TicketTier } from '../types/ticketing';
 import QrCode from './QrCode';
 import { Badge, Button, CopyButton } from './ui';
@@ -15,6 +16,7 @@ interface TicketPassProps {
 }
 
 export default function TicketPass({ ticket, index, event, tier, locale, onEdit, onTransfer }: TicketPassProps) {
+    const { t } = useI18n();
     const isMaskedTransferred = Boolean(ticket.is_transferred_away && !ticket.qr_payload);
     const hasTransfers = (ticket.transfer_count ?? 0) > 0;
 
@@ -23,16 +25,16 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
             <article className="ticket-pass relative flex flex-col overflow-hidden rounded-2xl border border-dashed border-line-strong bg-surface-inset">
                 <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 text-xs">
                     <span className="font-mono text-ink-muted tabular-nums">
-                        PASS #{index + 1} · {ticket.code}
+                        {t('PASS #:number · :code', { number: index + 1, code: ticket.code })}
                     </span>
-                    <Badge tone="info">Transferred</Badge>
+                    <Badge tone="info">{t('Transferred')}</Badge>
                 </div>
 
                 <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
                     <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-surface text-ink-muted">
                         <ArrowRightLeft className="h-5 w-5" />
                     </div>
-                    <h3 className="mt-4 text-base font-semibold text-ink">Pass transferred</h3>
+                    <h3 className="mt-4 text-base font-semibold text-ink">{t('Pass transferred')}</h3>
                     <p className="mt-1.5 text-sm text-ink-secondary">{ticket.attendee_name}</p>
                     <p className="font-mono text-xs text-ink-muted">{ticket.attendee_email}</p>
                     {ticket.transferred_at && (
@@ -41,8 +43,9 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
                         </p>
                     )}
                     <p className="mt-4 max-w-xs text-xs leading-relaxed text-ink-subtle">
-                        A fresh QR code and private pass link were emailed to the new holder. The previous QR pass has
-                        been revoked.
+                        {t(
+                            'A fresh QR code and private pass link were emailed to the new holder. The previous QR pass has been revoked.',
+                        )}
                     </p>
                 </div>
 
@@ -63,14 +66,14 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
         <article className="ticket-pass relative flex flex-col overflow-hidden rounded-2xl border border-line bg-surface-inset">
             <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-3 text-xs">
                 <span className="font-mono text-ink-muted tabular-nums">
-                    PASS #{index + 1} · {ticket.code}
+                    {t('PASS #:number · :code', { number: index + 1, code: ticket.code })}
                 </span>
                 <div className="flex items-center gap-1.5">
-                    {hasTransfers && <Badge tone="info">Transferred</Badge>}
+                    {hasTransfers && <Badge tone="info">{t('Transferred')}</Badge>}
                     {ticket.checked_in_at ? (
-                        <Badge tone="warning">Checked In</Badge>
+                        <Badge tone="warning">{t('Checked In')}</Badge>
                     ) : (
-                        <Badge tone="success">Valid Entry</Badge>
+                        <Badge tone="success">{t('Valid Entry')}</Badge>
                     )}
                 </div>
             </div>
@@ -101,9 +104,9 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
                 <div className="print-hide mt-4 w-full space-y-2">
                     <CopyButton
                         value={ticket.qr_payload}
-                        label="Copy Signed QR Token"
-                        copiedLabel="Copied signed TK1 token!"
-                        ariaLabel={`Copy signed QR token for pass ${ticket.code}`}
+                        label={t('Copy Signed QR Token')}
+                        copiedLabel={t('Copied signed TK1 token!')}
+                        ariaLabel={t('Copy signed QR token for pass :code', { code: ticket.code })}
                         variant="subtle"
                         size="sm"
                         fullWidth
@@ -115,13 +118,13 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
                             {onEdit && (
                                 <Button type="button" variant="ghost" size="xs" onClick={onEdit} className="flex-1">
                                     <Pencil className="h-3 w-3" />
-                                    <span>Edit Attendee</span>
+                                    <span>{t('Edit Attendee')}</span>
                                 </Button>
                             )}
                             {onTransfer && (
                                 <Button type="button" variant="ghost" size="xs" onClick={onTransfer} className="flex-1">
                                     <ArrowRightLeft className="h-3 w-3" />
-                                    <span>Transfer Pass</span>
+                                    <span>{t('Transfer Pass')}</span>
                                 </Button>
                             )}
                         </div>

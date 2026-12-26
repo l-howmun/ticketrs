@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use laravel::auth::Auth;
 use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::prelude::*;
 use laravel::url;
 use laravel::validation::{ValidRequest, invalid};
@@ -85,34 +86,34 @@ pub async fn store(
         Ok(order) => order,
         Err(ReserveError::EventNotPublished) => return Err(laravel::abort(404)),
         Err(ReserveError::SoldOut) => {
-            invalid!(quantity => "Sold out — not enough tickets left in this tier.");
+            invalid!(quantity => lang::get!("Sold out — not enough tickets left in this tier."));
         }
         Err(ReserveError::AddonSoldOut(name)) => {
-            invalid!(addons => format!("Not enough stock remaining for add-on '{name}'."));
+            invalid!(addons => lang::get!("Not enough stock remaining for add-on ':name'.", name = name));
         }
         Err(ReserveError::ExceedsOrderLimit(max)) => {
-            invalid!(quantity => format!("Maximum {max} tickets per order for this tier."));
+            invalid!(quantity => lang::get!("Maximum :max tickets per order for this tier.", max = max));
         }
         Err(ReserveError::TooManyPendingHolds) => {
-            invalid!(buyer_email => "You already have active pending holds for this event. Complete or cancel one before reserving more.");
+            invalid!(buyer_email => lang::get!("You already have active pending holds for this event. Complete or cancel one before reserving more."));
         }
         Err(ReserveError::TooManyHoldsFromNetwork) => {
-            invalid!(buyer_email => "Too many unpaid reservations from your network for this event. Complete or cancel one before reserving more.");
+            invalid!(buyer_email => lang::get!("Too many unpaid reservations from your network for this event. Complete or cancel one before reserving more."));
         }
         Err(ReserveError::FreeOrderLimitReached) => {
-            invalid!(buyer_email => "You've already claimed the maximum number of free tickets for this event.");
+            invalid!(buyer_email => lang::get!("You've already claimed the maximum number of free tickets for this event."));
         }
         Err(ReserveError::AccessCodeRequired) => {
-            invalid!(access_code => "A valid access code is required to reserve this invite-only ticket tier.");
+            invalid!(access_code => lang::get!("A valid access code is required to reserve this invite-only ticket tier."));
         }
         Err(ReserveError::SalesNotStarted) => {
-            invalid!(ticket_tier_id => "Ticket sales for this tier have not started yet.");
+            invalid!(ticket_tier_id => lang::get!("Ticket sales for this tier have not started yet."));
         }
         Err(ReserveError::SalesEnded) => {
-            invalid!(ticket_tier_id => "Ticket sales for this tier have ended.");
+            invalid!(ticket_tier_id => lang::get!("Ticket sales for this tier have ended."));
         }
         Err(ReserveError::TierNotFound) => {
-            invalid!(ticket_tier_id => "Selected ticket tier was not found for this event.");
+            invalid!(ticket_tier_id => lang::get!("Selected ticket tier was not found for this event."));
         }
         Err(ReserveError::InvalidPromoCode(message)) => {
             invalid!(promo_code => message);
@@ -124,16 +125,19 @@ pub async fn store(
 
     if order.is_paid() {
         let message = if order.discount_sen > 0 {
-            "Promo code applied — your complimentary tickets are confirmed! Your QR pass is ready."
+            lang::get!("Promo code applied — your complimentary tickets are confirmed! Your QR pass is ready.")
         } else {
-            "Free tickets confirmed immediately! Your QR pass is ready."
+            lang::get!("Free tickets confirmed immediately! Your QR pass is ready.")
         };
         inertia::flash("toast", message)?;
     } else {
         let hold_label = format_hold_duration(ticketing.hold_seconds);
         inertia::flash(
             "toast",
-            format!("Tickets atomically reserved! Complete payment before the {hold_label} hold expires."),
+            lang::get!(
+                "Tickets atomically reserved! Complete payment before the :duration hold expires.",
+                duration = hold_label
+            ),
         )?;
     }
 
@@ -142,9 +146,9 @@ pub async fn store(
 
 fn format_hold_duration(seconds: i64) -> String {
     if seconds > 0 && seconds % 60 == 0 {
-        format!("{}-minute", seconds / 60)
+        lang::get!(":count-minute", count = seconds / 60)
     } else {
-        format!("{}-second", seconds.max(1))
+        lang::get!(":count-second", count = seconds.max(1))
     }
 }
 

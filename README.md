@@ -199,6 +199,7 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `APP_NAME` | `TicketRS` | Brand name across headers, titles, OpenGraph, and emails |
+| `APP_LOCALE` / `APP_FALLBACK_LOCALE` | `en` / `en` | Default and fallback language for the public box office and emails (`lang/en.json`, `lang/ms.json`, plus any community `lang/<locale>.json`) |
 | `APP_URL` | `http://localhost:8000` | Public canonical HTTPS URL (used for signed links, OAuth, and `og:image`) |
 | `DB_CONNECTION` / `DATABASE_URL` | `sqlite` (`WAL`) | Built-in SQLite WAL or PostgreSQL (`DB_CONNECTION=postgres`) |
 | `TICKET_EMBEDDED_WORKER` | `true` | Supervise `queue:work` alongside `serve` (set `false` for multi-replica or dedicated worker setups) |
@@ -224,9 +225,11 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `TRUSTED_PROXIES` | *(unset)* | Reverse proxy IPs/CIDRs (or `*`) so rate limiters see real client IPs behind Caddy/nginx |
 | `GOOGLE_*` / `GITHUB_*` / `MICROSOFT_*` | *(optional)* | OAuth client ID &amp; secret pairs; social sign-in buttons appear automatically when set |
 
-### White-Label Re-Branding
+### White-Label Re-Branding &amp; Localization
 
-Set `TICKET_BRAND_COLOR="#6366f1"` (any valid `#RRGGBB` hex color) and `TICKET_SHOW_POWERED_BY=false` in `.env` to re-skin a running container immediately with zero rebuild. For full static customization, override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets.
+Set `TICKET_BRAND_COLOR="#6366f1"` (any valid `#RRGGBB` hex color) and `TICKET_SHOW_POWERED_BY=false` in `.env` to re-skin a running container immediately with zero rebuild. Organizers can also pick their own per-organizer brand accent color in `/dashboard/account`. For full static customization, override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets.
+
+TicketRS ships with English (`lang/en.json`) and Bahasa Melayu (`lang/ms.json`) translations for the public box office and transactional emails, negotiated automatically via `Accept-Language` or switched via `POST /locale` (stored in an encrypted cookie so signed pass URLs remain valid). Drop additional `lang/<locale>.json` files into `lang/` to add community languages.
 
 ---
 

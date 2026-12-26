@@ -2,25 +2,25 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>Your {{ app_name }} passes</h1>
-    <p>Here are the direct links to the confirmed paid passes associated with <strong>{{ email }}</strong>.</p>
+    <h1>{{ __("Your :app_name passes", app_name=app_name) }}</h1>
+    <p>{{ __("Here are the direct links to the confirmed paid passes associated with :email.", email=email) }}</p>
 
     {% for item in orders %}
         {% call mail.panel() %}
             <strong>{{ item.event_title }}</strong><br>
-            <strong>When:</strong> {{ item.event_date }}<br>
-            <strong>Where:</strong> {{ item.venue_location }}<br>
-            <strong>Order Ref:</strong> {{ item.order_reference }} &middot; {{ item.quantity }} ticket(s) &middot; {{ item.total_display }}<br>
-            <a href="{{ item.pass_url }}">Open QR Pass</a>
+            <strong>{{ __("When:") }}</strong> {{ item.event_date }}<br>
+            <strong>{{ __("Where:") }}</strong> {{ item.venue_location }}<br>
+            <strong>{{ __("Order Ref:") }}</strong> {{ item.order_reference }} &middot; {{ __(":count ticket(s)", count=item.quantity) }} &middot; {{ item.total_display }}<br>
+            <a href="{{ item.pass_url }}">{{ __("Open QR Pass") }}</a>
         {% endcall %}
     {% endfor %}
 
-    <p>If you didn't request these ticket links, you can safely ignore this email.</p>
+    <p>{{ __("If you didn't request these ticket links, you can safely ignore this email.") }}</p>
 {% endblock %}
 
 {% block subcopy %}
     {% call mail.subcopy() %}
-        Direct pass links:
+        {{ __("Direct pass links:") }}
         {% for item in orders %}
             <br>{{ item.order_reference }}: <a href="{{ item.pass_url }}">{{ item.pass_url }}</a>
         {% endfor %}

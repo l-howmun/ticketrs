@@ -31,6 +31,7 @@ import {
 import RegistrationQuestionsFields from '../../components/RegistrationQuestionsFields';
 import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel, Select } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { useI18n } from '../../lib/i18n';
 import {
     formatEventDate,
     formatEventSchedule,
@@ -113,7 +114,7 @@ export default function Show({
     attendance,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
-    const locale = props.site?.defaultLocale ?? 'en-MY';
+    const { t, intlLocale: locale } = useI18n();
 
     const [unlockedTiers, setUnlockedTiers] = useState<TicketTier[]>([]);
     const [unlockedCodeByTierId, setUnlockedCodeByTierId] = useState<Record<number, string>>({});
@@ -471,23 +472,26 @@ export default function Show({
                     className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                    <span>All events</span>
+                    <span>{t('All events')}</span>
                 </Link>
 
                 {canManage && (
                     <div className="flex flex-wrap items-center gap-2">
                         <ButtonLink href={`/dashboard/events/${event.slug}/edit`} variant="subtle" size="sm">
                             <Pencil className="h-3.5 w-3.5" />
-                            <span>Edit Event</span>
+                            <span>{t('Edit Event')}</span>
                         </ButtonLink>
                         <ButtonLink href={`/dashboard/events/${event.slug}`} variant="secondary" size="sm">
                             <SlidersHorizontal className="h-3.5 w-3.5" />
-                            <span>Manage Event</span>
+                            <span>{t('Manage Event')}</span>
                         </ButtonLink>
                         <ButtonLink href={`/events/${event.slug}/scanner`} variant="brand-outline" size="sm">
                             <QrCode className="h-3.5 w-3.5" />
                             <span className="tabular-nums">
-                                Door Scanner ({attendance.checkedIn}/{attendance.issued})
+                                {t('Door Scanner (:checkedIn/:issued)', {
+                                    checkedIn: attendance.checkedIn,
+                                    issued: attendance.issued,
+                                })}
                             </span>
                         </ButtonLink>
                     </div>
@@ -496,8 +500,9 @@ export default function Show({
 
             {!event.published && (
                 <Banner tone="warning" className="mb-6">
-                    This event is currently a <strong>Draft (Unpublished)</strong>. Guests cannot view this page or
-                    reserve tickets until you publish it.
+                    {t(
+                        'This event is currently a Draft (Unpublished). Guests cannot view this page or reserve tickets until you publish it.',
+                    )}
                 </Banner>
             )}
 
@@ -522,14 +527,16 @@ export default function Show({
                             <div className="flex flex-wrap items-center gap-2">
                                 {!event.published && (
                                     <Badge tone="warning" size="md">
-                                        Draft
+                                        {t('Draft')}
                                     </Badge>
                                 )}
                                 <Badge tone="brand" size="md">
                                     {event.city}
                                 </Badge>
                                 <Badge tone="neutral" size="md" mono>
-                                    {event.is_free ? 'Free RSVP' : `Payment: ${event.payment_provider}`}
+                                    {event.is_free
+                                        ? t('Free RSVP')
+                                        : t('Payment: :provider', { provider: event.payment_provider })}
                                 </Badge>
                                 {capacityInfo.maxCapacity !== null && (
                                     <Badge
@@ -538,8 +545,11 @@ export default function Show({
                                         mono
                                     >
                                         {capacityInfo.sharedRemaining === 0
-                                            ? 'Venue Cap Reached'
-                                            : `${capacityInfo.sharedRemaining} of ${capacityInfo.maxCapacity} venue seats left`}
+                                            ? t('Venue Cap Reached')
+                                            : t(':remaining of :max venue seats left', {
+                                                  remaining: capacityInfo.sharedRemaining ?? 0,
+                                                  max: capacityInfo.maxCapacity,
+                                              })}
                                     </Badge>
                                 )}
                             </div>
@@ -551,13 +561,13 @@ export default function Show({
                             <div className="mt-6 grid gap-3 border-t border-line pt-6 sm:grid-cols-3">
                                 <InfoItem
                                     icon={Calendar}
-                                    label={`When (${event.timezone})`}
+                                    label={t('When (:timezone)', { timezone: event.timezone })}
                                     value={formatEventSchedule(event.starts_at, event.ends_at, event.timezone, locale)}
                                 />
-                                <InfoItem icon={MapPin} label="Venue" value={event.venue} />
+                                <InfoItem icon={MapPin} label={t('Venue')} value={event.venue} />
                                 <InfoItem
                                     icon={ShieldCheck}
-                                    label="Organizer"
+                                    label={t('Organizer')}
                                     value={
                                         organizerProfile ? (
                                             <Link
@@ -580,7 +590,7 @@ export default function Show({
                             <form onSubmit={handleUnlockSubmit} className="space-y-2">
                                 <div className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
                                     <KeyRound aria-hidden="true" className="h-3.5 w-3.5 text-brand-text" />
-                                    <span>Have an access code?</span>
+                                    <span>{t('Have an access code?')}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <Input
@@ -594,7 +604,7 @@ export default function Show({
                                         maxLength={40}
                                         value={accessInput}
                                         onChange={(e) => setAccessInput(e.target.value.toUpperCase())}
-                                        placeholder="Enter invite-only access code"
+                                        placeholder={t('Enter invite-only access code')}
                                     />
                                     <Button
                                         type="submit"
@@ -602,7 +612,7 @@ export default function Show({
                                         size="sm"
                                         disabled={unlockLoading || !accessInput.trim()}
                                     >
-                                        {unlockLoading ? 'Checking...' : 'Unlock'}
+                                        {unlockLoading ? t('Checking...') : t('Unlock')}
                                     </Button>
                                 </div>
                                 {unlockFeedback && (
@@ -620,16 +630,19 @@ export default function Show({
                     )}
 
                     <div className="space-y-3" role="group" aria-labelledby="ticket-tier-heading">
-                        <SectionLabel id="ticket-tier-heading">Select Ticket Tier</SectionLabel>
+                        <SectionLabel id="ticket-tier-heading">{t('Select Ticket Tier')}</SectionLabel>
 
                         {capacityInfo.maxCapacity !== null &&
                             capacityInfo.sharedRemaining !== null &&
                             capacityInfo.sharedRemaining > 0 && (
                                 <Banner tone="neutral" className="text-xs">
-                                    Shared venue capacity: tickets across all tiers draw from a combined limit of{' '}
-                                    <span className="font-mono tabular-nums">{capacityInfo.maxCapacity}</span> seats (
-                                    <span className="font-mono tabular-nums">{capacityInfo.sharedRemaining}</span>{' '}
-                                    remaining).
+                                    {t(
+                                        'Shared venue capacity: tickets across all tiers draw from a combined limit of :max seats (:remaining remaining).',
+                                        {
+                                            max: capacityInfo.maxCapacity,
+                                            remaining: capacityInfo.sharedRemaining,
+                                        },
+                                    )}
                                 </Banner>
                             )}
 
@@ -638,13 +651,13 @@ export default function Show({
                                 <Lock aria-hidden="true" className="mx-auto h-5 w-5 text-ink-subtle" />
                                 <p className="mt-2 text-sm font-medium text-ink">
                                     {capacityInfo.hasHiddenTiers
-                                        ? 'Invite-only ticket tiers'
-                                        : 'No ticket tiers are currently listed.'}
+                                        ? t('Invite-only ticket tiers')
+                                        : t('No ticket tiers are currently listed.')}
                                 </p>
                                 <p className="mt-1 text-xs text-ink-muted">
                                     {capacityInfo.hasHiddenTiers
-                                        ? 'Enter your access code above to reveal available passes.'
-                                        : 'Check back soon for ticket availability.'}
+                                        ? t('Enter your access code above to reveal available passes.')
+                                        : t('Check back soon for ticket availability.')}
                                 </p>
                             </Card>
                         ) : (
@@ -677,12 +690,18 @@ export default function Show({
                                                     {tier.is_hidden && (
                                                         <Badge tone="warning">
                                                             <Lock className="mr-1 h-2.5 w-2.5" />
-                                                            Invite-Only
+                                                            {t('Invite-Only')}
                                                         </Badge>
                                                     )}
-                                                    {status === 'scheduled' && <Badge tone="info">Starts Soon</Badge>}
-                                                    {status === 'ended' && <Badge tone="neutral">Sales Ended</Badge>}
-                                                    {status === 'sold_out' && <Badge tone="danger">Sold Out</Badge>}
+                                                    {status === 'scheduled' && (
+                                                        <Badge tone="info">{t('Starts Soon')}</Badge>
+                                                    )}
+                                                    {status === 'ended' && (
+                                                        <Badge tone="neutral">{t('Sales Ended')}</Badge>
+                                                    )}
+                                                    {status === 'sold_out' && (
+                                                        <Badge tone="danger">{t('Sold Out')}</Badge>
+                                                    )}
                                                     {selected && !unavailable && (
                                                         <CheckCircle2
                                                             aria-hidden="true"
@@ -695,26 +714,47 @@ export default function Show({
                                                 )}
                                                 <p className="mt-2 font-mono text-xs text-ink-subtle tabular-nums">
                                                     {status === 'sold_out'
-                                                        ? 'SOLD OUT'
+                                                        ? t('SOLD OUT')
                                                         : status === 'scheduled' && tier.sales_start_at
-                                                          ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
+                                                          ? t('Opens :date', {
+                                                                date: formatEventDate(
+                                                                    tier.sales_start_at,
+                                                                    locale,
+                                                                    event.timezone,
+                                                                ),
+                                                            })
                                                           : status === 'ended' && tier.sales_end_at
-                                                            ? `Ended ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
-                                                            : `${tier.remaining} of ${tier.capacity} left · max ${tier.max_per_order}/order`}
+                                                            ? t('Ended :date', {
+                                                                  date: formatEventDate(
+                                                                      tier.sales_end_at,
+                                                                      locale,
+                                                                      event.timezone,
+                                                                  ),
+                                                              })
+                                                            : t(':remaining of :capacity left · max :max/order', {
+                                                                  remaining: tier.remaining,
+                                                                  capacity: tier.capacity,
+                                                                  max: tier.max_per_order,
+                                                              })}
                                                 </p>
                                                 {status === 'on_sale' && tier.sales_end_at && (
                                                     <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
                                                         <CalendarClock aria-hidden="true" className="h-3 w-3" />
                                                         <span>
-                                                            Ends{' '}
-                                                            {formatEventDate(tier.sales_end_at, locale, event.timezone)}
+                                                            {t('Ends :date', {
+                                                                date: formatEventDate(
+                                                                    tier.sales_end_at,
+                                                                    locale,
+                                                                    event.timezone,
+                                                                ),
+                                                            })}
                                                         </span>
                                                     </p>
                                                 )}
                                             </div>
 
                                             <div className="text-right font-mono text-lg font-semibold text-brand-text tabular-nums">
-                                                {formatMoney(tier.price_sen, event.currency, locale)}
+                                                {formatMoney(tier.price_sen, event.currency, locale, t('FREE'))}
                                             </div>
                                         </div>
                                     </button>
@@ -727,7 +767,7 @@ export default function Show({
                         <Card padding="md" className="p-5">
                             <div className="flex items-center gap-2">
                                 <Repeat aria-hidden="true" className="h-4 w-4 text-brand-text" />
-                                <SectionLabel>More Dates in This Series</SectionLabel>
+                                <SectionLabel>{t('More Dates in This Series')}</SectionLabel>
                             </div>
                             <div className="mt-3 divide-y divide-line/80">
                                 {seriesEvents.map((item) => (
@@ -750,7 +790,7 @@ export default function Show({
                                             </div>
                                         </div>
                                         <span className="shrink-0 font-mono text-[11px] text-brand-text">
-                                            View Date →
+                                            {t('View Date →')}
                                         </span>
                                     </Link>
                                 ))}
@@ -765,11 +805,12 @@ export default function Show({
                             <div className="space-y-3">
                                 <div className="flex items-center gap-2 text-ink">
                                     <KeyRound aria-hidden="true" className="h-5 w-5 text-brand-text" />
-                                    <h2 className="text-lg font-semibold">Invite-Only Access</h2>
+                                    <h2 className="text-lg font-semibold">{t('Invite-Only Access')}</h2>
                                 </div>
                                 <p className="text-xs leading-relaxed text-ink-muted">
-                                    Ticket registration for this event requires an access code. Enter your code on the
-                                    left to unlock available tiers and complete checkout.
+                                    {t(
+                                        'Ticket registration for this event requires an access code. Enter your code on the left to unlock available tiers and complete checkout.',
+                                    )}
                                 </p>
                             </div>
                         ) : showSalesOpenSoon ? (
@@ -777,14 +818,17 @@ export default function Show({
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-ink">
                                         <CalendarClock aria-hidden="true" className="h-5 w-5 text-brand-text" />
-                                        <h2 className="text-lg font-semibold">Sales Open Soon</h2>
+                                        <h2 className="text-lg font-semibold">{t('Sales Open Soon')}</h2>
                                     </div>
-                                    <Badge tone="info">Scheduled</Badge>
+                                    <Badge tone="info">{t('Starts Soon')}</Badge>
                                 </div>
                                 <p className="text-xs leading-relaxed text-ink-muted">
                                     {earliestStartAt
-                                        ? `Ticket sales open on ${formatEventDate(earliestStartAt, locale, event.timezone)} (${event.timezone}).`
-                                        : 'Ticket sales have not opened yet. Check back soon.'}
+                                        ? t('Ticket sales open on :date (:timezone).', {
+                                              date: formatEventDate(earliestStartAt, locale, event.timezone),
+                                              timezone: event.timezone,
+                                          })
+                                        : t('Ticket sales have not opened yet. Check back soon.')}
                                 </p>
                             </div>
                         ) : allEnded ? (
@@ -792,12 +836,12 @@ export default function Show({
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-ink">
                                         <CalendarClock aria-hidden="true" className="h-5 w-5 text-ink-subtle" />
-                                        <h2 className="text-lg font-semibold">Ticket Sales Closed</h2>
+                                        <h2 className="text-lg font-semibold">{t('Ticket Sales Closed')}</h2>
                                     </div>
-                                    <Badge tone="neutral">Ended</Badge>
+                                    <Badge tone="neutral">{t('Ended')}</Badge>
                                 </div>
                                 <p className="text-xs leading-relaxed text-ink-muted">
-                                    The sales window for all listed ticket tiers has ended.
+                                    {t('The sales window for all listed ticket tiers has ended.')}
                                 </p>
                             </div>
                         ) : isCompletelySoldOut ? (
@@ -805,15 +849,16 @@ export default function Show({
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2 text-ink">
                                         <Bell aria-hidden="true" className="h-5 w-5 text-brand-text" />
-                                        <h2 className="text-lg font-semibold">Join Waitlist</h2>
+                                        <h2 className="text-lg font-semibold">{t('Join Waitlist')}</h2>
                                     </div>
                                     <Badge tone="danger" mono>
-                                        Sold Out
+                                        {t('Sold Out')}
                                     </Badge>
                                 </div>
                                 <p className="mt-1 text-xs text-ink-muted">
-                                    All tickets are currently claimed. Leave your details and we&apos;ll email you the
-                                    moment seats reopen.
+                                    {t(
+                                        "All tickets are currently claimed. Leave your details and we'll email you the moment seats reopen.",
+                                    )}
                                 </p>
 
                                 {event.published ? (
@@ -821,7 +866,7 @@ export default function Show({
                                         <div className="mt-5 space-y-4">
                                             <Field
                                                 id="waitlist-name"
-                                                label="Full Name"
+                                                label={t('Full Name')}
                                                 error={waitlistForm.errors.name}
                                             >
                                                 <Input
@@ -840,7 +885,7 @@ export default function Show({
 
                                             <Field
                                                 id="waitlist-email"
-                                                label="Email Address"
+                                                label={t('Email Address')}
                                                 error={waitlistForm.errors.email}
                                             >
                                                 <Input
@@ -861,7 +906,7 @@ export default function Show({
 
                                             {publicWaitlistTiers.length > 1 && (
                                                 <Field
-                                                    label="Preferred Tier (optional)"
+                                                    label={t('Preferred Tier (optional)')}
                                                     error={waitlistForm.errors.ticket_tier_id}
                                                 >
                                                     <Select
@@ -871,11 +916,17 @@ export default function Show({
                                                             waitlistForm.setData('ticket_tier_id', e.target.value)
                                                         }
                                                     >
-                                                        <option value="">Any tier</option>
+                                                        <option value="">{t('Any tier')}</option>
                                                         {publicWaitlistTiers.map((tier) => (
                                                             <option key={tier.id} value={String(tier.id)}>
                                                                 {tier.name} (
-                                                                {formatMoney(tier.price_sen, event.currency, locale)})
+                                                                {formatMoney(
+                                                                    tier.price_sen,
+                                                                    event.currency,
+                                                                    locale,
+                                                                    t('FREE'),
+                                                                )}
+                                                                )
                                                             </option>
                                                         ))}
                                                     </Select>
@@ -891,12 +942,14 @@ export default function Show({
                                             className="mt-5"
                                         >
                                             <Bell className="h-4 w-4" />
-                                            <span>{waitlistForm.processing ? 'Joining...' : 'Join Waitlist'}</span>
+                                            <span>
+                                                {waitlistForm.processing ? t('Joining...') : t('Join Waitlist')}
+                                            </span>
                                         </Button>
                                     </>
                                 ) : (
                                     <Banner tone="warning" className="mt-5">
-                                        Waitlist signups open once this draft event is published.
+                                        {t('Waitlist signups open once this draft event is published.')}
                                     </Banner>
                                 )}
                             </form>
@@ -905,13 +958,13 @@ export default function Show({
                                 <div className="flex items-center gap-2 text-ink">
                                     <Ticket aria-hidden="true" className="h-5 w-5 text-brand-text" />
                                     <h2 className="text-lg font-semibold">
-                                        {totalSen === 0 ? 'Claim Free Pass' : 'Reserve Tickets'}
+                                        {totalSen === 0 ? t('Claim Free Pass') : t('Reserve Tickets')}
                                     </h2>
                                 </div>
                                 <p className="mt-1 text-xs text-ink-muted">
                                     {totalSen === 0
-                                        ? 'No account needed — get your HMAC-signed QR pass immediately.'
-                                        : 'Seats lock atomically with a 10-minute Durable Workflow hold.'}
+                                        ? t('No account needed — get your HMAC-signed QR pass immediately.')
+                                        : t('Seats lock atomically with a 10-minute Durable Workflow hold.')}
                                 </p>
 
                                 {formErrors.access_code && (
@@ -923,7 +976,7 @@ export default function Show({
                                 <div className="mt-5 space-y-4">
                                     <Field
                                         id="checkout-buyer-name"
-                                        label="Full Name (printed on QR pass)"
+                                        label={t('Full Name (printed on QR pass)')}
                                         error={errors.buyer_name}
                                     >
                                         <Input
@@ -939,7 +992,11 @@ export default function Show({
                                         />
                                     </Field>
 
-                                    <Field id="checkout-buyer-email" label="Email Address" error={errors.buyer_email}>
+                                    <Field
+                                        id="checkout-buyer-email"
+                                        label={t('Email Address')}
+                                        error={errors.buyer_email}
+                                    >
                                         <Input
                                             name="buyer_email"
                                             type="email"
@@ -957,7 +1014,7 @@ export default function Show({
 
                                     <Field
                                         id="checkout-quantity"
-                                        label="Quantity"
+                                        label={t('Quantity')}
                                         error={errors.quantity ?? errors.ticket_tier_id}
                                     >
                                         <Input
@@ -979,7 +1036,7 @@ export default function Show({
                                     {subtotalSen > 0 && (
                                         <Field
                                             id="checkout-promo-code"
-                                            label="Promo Code (Optional)"
+                                            label={t('Promo Code (Optional)')}
                                             error={formErrors.promo_code}
                                         >
                                             <div className="flex items-center gap-2">
@@ -1019,7 +1076,7 @@ export default function Show({
                                                         onClick={clearPromo}
                                                     >
                                                         <X className="h-3.5 w-3.5" />
-                                                        <span>Remove</span>
+                                                        <span>{t('Remove')}</span>
                                                     </Button>
                                                 ) : (
                                                     <Button
@@ -1038,7 +1095,7 @@ export default function Show({
                                                         }}
                                                     >
                                                         <Tag className="h-3.5 w-3.5" />
-                                                        <span>{promoLoading ? 'Checking...' : 'Apply'}</span>
+                                                        <span>{promoLoading ? t('Checking...') : t('Apply')}</span>
                                                     </Button>
                                                 )}
                                             </div>
@@ -1065,7 +1122,7 @@ export default function Show({
                                     {addons.length > 0 && (
                                         <div className="space-y-2.5 border-t border-line pt-4">
                                             <div className="text-xs font-medium text-ink-secondary">
-                                                Optional Add-Ons
+                                                {t('Optional Add-Ons')}
                                             </div>
                                             <div className="space-y-2">
                                                 {addons.map((addon) => {
@@ -1093,16 +1150,17 @@ export default function Show({
                                                                         </span>
                                                                         <span className="font-mono text-xs font-semibold text-brand-text tabular-nums">
                                                                             {addon.price_sen === 0
-                                                                                ? 'Free'
+                                                                                ? t('Free')
                                                                                 : formatMoney(
                                                                                       addon.price_sen,
                                                                                       event.currency,
                                                                                       locale,
+                                                                                      t('FREE'),
                                                                                   )}
                                                                         </span>
                                                                         {soldOut && (
                                                                             <Badge tone="danger" size="sm">
-                                                                                Sold Out
+                                                                                {t('Sold Out')}
                                                                             </Badge>
                                                                         )}
                                                                     </div>
@@ -1113,7 +1171,9 @@ export default function Show({
                                                                     )}
                                                                     {addon.capacity !== null && !soldOut && (
                                                                         <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
-                                                                            {addon.remaining} left
+                                                                            {t(':remaining left', {
+                                                                                remaining: addon.remaining ?? 0,
+                                                                            })}
                                                                         </p>
                                                                     )}
                                                                 </div>
@@ -1123,7 +1183,9 @@ export default function Show({
                                                                         variant="subtle"
                                                                         size="xs"
                                                                         disabled={currentQty <= 0}
-                                                                        aria-label={`Remove one ${addon.name}`}
+                                                                        aria-label={t('Remove one :name', {
+                                                                            name: addon.name,
+                                                                        })}
                                                                         onClick={() =>
                                                                             setAddonQuantity(addon.id, currentQty - 1)
                                                                         }
@@ -1138,7 +1200,9 @@ export default function Show({
                                                                         variant="secondary"
                                                                         size="xs"
                                                                         disabled={soldOut || currentQty >= maxAddonQty}
-                                                                        aria-label={`Add one ${addon.name}`}
+                                                                        aria-label={t('Add one :name', {
+                                                                            name: addon.name,
+                                                                        })}
                                                                         onClick={() =>
                                                                             setAddonQuantity(addon.id, currentQty + 1)
                                                                         }
@@ -1166,36 +1230,38 @@ export default function Show({
                                 <Card variant="inset" padding="sm" className="mt-6">
                                     <div className="flex items-center justify-between text-xs text-ink-muted">
                                         <span>
-                                            {selectedTier?.name ?? 'Ticket'} × {data.quantity}
+                                            {selectedTier?.name ?? t('Ticket')} × {data.quantity}
                                         </span>
                                         <span className="font-mono tabular-nums">
-                                            {formatMoney(subtotalSen, event.currency, locale)}
+                                            {formatMoney(subtotalSen, event.currency, locale, t('FREE'))}
                                         </span>
                                     </div>
                                     {appliedPromoCode && appliedDiscountSen > 0 && (
                                         <div className="mt-2 flex items-center justify-between text-xs text-brand-text">
-                                            <span className="font-mono">Promo ({appliedPromoCode})</span>
+                                            <span className="font-mono">
+                                                {t('Promo (:code)', { code: appliedPromoCode })}
+                                            </span>
                                             <span className="font-mono tabular-nums">
-                                                −{formatMoney(appliedDiscountSen, event.currency, locale)}
+                                                −{formatMoney(appliedDiscountSen, event.currency, locale, t('FREE'))}
                                             </span>
                                         </div>
                                     )}
                                     {addonsTotalSen > 0 && (
                                         <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
-                                            <span>Add-Ons</span>
+                                            <span>{t('Add-Ons')}</span>
                                             <span className="font-mono tabular-nums">
-                                                {formatMoney(addonsTotalSen, event.currency, locale)}
+                                                {formatMoney(addonsTotalSen, event.currency, locale, t('FREE'))}
                                             </span>
                                         </div>
                                     )}
                                     <div className="mt-2 flex items-center justify-between text-xs text-ink-subtle">
-                                        <span>Platform Fee</span>
+                                        <span>{t('Platform Fee')}</span>
                                         <span className="font-mono text-brand-text tabular-nums">0%</span>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
-                                        <span className="text-sm font-medium text-ink">Total</span>
+                                        <span className="text-sm font-medium text-ink">{t('Total')}</span>
                                         <span className="font-mono text-xl font-semibold text-ink tabular-nums">
-                                            {formatMoney(totalSen, event.currency, locale)}
+                                            {formatMoney(totalSen, event.currency, locale, t('FREE'))}
                                         </span>
                                     </div>
                                 </Card>
@@ -1208,16 +1274,16 @@ export default function Show({
                                     className="mt-5"
                                 >
                                     {!selectedTier || selectedTierStatus === 'sold_out'
-                                        ? 'Sold Out'
+                                        ? t('Sold Out')
                                         : selectedTierStatus === 'scheduled'
-                                          ? 'Sales Open Soon'
+                                          ? t('Sales Open Soon')
                                           : selectedTierStatus === 'ended'
-                                            ? 'Sales Ended'
+                                            ? t('Sales Ended')
                                             : processing
-                                              ? 'Locking seats...'
+                                              ? t('Locking seats...')
                                               : totalSen === 0
-                                                ? 'Claim Free QR Tickets'
-                                                : 'Hold Tickets for 10 Minutes'}
+                                                ? t('Claim Free QR Tickets')
+                                                : t('Hold Tickets for 10 Minutes')}
                                 </Button>
                             </form>
                         )}

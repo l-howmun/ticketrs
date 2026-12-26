@@ -32,6 +32,7 @@ COPY --from=builder /app/target/release/ticketrs ./ticketrs
 COPY public ./public
 COPY --from=frontend /app/public/build ./public/build
 COPY resources/views ./resources/views
+COPY lang ./lang
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod 0755 ./docker-entrypoint.sh \
     && mkdir -p storage/app storage/logs \

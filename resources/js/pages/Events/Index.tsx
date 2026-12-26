@@ -14,6 +14,7 @@ import {
     StatCard,
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { useI18n, type TranslationParams } from '../../lib/i18n';
 import { formatEventSchedule, formatMoney, type EventCard, type SharedPageProps } from '../../types/ticketing';
 
 interface Stats {
@@ -36,11 +37,13 @@ function EventCardItem({
     locale,
     isPast,
     index,
+    t,
 }: {
     event: EventCard;
     locale: string;
     isPast: boolean;
     index: number;
+    t: (key: string, params?: TranslationParams) => string;
 }) {
     const sold = Math.max(0, event.total_capacity - event.total_remaining);
     const pct = event.total_capacity > 0 ? Math.min(100, Math.round((sold / event.total_capacity) * 100)) : 0;
@@ -83,12 +86,14 @@ function EventCardItem({
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                             <Badge tone="neutral">{event.city}</Badge>
-                            {isPast && <Badge tone="neutral">Ended</Badge>}
+                            {isPast && <Badge tone="neutral">{t('Ended')}</Badge>}
                         </div>
                         <span className="font-mono text-xs font-semibold text-brand-text tabular-nums">
                             {event.is_free || event.min_price_sen === 0
-                                ? 'FREE RSVP'
-                                : `From ${formatMoney(event.min_price_sen, event.currency, locale)}`}
+                                ? t('FREE RSVP')
+                                : t('From :price', {
+                                      price: formatMoney(event.min_price_sen, event.currency, locale, t('FREE')),
+                                  })}
                         </span>
                     </div>
 
@@ -114,7 +119,7 @@ function EventCardItem({
                         <div className="flex items-center gap-2">
                             <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-ink-subtle" />
                             <span>
-                                By{' '}
+                                {t('By')}{' '}
                                 {event.organizer_handle ? (
                                     <Link
                                         href={`/o/${event.organizer_handle}`}
@@ -142,17 +147,20 @@ function EventCardItem({
                             }
                         >
                             {isPast
-                                ? 'Event ended'
+                                ? t('Event ended')
                                 : isSoldOut
-                                  ? 'Sold out'
-                                  : `${event.total_remaining} / ${event.total_capacity} left`}
+                                  ? t('Sold out')
+                                  : t(':remaining / :capacity left', {
+                                        remaining: event.total_remaining,
+                                        capacity: event.total_capacity,
+                                    })}
                         </span>
-                        <span className="font-mono text-ink-subtle">{pct}% claimed</span>
+                        <span className="font-mono text-ink-subtle">{t(':pct% claimed', { pct })}</span>
                     </div>
                     <progress
                         value={pct}
                         max={100}
-                        aria-label={`${pct}% of tickets claimed for ${event.title}`}
+                        aria-label={t(':pct% of tickets claimed for :title', { pct, title: event.title })}
                         className="capacity-progress block h-1.5 w-full"
                         style={
                             {
@@ -174,7 +182,7 @@ function EventCardItem({
                             fullWidth
                             className="font-semibold"
                         >
-                            {isPast || isSoldOut ? 'View Event' : event.is_free ? 'RSVP Free' : 'Get Tickets'}
+                            {isPast || isSoldOut ? t('View Event') : event.is_free ? t('RSVP Free') : t('Get Tickets')}
                         </ButtonLink>
                     </div>
                 </div>
@@ -185,8 +193,8 @@ function EventCardItem({
 
 export default function Index({ events, pastEvents, stats }: Props) {
     const { props } = usePage<SharedPageProps>();
+    const { t, intlLocale } = useI18n();
     const site = props.site;
-    const locale = site?.defaultLocale ?? 'en-MY';
     const siteName = site?.name ?? 'TicketRS';
 
     const [searchQuery, setSearchQuery] = useState('');
@@ -237,55 +245,66 @@ export default function Index({ events, pastEvents, stats }: Props) {
 
     return (
         <AppLayout>
-            <Head title={`${siteName} — Event Ticketing`} />
+            <Head title={t(':name — Event Ticketing', { name: siteName })} />
 
             <Card variant="hero" padding="lg" className="sm:p-10">
                 <div className="max-w-3xl">
                     <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-5xl">
-                        {siteName} — <span className="text-brand-text">simple, fast</span> event ticketing.
+                        {siteName} — <span className="text-brand-text">{t('simple, fast')}</span>{' '}
+                        {t('event ticketing.')}
                     </h1>
 
                     <p className="mt-4 max-w-2xl text-base leading-relaxed text-ink-muted">
-                        {site?.tagline ?? 'Reserve your spot online and get your QR pass delivered instantly.'}
+                        {site?.tagline ?? t('Reserve your spot online and get your QR pass delivered instantly.')}
                     </p>
 
                     <div className="mt-6 flex flex-wrap gap-3">
                         <ButtonAnchor href="#events-grid" variant="primary" size="md">
-                            Browse Upcoming Events
+                            {t('Browse Upcoming Events')}
                         </ButtonAnchor>
                         <ButtonLink href={props.auth?.user ? '/events/create' : '/login'} variant="secondary" size="md">
-                            {props.auth?.user ? 'Host an Event' : 'Organizer Sign In'}
+                            {props.auth?.user ? t('Host an Event') : t('Organizer Sign In')}
                         </ButtonLink>
                     </div>
                 </div>
 
                 <div className="mt-8 grid grid-cols-2 gap-3 border-t border-line/80 pt-6 sm:grid-cols-4">
-                    <StatCard variant="inset" label="Upcoming Events" value={String(stats.eventsCount)} />
-                    <StatCard variant="inset" label="Available Seats" value={String(stats.availableSeats)} accent />
-                    <StatCard variant="inset" label="Tickets Issued" value={String(stats.ticketsIssued)} />
-                    <StatCard variant="inset" label="Checked In" value={String(stats.ticketsCheckedIn)} />
+                    <StatCard variant="inset" label={t('Upcoming Events')} value={String(stats.eventsCount)} />
+                    <StatCard
+                        variant="inset"
+                        label={t('Available Seats')}
+                        value={String(stats.availableSeats)}
+                        accent
+                    />
+                    <StatCard variant="inset" label={t('Tickets Issued')} value={String(stats.ticketsIssued)} />
+                    <StatCard variant="inset" label={t('Checked In')} value={String(stats.ticketsCheckedIn)} />
                 </div>
             </Card>
 
             <section id="events-grid" className="mt-10">
                 <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
                     <div>
-                        <h2 className="text-xl font-semibold tracking-tight text-ink">Upcoming Events</h2>
+                        <h2 className="text-xl font-semibold tracking-tight text-ink">{t('Upcoming Events')}</h2>
                         <p className="mt-1 text-sm text-ink-muted">
-                            Reserve free RSVPs or paid tickets and receive your digital QR pass immediately.
+                            {t('Reserve free RSVPs or paid tickets and receive your digital QR pass immediately.')}
                         </p>
                     </div>
                     {events.length > 0 && (
                         <p role="status" className="font-mono text-xs text-ink-subtle tabular-nums">
                             {isFiltered
-                                ? `Showing ${filteredEvents.length} of ${events.length} upcoming events`
-                                : `${events.length} upcoming ${events.length === 1 ? 'event' : 'events'}`}
+                                ? t('Showing :shown of :total upcoming events', {
+                                      shown: filteredEvents.length,
+                                      total: events.length,
+                                  })
+                                : events.length === 1
+                                  ? t(':count upcoming event', { count: events.length })
+                                  : t(':count upcoming events', { count: events.length })}
                         </p>
                     )}
                 </div>
 
                 {events.length > 0 && (
-                    <search aria-label="Filter upcoming events" className="mb-6">
+                    <search aria-label={t('Filter upcoming events')} className="mb-6">
                         <Card padding="sm" className="p-3">
                             <div className="flex flex-col gap-3 md:flex-row md:items-center">
                                 <div className="relative min-w-0 flex-1">
@@ -294,21 +313,21 @@ export default function Index({ events, pastEvents, stats }: Props) {
                                         className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-subtle"
                                     />
                                     <label htmlFor="events-search-input" className="sr-only">
-                                        Search upcoming events
+                                        {t('Search upcoming events')}
                                     </label>
                                     <Input
                                         id="events-search-input"
                                         type="search"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
-                                        placeholder="Search events, venues, cities, or organizers..."
+                                        placeholder={t('Search events, venues, cities, or organizers...')}
                                         className={searchQuery ? 'pl-9 pr-9' : 'pl-9'}
                                     />
                                     {searchQuery && (
                                         <button
                                             type="button"
                                             onClick={() => setSearchQuery('')}
-                                            aria-label="Clear search"
+                                            aria-label={t('Clear search')}
                                             className="absolute top-1/2 right-2 -translate-y-1/2 rounded-lg p-1 text-ink-subtle transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60"
                                         >
                                             <X className="h-3.5 w-3.5" />
@@ -320,14 +339,14 @@ export default function Index({ events, pastEvents, stats }: Props) {
                                     {cities.length > 1 && (
                                         <div className="min-w-[140px]">
                                             <label htmlFor="events-city-filter" className="sr-only">
-                                                Filter by city
+                                                {t('Filter by city')}
                                             </label>
                                             <Select
                                                 id="events-city-filter"
                                                 value={selectedCity}
                                                 onChange={(e) => setSelectedCity(e.target.value)}
                                             >
-                                                <option value="all">All Cities</option>
+                                                <option value="all">{t('All Cities')}</option>
                                                 {cities.map((city) => (
                                                     <option key={city} value={city}>
                                                         {city}
@@ -339,14 +358,14 @@ export default function Index({ events, pastEvents, stats }: Props) {
 
                                     <div
                                         role="group"
-                                        aria-label="Filter by pricing"
+                                        aria-label={t('Filter by pricing')}
                                         className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-inset p-1"
                                     >
                                         {(
                                             [
-                                                { id: 'all', label: 'All' },
-                                                { id: 'free', label: 'Free RSVP' },
-                                                { id: 'paid', label: 'Paid' },
+                                                { id: 'all', label: t('All') },
+                                                { id: 'free', label: t('Free RSVP') },
+                                                { id: 'paid', label: t('Paid') },
                                             ] as const
                                         ).map((option) => {
                                             const active = pricingFilter === option.id;
@@ -369,7 +388,7 @@ export default function Index({ events, pastEvents, stats }: Props) {
                                     {isFiltered && (
                                         <Button type="button" variant="ghost" size="xs" onClick={clearFilters}>
                                             <X className="h-3.5 w-3.5" />
-                                            <span>Clear filters</span>
+                                            <span>{t('Clear filters')}</span>
                                         </Button>
                                     )}
                                 </div>
@@ -381,29 +400,36 @@ export default function Index({ events, pastEvents, stats }: Props) {
                 {events.length === 0 ? (
                     <EmptyState
                         icon={<Ticket className="h-10 w-10" />}
-                        title="No upcoming events published yet"
-                        description="Check back soon or sign in as an organizer to publish a new event."
+                        title={t('No upcoming events published yet')}
+                        description={t('Check back soon or sign in as an organizer to publish a new event.')}
                         action={
                             <ButtonLink href="/events/create" variant="primary" size="sm">
-                                Create Event
+                                {t('Create Event')}
                             </ButtonLink>
                         }
                     />
                 ) : filteredEvents.length === 0 ? (
                     <EmptyState
                         icon={<Search className="h-10 w-10" />}
-                        title="No matching events"
-                        description="Try adjusting your search query, city, or pricing filter."
+                        title={t('No matching events')}
+                        description={t('Try adjusting your search query, city, or pricing filter.')}
                         action={
                             <Button type="button" variant="secondary" size="sm" onClick={clearFilters}>
-                                Clear Filters
+                                {t('Clear Filters')}
                             </Button>
                         }
                     />
                 ) : (
                     <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
                         {filteredEvents.map((event, index) => (
-                            <EventCardItem key={event.id} event={event} locale={locale} isPast={false} index={index} />
+                            <EventCardItem
+                                key={event.id}
+                                event={event}
+                                locale={intlLocale}
+                                isPast={false}
+                                index={index}
+                                t={t}
+                            />
                         ))}
                     </div>
                 )}
@@ -412,12 +438,21 @@ export default function Index({ events, pastEvents, stats }: Props) {
             {pastEvents.length > 0 && (
                 <section className="below-fold-section mt-14 border-t border-line/60 pt-10">
                     <div className="mb-6">
-                        <h2 className="text-lg font-semibold tracking-tight text-ink-secondary">Past Events</h2>
-                        <p className="mt-1 text-sm text-ink-subtle">Previously held events on {siteName}.</p>
+                        <h2 className="text-lg font-semibold tracking-tight text-ink-secondary">{t('Past Events')}</h2>
+                        <p className="mt-1 text-sm text-ink-subtle">
+                            {t('Previously held events on :name.', { name: siteName })}
+                        </p>
                     </div>
                     <div className="grid gap-5 opacity-85 md:grid-cols-2 lg:grid-cols-3">
                         {pastEvents.map((event, index) => (
-                            <EventCardItem key={event.id} event={event} locale={locale} isPast={true} index={index} />
+                            <EventCardItem
+                                key={event.id}
+                                event={event}
+                                locale={intlLocale}
+                                isPast={true}
+                                index={index}
+                                t={t}
+                            />
                         ))}
                     </div>
                 </section>
