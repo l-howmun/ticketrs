@@ -16,6 +16,8 @@ interface Props {
     orderStatus: OrderStatus;
     orderVoidReason: string | null;
     calendarUrl: string | null;
+    appleWalletUrl?: string | null;
+    googleWalletUrl?: string | null;
     updateUrl: string | null;
     transferUrl: string | null;
     maxTransfers: number;
@@ -29,6 +31,8 @@ export default function Show({
     orderStatus,
     orderVoidReason,
     calendarUrl,
+    appleWalletUrl = null,
+    googleWalletUrl = null,
     updateUrl,
     transferUrl,
     maxTransfers,
@@ -168,6 +172,8 @@ export default function Show({
                                 event={event}
                                 tier={tier}
                                 locale={intlLocale}
+                                appleWalletUrl={appleWalletUrl}
+                                googleWalletUrl={googleWalletUrl}
                                 onEdit={updateUrl ? openEdit : undefined}
                                 onTransfer={transferUrl ? openTransfer : undefined}
                             />

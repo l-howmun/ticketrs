@@ -10,10 +10,11 @@ use laravel::http::client::reqwest;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::config::services::Smtp;
+use crate::config::services::{AppleWallet, GoogleWallet, Smtp};
 use crate::config::ticketing::Ticketing;
 use crate::console::serve::queue_needs_worker;
 use crate::models::User;
+use crate::services::wallet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,7 +91,9 @@ async fn doctor(
 pub async fn run_checks(app: &Application, ticketing: &Ticketing, smtp: &Smtp) -> Vec<DiagnosticCheck> {
     let config = app.config();
     let is_prod = config.app.env.is_production();
-    let mut checks = Vec::with_capacity(10);
+    let apple_wallet = config.section::<AppleWallet>();
+    let google_wallet = config.section::<GoogleWallet>();
+    let mut checks = Vec::with_capacity(11);
 
     checks.push(check_app_debug(is_prod, config.app.debug));
     checks.push(check_app_key(config.app.key.as_deref(), config.app.cipher));
@@ -104,6 +107,7 @@ pub async fn run_checks(app: &Application, ticketing: &Ticketing, smtp: &Smtp) -
     checks.push(check_mail(is_prod, &config.mail.default, smtp));
     checks.push(check_queue_worker(is_prod, &config.queue, ticketing));
     checks.push(check_sandbox_and_proxies(is_prod, ticketing));
+    checks.push(check_wallet_passes(apple_wallet, google_wallet));
 
     if db_ok {
         checks.push(check_admin_account().await);
@@ -522,5 +526,78 @@ async fn check_admin_account() -> DiagnosticCheck {
             message: format!("Could not check admin accounts (have migrations run?): {error}"),
             hint: Some("Run ./ticketrs migrate --force.".to_owned()),
         },
+    }
+}
+
+fn check_wallet_passes(apple: &AppleWallet, google: &GoogleWallet) -> DiagnosticCheck {
+    let mut warnings = Vec::new();
+    let mut enabled = Vec::new();
+
+    if apple.is_partially_configured() {
+        warnings.push("Apple Wallet is partially configured (set PASS_TYPE_ID, TEAM_ID, CERT, KEY, and WWDR_CERT).");
+    } else if apple.is_configured() {
+        match wallet::validate_apple_config(apple) {
+            Ok(()) => enabled.push("Apple Wallet"),
+            Err(error) => return DiagnosticCheck {
+                id: "wallet_passes",
+                label: "Wallet Passes",
+                status: CheckStatus::Warn,
+                message: format!("Apple Wallet credentials could not be validated: {error}"),
+                hint: Some(
+                    "Verify APPLE_WALLET_CERT_PEM/PATH, APPLE_WALLET_KEY_PEM/PATH, and APPLE_WALLET_WWDR_CERT_PEM/PATH."
+                        .to_owned(),
+                ),
+            },
+        }
+    }
+
+    if google.is_partially_configured() {
+        warnings.push(
+            "Google Wallet is partially configured (set ISSUER_ID plus SERVICE_ACCOUNT_EMAIL/PRIVATE_KEY or JSON_PATH).",
+        );
+    } else if google.is_configured() {
+        match wallet::validate_google_config(google) {
+            Ok(()) => enabled.push("Google Wallet"),
+            Err(error) => {
+                return DiagnosticCheck {
+                    id: "wallet_passes",
+                    label: "Wallet Passes",
+                    status: CheckStatus::Warn,
+                    message: format!("Google Wallet credentials could not be validated: {error}"),
+                    hint: Some(
+                        "Verify GOOGLE_WALLET_ISSUER_ID and service account credentials (inline PEM or JSON path)."
+                            .to_owned(),
+                    ),
+                };
+            }
+        }
+    }
+
+    if !warnings.is_empty() {
+        return DiagnosticCheck {
+            id: "wallet_passes",
+            label: "Wallet Passes",
+            status: CheckStatus::Warn,
+            message: warnings.join(" "),
+            hint: Some("Complete or unset optional APPLE_WALLET_* / GOOGLE_WALLET_* environment variables.".to_owned()),
+        };
+    }
+
+    if enabled.is_empty() {
+        DiagnosticCheck {
+            id: "wallet_passes",
+            label: "Wallet Passes",
+            status: CheckStatus::Pass,
+            message: "Optional (not configured).".to_owned(),
+            hint: None,
+        }
+    } else {
+        DiagnosticCheck {
+            id: "wallet_passes",
+            label: "Wallet Passes",
+            status: CheckStatus::Pass,
+            message: format!("Enabled: {}.", enabled.join(", ")),
+            hint: None,
+        }
     }
 }

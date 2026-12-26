@@ -340,5 +340,7 @@
     "We only email links for confirmed, paid orders.": "Kami hanya menghantar pautan untuk tempahan yang telah disahkan dan dibayar.",
     "Sending pass links...": "Menghantar pautan pas...",
     "Send My Ticket Links": "Hantar Pautan Tiket Saya",
-    "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Membayar melalui QR bank manual? Pas anda akan dihantar secara automatik sebaik penganjur meluluskan pindahan anda."
+    "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Membayar melalui QR bank manual? Pas anda akan dihantar secara automatik sebaik penganjur meluluskan pindahan anda.",
+    "Add to Apple Wallet": "Tambah ke Apple Wallet",
+    "Add to Google Wallet": "Tambah ke Google Wallet"
 }

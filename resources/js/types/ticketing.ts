@@ -360,6 +360,8 @@ export interface TicketRecord {
     transferred_at?: string | null;
     is_transferred_away?: boolean;
     pass_url?: string | null;
+    apple_wallet_url?: string | null;
+    google_wallet_url?: string | null;
     update_url?: string | null;
     transfer_url?: string | null;
 }

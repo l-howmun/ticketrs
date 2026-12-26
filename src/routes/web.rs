@@ -10,8 +10,8 @@ use crate::http::handlers::{
     order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
     order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
     payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
-    ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, toyyibpay_checkouts, waitlists, web_manifests,
-    webhook_deliveries, webhook_endpoints, webhook_tests,
+    ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, toyyibpay_checkouts, waitlists, wallet_passes,
+    web_manifests, webhook_deliveries, webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -87,6 +87,12 @@ pub fn routes(route: &mut Router) {
 
     route.get("/passes/{ticket:code}", ticket_passes::show);
     route.get("/passes/{ticket:code}/calendar.ics", ticket_calendars::show);
+    route
+        .get("/passes/{ticket:code}/apple-wallet.pkpass", wallet_passes::apple)
+        .middleware(Throttle::per_minute(20).bucket("wallet_pass"));
+    route
+        .get("/passes/{ticket:code}/google-wallet", wallet_passes::google)
+        .middleware(Throttle::per_minute(20).bucket("wallet_pass"));
     route
         .put("/passes/{ticket:code}", ticket_passes::update)
         .middleware(ValidateSignature)

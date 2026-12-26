@@ -1,9 +1,9 @@
-import { ArrowRightLeft, Pencil } from 'lucide-react';
+import { ArrowRightLeft, Pencil, Wallet } from 'lucide-react';
 
 import { useI18n } from '../lib/i18n';
 import { formatEventDate, type EventRecord, type TicketRecord, type TicketTier } from '../types/ticketing';
 import QrCode from './QrCode';
-import { Badge, Button, CopyButton } from './ui';
+import { Badge, Button, ButtonAnchor, CopyButton } from './ui';
 
 interface TicketPassProps {
     ticket: TicketRecord;
@@ -11,14 +11,28 @@ interface TicketPassProps {
     event: EventRecord;
     tier: TicketTier;
     locale: string;
+    appleWalletUrl?: string | null;
+    googleWalletUrl?: string | null;
     onEdit?: () => void;
     onTransfer?: () => void;
 }
 
-export default function TicketPass({ ticket, index, event, tier, locale, onEdit, onTransfer }: TicketPassProps) {
+export default function TicketPass({
+    ticket,
+    index,
+    event,
+    tier,
+    locale,
+    appleWalletUrl,
+    googleWalletUrl,
+    onEdit,
+    onTransfer,
+}: TicketPassProps) {
     const { t } = useI18n();
     const isMaskedTransferred = Boolean(ticket.is_transferred_away && !ticket.qr_payload);
     const hasTransfers = (ticket.transfer_count ?? 0) > 0;
+    const effectiveAppleWalletUrl = appleWalletUrl ?? ticket.apple_wallet_url ?? null;
+    const effectiveGoogleWalletUrl = googleWalletUrl ?? ticket.google_wallet_url ?? null;
 
     if (isMaskedTransferred) {
         return (
@@ -112,6 +126,36 @@ export default function TicketPass({ ticket, index, event, tier, locale, onEdit,
                         fullWidth
                         className="font-mono text-[11px]"
                     />
+
+                    {(effectiveAppleWalletUrl || effectiveGoogleWalletUrl) && (
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                            {effectiveAppleWalletUrl && (
+                                <ButtonAnchor
+                                    href={effectiveAppleWalletUrl}
+                                    download
+                                    variant="secondary"
+                                    size="xs"
+                                    className="flex-1"
+                                >
+                                    <Wallet className="h-3 w-3" />
+                                    <span>{t('Add to Apple Wallet')}</span>
+                                </ButtonAnchor>
+                            )}
+                            {effectiveGoogleWalletUrl && (
+                                <ButtonAnchor
+                                    href={effectiveGoogleWalletUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    variant="secondary"
+                                    size="xs"
+                                    className="flex-1"
+                                >
+                                    <Wallet className="h-3 w-3" />
+                                    <span>{t('Add to Google Wallet')}</span>
+                                </ButtonAnchor>
+                            )}
+                        </div>
+                    )}
 
                     {(onEdit || onTransfer) && (
                         <div className="flex flex-wrap items-center justify-center gap-2">
