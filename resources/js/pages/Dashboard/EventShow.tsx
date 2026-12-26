@@ -28,6 +28,7 @@ import CompTicketForm from '../../components/CompTicketForm';
 import EventAddonsPanel from '../../components/EventAddonsPanel';
 import EventAnalyticsPanel from '../../components/EventAnalyticsPanel';
 import EventSeriesPanel from '../../components/EventSeriesPanel';
+import EventSessionsPanel from '../../components/EventSessionsPanel';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
 import PromoCodesPanel from '../../components/PromoCodesPanel';
@@ -59,6 +60,7 @@ import {
     type EventQuestion,
     type EventRecord,
     type EventSeriesView,
+    type EventSessionRecord,
     type OrderAddonRecord,
     type OrderAnswer,
     type OrderStatus,
@@ -105,6 +107,7 @@ interface AttendeeRow {
     attendee_email: string;
     tier_name: string;
     checked_in_at: string | null;
+    session_check_ins?: Record<string, string>;
     transfer_count: number;
     transferred_at: string | null;
     is_voided: boolean;
@@ -123,6 +126,7 @@ interface PaginationMeta {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    sessions?: EventSessionRecord[];
     addons?: EventAddonRecord[];
     analytics?: EventAnalytics;
     eventSeries?: EventSeriesView | null;
@@ -184,6 +188,7 @@ function parseEventTab(url: string): EventTab {
 export default function EventShow({
     event,
     tiers,
+    sessions = [],
     addons = [],
     analytics,
     eventSeries = null,
@@ -219,7 +224,11 @@ export default function EventShow({
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
     const [voidSubmitting, setVoidSubmitting] = useState(false);
-    const [undoTarget, setUndoTarget] = useState<AttendeeRow | null>(null);
+    const [undoTarget, setUndoTarget] = useState<{
+        attendee: AttendeeRow;
+        sessionId: number | null;
+        sessionName: string | null;
+    } | null>(null);
     const [undoReason, setUndoReason] = useState('');
     const [undoSubmitting, setUndoSubmitting] = useState(false);
     const [editTicketTarget, setEditTicketTarget] = useState<AttendeeRow | null>(null);
@@ -310,8 +319,11 @@ export default function EventShow({
             return;
         }
         setUndoSubmitting(true);
-        router.delete(`/dashboard/events/${event.slug}/tickets/${undoTarget.id}/check-in`, {
-            data: { reason: undoReason.trim() || null },
+        router.delete(`/dashboard/events/${event.slug}/tickets/${undoTarget.attendee.id}/check-in`, {
+            data: {
+                reason: undoReason.trim() || null,
+                event_session_id: undoTarget.sessionId,
+            },
             preserveScroll: true,
             onSuccess: () => {
                 setUndoTarget(null);
@@ -711,176 +723,341 @@ export default function EventShow({
                     role="tabpanel"
                     id="event-panel-operations"
                     aria-labelledby="event-tab-operations"
-                    className="mt-6 grid gap-6 lg:grid-cols-3"
+                    className="mt-6 space-y-6"
                 >
-                    <div className="space-y-6">
-                        <Card padding="md" className="p-5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <SectionLabel>Ticket Tiers</SectionLabel>
-                                {capacitySummary?.maxCapacity != null && (
-                                    <Badge tone={capacitySummary.sharedRemaining === 0 ? 'danger' : 'brand'} mono>
-                                        Cap {capacitySummary.totalAllocated} / {capacitySummary.maxCapacity}
-                                    </Badge>
-                                )}
-                            </div>
-                            <div className="mt-3 space-y-2.5">
-                                {tiers.map((tier) => {
-                                    const inviteUrl = tier.access_code
-                                        ? `${links.publicEventUrl}?code=${encodeURIComponent(tier.access_code)}`
-                                        : null;
+                    <div className="grid gap-6 lg:grid-cols-3">
+                        <div className="space-y-6">
+                            <Card padding="md" className="p-5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <SectionLabel>Ticket Tiers</SectionLabel>
+                                    {capacitySummary?.maxCapacity != null && (
+                                        <Badge tone={capacitySummary.sharedRemaining === 0 ? 'danger' : 'brand'} mono>
+                                            Cap {capacitySummary.totalAllocated} / {capacitySummary.maxCapacity}
+                                        </Badge>
+                                    )}
+                                </div>
+                                <div className="mt-3 space-y-2.5">
+                                    {tiers.map((tier) => {
+                                        const inviteUrl = tier.access_code
+                                            ? `${links.publicEventUrl}?code=${encodeURIComponent(tier.access_code)}`
+                                            : null;
 
-                                    return (
-                                        <Card key={tier.id} variant="inset" padding="none" className="space-y-2 p-3">
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-1.5">
-                                                        <span className="text-sm font-medium text-ink">
-                                                            {tier.name}
+                                        return (
+                                            <Card
+                                                key={tier.id}
+                                                variant="inset"
+                                                padding="none"
+                                                className="space-y-2 p-3"
+                                            >
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="text-sm font-medium text-ink">
+                                                                {tier.name}
+                                                            </span>
+                                                            {tier.is_hidden && (
+                                                                <Badge tone="warning">
+                                                                    <Lock className="mr-1 h-2.5 w-2.5" />
+                                                                    Hidden
+                                                                </Badge>
+                                                            )}
+                                                            {tier.sales_status === 'scheduled' && (
+                                                                <Badge tone="info">Scheduled</Badge>
+                                                            )}
+                                                            {tier.sales_status === 'ended' && (
+                                                                <Badge tone="neutral">Sales Ended</Badge>
+                                                            )}
+                                                            {tier.sales_status === 'sold_out' && (
+                                                                <Badge tone="danger">Sold Out</Badge>
+                                                            )}
+                                                        </div>
+                                                        <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                            {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                                                        </div>
+                                                    </div>
+                                                    <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
+                                                        {formatMoney(tier.price_sen, event.currency, locale)}
+                                                    </div>
+                                                </div>
+
+                                                {(tier.sales_start_at || tier.sales_end_at) && (
+                                                    <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                                                        <CalendarClock className="h-3 w-3 shrink-0 text-ink-subtle" />
+                                                        <span>
+                                                            {tier.sales_start_at
+                                                                ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
+                                                                : 'Open now'}
+                                                            {tier.sales_end_at
+                                                                ? ` · Ends ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
+                                                                : ''}
                                                         </span>
-                                                        {tier.is_hidden && (
-                                                            <Badge tone="warning">
-                                                                <Lock className="mr-1 h-2.5 w-2.5" />
-                                                                Hidden
-                                                            </Badge>
-                                                        )}
-                                                        {tier.sales_status === 'scheduled' && (
-                                                            <Badge tone="info">Scheduled</Badge>
-                                                        )}
-                                                        {tier.sales_status === 'ended' && (
-                                                            <Badge tone="neutral">Sales Ended</Badge>
-                                                        )}
-                                                        {tier.sales_status === 'sold_out' && (
-                                                            <Badge tone="danger">Sold Out</Badge>
-                                                        )}
                                                     </div>
-                                                    <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
-                                                        {tier.capacity - tier.remaining} / {tier.capacity} claimed
+                                                )}
+
+                                                {tier.is_hidden && tier.access_code && inviteUrl && (
+                                                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
+                                                        <span className="font-mono text-[11px] text-warning-soft">
+                                                            Code: {tier.access_code}
+                                                        </span>
+                                                        <CopyButton
+                                                            value={inviteUrl}
+                                                            label="Copy Invite Link"
+                                                            copiedLabel="Copied!"
+                                                            ariaLabel={`Copy invite link for ${tier.name}`}
+                                                            variant="secondary"
+                                                            size="xs"
+                                                        />
                                                     </div>
-                                                </div>
-                                                <div className="font-mono text-sm font-semibold text-brand-text tabular-nums">
-                                                    {formatMoney(tier.price_sen, event.currency, locale)}
-                                                </div>
+                                                )}
+                                            </Card>
+                                        );
+                                    })}
+                                </div>
+                            </Card>
+
+                            <CompTicketForm
+                                event={event}
+                                tiers={tiers}
+                                sharedRemaining={capacitySummary?.sharedRemaining ?? null}
+                            />
+                        </div>
+
+                        <div className="space-y-6 lg:col-span-2">
+                            <Card padding="md" className="p-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
+                                    <search>
+                                        <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
+                                            <label htmlFor="orders-search" className="sr-only">
+                                                Search orders
+                                            </label>
+                                            <div className="relative">
+                                                <Search
+                                                    aria-hidden="true"
+                                                    className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                                />
+                                                <Input
+                                                    id="orders-search"
+                                                    name="orders_q"
+                                                    controlSize="sm"
+                                                    type="search"
+                                                    enterKeyHint="search"
+                                                    spellCheck={false}
+                                                    value={ordersSearch}
+                                                    onChange={(e) => setOrdersSearch(e.target.value)}
+                                                    placeholder="Search orders..."
+                                                    className="w-44 pl-8 text-xs sm:w-56"
+                                                />
                                             </div>
+                                            <Button type="submit" variant="subtle" size="xs">
+                                                Find
+                                            </Button>
+                                        </form>
+                                    </search>
+                                </div>
 
-                                            {(tier.sales_start_at || tier.sales_end_at) && (
-                                                <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-                                                    <CalendarClock className="h-3 w-3 shrink-0 text-ink-subtle" />
-                                                    <span>
-                                                        {tier.sales_start_at
-                                                            ? `Opens ${formatEventDate(tier.sales_start_at, locale, event.timezone)}`
-                                                            : 'Open now'}
-                                                        {tier.sales_end_at
-                                                            ? ` · Ends ${formatEventDate(tier.sales_end_at, locale, event.timezone)}`
-                                                            : ''}
-                                                    </span>
-                                                </div>
-                                            )}
-
-                                            {tier.is_hidden && tier.access_code && inviteUrl && (
-                                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
-                                                    <span className="font-mono text-[11px] text-warning-soft">
-                                                        Code: {tier.access_code}
-                                                    </span>
-                                                    <CopyButton
-                                                        value={inviteUrl}
-                                                        label="Copy Invite Link"
-                                                        copiedLabel="Copied!"
-                                                        ariaLabel={`Copy invite link for ${tier.name}`}
-                                                        variant="secondary"
-                                                        size="xs"
-                                                    />
-                                                </div>
-                                            )}
-                                        </Card>
-                                    );
-                                })}
-                            </div>
-                        </Card>
-
-                        <CompTicketForm
-                            event={event}
-                            tiers={tiers}
-                            sharedRemaining={capacitySummary?.sharedRemaining ?? null}
-                        />
-                    </div>
-
-                    <div className="space-y-6 lg:col-span-2">
-                        <Card padding="md" className="p-5">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <SectionLabel>Orders ({ordersPagination.total})</SectionLabel>
-                                <search>
-                                    <form onSubmit={handleOrdersSearch} className="flex items-center gap-2">
-                                        <label htmlFor="orders-search" className="sr-only">
-                                            Search orders
-                                        </label>
-                                        <div className="relative">
-                                            <Search
-                                                aria-hidden="true"
-                                                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
-                                            />
-                                            <Input
-                                                id="orders-search"
-                                                name="orders_q"
-                                                controlSize="sm"
-                                                type="search"
-                                                enterKeyHint="search"
-                                                spellCheck={false}
-                                                value={ordersSearch}
-                                                onChange={(e) => setOrdersSearch(e.target.value)}
-                                                placeholder="Search orders..."
-                                                className="w-44 pl-8 text-xs sm:w-56"
-                                            />
-                                        </div>
-                                        <Button type="submit" variant="subtle" size="xs">
-                                            Find
-                                        </Button>
-                                    </form>
-                                </search>
-                            </div>
-
-                            {orders.length === 0 ? (
-                                <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
-                            ) : (
-                                <div className="mt-3 divide-y divide-line/80">
-                                    {orders.map((order) => (
-                                        <div key={order.id} className="space-y-2.5 py-3 text-sm">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <span className="font-mono text-xs font-semibold text-brand-text">
-                                                            {order.reference}
-                                                        </span>
-                                                        <span className="font-medium text-ink">{order.buyer_name}</span>
-                                                        {order.is_comp && <Badge tone="info">Comp</Badge>}
-                                                        {order.promo_code && order.discount_sen > 0 && (
-                                                            <Badge tone="brand" mono>
-                                                                {order.promo_code} −
-                                                                {formatMoney(
-                                                                    order.discount_sen,
-                                                                    event.currency,
-                                                                    locale,
-                                                                )}
-                                                            </Badge>
+                                {orders.length === 0 ? (
+                                    <p className="py-10 text-center text-xs text-ink-subtle">No orders yet.</p>
+                                ) : (
+                                    <div className="mt-3 divide-y divide-line/80">
+                                        {orders.map((order) => (
+                                            <div key={order.id} className="space-y-2.5 py-3 text-sm">
+                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="font-mono text-xs font-semibold text-brand-text">
+                                                                {order.reference}
+                                                            </span>
+                                                            <span className="font-medium text-ink">
+                                                                {order.buyer_name}
+                                                            </span>
+                                                            {order.is_comp && <Badge tone="info">Comp</Badge>}
+                                                            {order.promo_code && order.discount_sen > 0 && (
+                                                                <Badge tone="brand" mono>
+                                                                    {order.promo_code} −
+                                                                    {formatMoney(
+                                                                        order.discount_sen,
+                                                                        event.currency,
+                                                                        locale,
+                                                                    )}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                        <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
+                                                            {order.tier_name} × {order.quantity} ·{' '}
+                                                            {formatMoney(order.total_sen, event.currency, locale)} ·{' '}
+                                                            {order.buyer_email}
+                                                        </div>
+                                                        {order.receipt_note && (
+                                                            <div className="mt-1 font-mono text-[11px] text-ink-muted">
+                                                                Receipt note: {order.receipt_note}
+                                                            </div>
+                                                        )}
+                                                        {order.void_reason && (
+                                                            <div className="mt-1 text-xs text-danger-text">
+                                                                Void reason: {order.void_reason}
+                                                            </div>
+                                                        )}
+                                                        {order.answers.length > 0 && (
+                                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                                {order.answers.map((answer) => (
+                                                                    <span
+                                                                        key={answer.id}
+                                                                        className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
+                                                                    >
+                                                                        <span className="text-ink-subtle">
+                                                                            {answer.question_label}:
+                                                                        </span>{' '}
+                                                                        {answer.answer_value}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        )}
+                                                        {order.addons && order.addons.length > 0 && (
+                                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                                {order.addons.map((addon) => (
+                                                                    <span
+                                                                        key={addon.id}
+                                                                        className="rounded-lg border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand-text tabular-nums"
+                                                                    >
+                                                                        {addon.addon_name} × {addon.quantity}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
                                                         )}
                                                     </div>
-                                                    <div className="mt-0.5 font-mono text-xs text-ink-subtle tabular-nums">
-                                                        {order.tier_name} × {order.quantity} ·{' '}
-                                                        {formatMoney(order.total_sen, event.currency, locale)} ·{' '}
-                                                        {order.buyer_email}
+
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        {order.receipt_image_url && (
+                                                            <a
+                                                                href={order.receipt_image_url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                                                            >
+                                                                <ExternalLink className="h-3 w-3" />
+                                                                <span>Receipt</span>
+                                                            </a>
+                                                        )}
+                                                        <OrderStatusBadge status={order.status} />
+                                                        {order.status === 'paid' && voidingRef !== order.reference && (
+                                                            <Button
+                                                                variant="danger-ghost"
+                                                                size="xs"
+                                                                onClick={() => {
+                                                                    setVoidingRef(order.reference);
+                                                                    setVoidReason('');
+                                                                }}
+                                                            >
+                                                                <Ban className="h-3 w-3" />
+                                                                <span>Void</span>
+                                                            </Button>
+                                                        )}
                                                     </div>
-                                                    {order.receipt_note && (
-                                                        <div className="mt-1 font-mono text-[11px] text-ink-muted">
-                                                            Receipt note: {order.receipt_note}
+                                                </div>
+
+                                                {voidingRef === order.reference && (
+                                                    <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
+                                                        {order.payment_provider === 'stripe' && (
+                                                            <p className="text-xs text-warning-soft">
+                                                                Voiding revokes QR passes and restores seats locally.
+                                                                Issue the monetary refund separately in your Stripe
+                                                                Dashboard.
+                                                            </p>
+                                                        )}
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Input
+                                                                controlSize="sm"
+                                                                type="text"
+                                                                maxLength={255}
+                                                                value={voidReason}
+                                                                onChange={(e) => setVoidReason(e.target.value)}
+                                                                placeholder="Optional reason (e.g. Refund requested)"
+                                                                className="min-w-52 flex-1 text-xs"
+                                                            />
+                                                            <Button
+                                                                variant="danger"
+                                                                size="xs"
+                                                                disabled={voidSubmitting}
+                                                                onClick={() => submitVoidOrder(order.reference)}
+                                                            >
+                                                                {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
+                                                            </Button>
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="xs"
+                                                                disabled={voidSubmitting}
+                                                                onClick={() => {
+                                                                    setVoidingRef(null);
+                                                                    setVoidReason('');
+                                                                }}
+                                                            >
+                                                                Cancel
+                                                            </Button>
                                                         </div>
-                                                    )}
-                                                    {order.void_reason && (
-                                                        <div className="mt-1 text-xs text-danger-text">
-                                                            Void reason: {order.void_reason}
-                                                        </div>
-                                                    )}
-                                                    {order.answers.length > 0 && (
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {ordersPagination.last_page > 1 && (
+                                    <PaginationControls meta={ordersPagination} label="orders" />
+                                )}
+                            </Card>
+
+                            <Card padding="md" className="p-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
+                                    <search>
+                                        <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
+                                            <label htmlFor="attendees-search" className="sr-only">
+                                                Search attendees
+                                            </label>
+                                            <div className="relative">
+                                                <Search
+                                                    aria-hidden="true"
+                                                    className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
+                                                />
+                                                <Input
+                                                    id="attendees-search"
+                                                    name="attendees_q"
+                                                    controlSize="sm"
+                                                    type="search"
+                                                    enterKeyHint="search"
+                                                    spellCheck={false}
+                                                    value={attendeesSearch}
+                                                    onChange={(e) => setAttendeesSearch(e.target.value)}
+                                                    placeholder="Search attendees..."
+                                                    className="w-44 pl-8 text-xs sm:w-56"
+                                                />
+                                            </div>
+                                            <Button type="submit" variant="subtle" size="xs">
+                                                Find
+                                            </Button>
+                                        </form>
+                                    </search>
+                                </div>
+
+                                {attendees.length === 0 ? (
+                                    <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
+                                ) : (
+                                    <div className="mt-3 divide-y divide-line/80">
+                                        {attendees.map((attendee) => (
+                                            <div
+                                                key={attendee.id}
+                                                className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="font-medium text-ink">{attendee.attendee_name}</div>
+                                                    <div className="font-mono text-xs text-ink-subtle">
+                                                        {attendee.code} · {attendee.tier_name} ·{' '}
+                                                        {attendee.attendee_email}
+                                                    </div>
+                                                    {attendee.answers.length > 0 && (
                                                         <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                            {order.answers.map((answer) => (
+                                                            {attendee.answers.map((answer) => (
                                                                 <span
                                                                     key={answer.id}
                                                                     className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
@@ -893,294 +1070,194 @@ export default function EventShow({
                                                             ))}
                                                         </div>
                                                     )}
-                                                    {order.addons && order.addons.length > 0 && (
-                                                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                            {order.addons.map((addon) => (
-                                                                <span
-                                                                    key={addon.id}
-                                                                    className="rounded-lg border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand-text tabular-nums"
-                                                                >
-                                                                    {addon.addon_name} × {addon.quantity}
-                                                                </span>
-                                                            ))}
+                                                    {sessions.length > 0 &&
+                                                        attendee.session_check_ins &&
+                                                        Object.keys(attendee.session_check_ins).length > 0 && (
+                                                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                                {sessions
+                                                                    .filter(
+                                                                        (s) =>
+                                                                            attendee.session_check_ins?.[
+                                                                                String(s.id)
+                                                                            ] !== undefined,
+                                                                    )
+                                                                    .map((session) => (
+                                                                        <span
+                                                                            key={session.id}
+                                                                            className="inline-flex items-center gap-1 rounded-lg border border-success/30 bg-success/15 px-2 py-0.5 text-[11px] text-success-soft"
+                                                                        >
+                                                                            <CheckCircle2 className="h-3 w-3 shrink-0" />
+                                                                            <span>{session.name}</span>
+                                                                            {!attendee.is_voided && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    aria-label={`Undo ${session.name} check-in for ${attendee.attendee_name}`}
+                                                                                    onClick={() => {
+                                                                                        setUndoReason('');
+                                                                                        setUndoTarget({
+                                                                                            attendee,
+                                                                                            sessionId: session.id,
+                                                                                            sessionName: session.name,
+                                                                                        });
+                                                                                    }}
+                                                                                    className="ml-0.5 cursor-pointer rounded p-0.5 hover:bg-surface-elevated"
+                                                                                >
+                                                                                    <RotateCcw className="h-2.5 w-2.5" />
+                                                                                </button>
+                                                                            )}
+                                                                        </span>
+                                                                    ))}
+                                                            </div>
+                                                        )}
+                                                </div>
+                                                {attendee.is_voided ? (
+                                                    <Badge tone="danger">Voided</Badge>
+                                                ) : attendee.checked_in_at ? (
+                                                    <div className="flex shrink-0 items-center gap-2">
+                                                        <Badge tone="success">Checked In</Badge>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            onClick={() => {
+                                                                setUndoReason('');
+                                                                setUndoTarget({
+                                                                    attendee,
+                                                                    sessionId: null,
+                                                                    sessionName: null,
+                                                                });
+                                                            }}
+                                                        >
+                                                            <RotateCcw className="h-3 w-3" />
+                                                            <span>Undo</span>
+                                                        </Button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                                                        <Badge tone="neutral" className="text-ink-muted">
+                                                            Not Yet Scanned
+                                                        </Badge>
+                                                        {attendee.transfer_count > 0 && (
+                                                            <Badge tone="info" mono>
+                                                                {attendee.transfer_count}× moved
+                                                            </Badge>
+                                                        )}
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            onClick={() => openEditAttendee(attendee)}
+                                                        >
+                                                            <Pencil className="h-3 w-3" />
+                                                            <span>Edit</span>
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="xs"
+                                                            onClick={() => openTransferAttendee(attendee)}
+                                                        >
+                                                            <ArrowRightLeft className="h-3 w-3" />
+                                                            <span>Transfer</span>
+                                                        </Button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {attendeesPagination.last_page > 1 && (
+                                    <PaginationControls meta={attendeesPagination} label="attendees" />
+                                )}
+                            </Card>
+
+                            {recentTicketTransfers.length > 0 && (
+                                <Card padding="md" className="p-5">
+                                    <SectionLabel>Ticket Transfer Audit ({recentTicketTransfers.length})</SectionLabel>
+                                    <div className="mt-3 divide-y divide-line/80">
+                                        {recentTicketTransfers.map((transfer) => (
+                                            <div
+                                                key={transfer.id}
+                                                className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-mono text-ink-subtle line-through">
+                                                            {transfer.previous_code}
+                                                        </span>
+                                                        <span className="text-ink-subtle">→</span>
+                                                        <span className="font-mono font-semibold text-brand-text">
+                                                            {transfer.new_code}
+                                                        </span>
+                                                        <span className="text-ink-muted">
+                                                            by {transfer.actor_label}
+                                                        </span>
+                                                    </div>
+                                                    <div className="mt-1 text-ink-secondary">
+                                                        {transfer.from_name}{' '}
+                                                        <span className="font-mono text-[11px] text-ink-subtle">
+                                                            ({transfer.from_email})
+                                                        </span>{' '}
+                                                        → {transfer.to_name}{' '}
+                                                        <span className="font-mono text-[11px] text-ink-subtle">
+                                                            ({transfer.to_email})
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                                    {formatEventDate(transfer.transferred_at, locale, event.timezone)}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </Card>
+                            )}
+
+                            {recentUndoAudits.length > 0 && (
+                                <Card padding="md" className="p-5">
+                                    <SectionLabel>Check-In Reversal Audit ({recentUndoAudits.length})</SectionLabel>
+                                    <div className="mt-3 divide-y divide-line/80">
+                                        {recentUndoAudits.map((audit) => (
+                                            <div
+                                                key={audit.id}
+                                                className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <span className="font-mono font-semibold text-warning-soft">
+                                                            {audit.ticket_code}
+                                                        </span>
+                                                        <span className="font-medium text-ink">
+                                                            {audit.attendee_name}
+                                                        </span>
+                                                        {audit.session_name && (
+                                                            <Badge tone="info" size="sm">
+                                                                {audit.session_name}
+                                                            </Badge>
+                                                        )}
+                                                        <span className="text-ink-muted">
+                                                            undone by {audit.actor_label}
+                                                        </span>
+                                                    </div>
+                                                    {audit.reason && (
+                                                        <div className="mt-1 text-ink-secondary">
+                                                            Reason: {audit.reason}
                                                         </div>
                                                     )}
                                                 </div>
-
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    {order.receipt_image_url && (
-                                                        <a
-                                                            href={order.receipt_image_url}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
-                                                        >
-                                                            <ExternalLink className="h-3 w-3" />
-                                                            <span>Receipt</span>
-                                                        </a>
-                                                    )}
-                                                    <OrderStatusBadge status={order.status} />
-                                                    {order.status === 'paid' && voidingRef !== order.reference && (
-                                                        <Button
-                                                            variant="danger-ghost"
-                                                            size="xs"
-                                                            onClick={() => {
-                                                                setVoidingRef(order.reference);
-                                                                setVoidReason('');
-                                                            }}
-                                                        >
-                                                            <Ban className="h-3 w-3" />
-                                                            <span>Void</span>
-                                                        </Button>
-                                                    )}
-                                                </div>
+                                                <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                                    {formatEventDate(audit.occurred_at, locale, event.timezone)}
+                                                </span>
                                             </div>
-
-                                            {voidingRef === order.reference && (
-                                                <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
-                                                    {order.payment_provider === 'stripe' && (
-                                                        <p className="text-xs text-warning-soft">
-                                                            Voiding revokes QR passes and restores seats locally. Issue
-                                                            the monetary refund separately in your Stripe Dashboard.
-                                                        </p>
-                                                    )}
-                                                    <div className="flex flex-wrap items-center gap-2">
-                                                        <Input
-                                                            controlSize="sm"
-                                                            type="text"
-                                                            maxLength={255}
-                                                            value={voidReason}
-                                                            onChange={(e) => setVoidReason(e.target.value)}
-                                                            placeholder="Optional reason (e.g. Refund requested)"
-                                                            className="min-w-52 flex-1 text-xs"
-                                                        />
-                                                        <Button
-                                                            variant="danger"
-                                                            size="xs"
-                                                            disabled={voidSubmitting}
-                                                            onClick={() => submitVoidOrder(order.reference)}
-                                                        >
-                                                            {voidSubmitting ? 'Voiding...' : 'Confirm Void'}
-                                                        </Button>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="xs"
-                                                            disabled={voidSubmitting}
-                                                            onClick={() => {
-                                                                setVoidingRef(null);
-                                                                setVoidReason('');
-                                                            }}
-                                                        >
-                                                            Cancel
-                                                        </Button>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
+                                        ))}
+                                    </div>
+                                </Card>
                             )}
-
-                            {ordersPagination.last_page > 1 && (
-                                <PaginationControls meta={ordersPagination} label="orders" />
-                            )}
-                        </Card>
-
-                        <Card padding="md" className="p-5">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <SectionLabel>Issued Attendees ({attendeesPagination.total})</SectionLabel>
-                                <search>
-                                    <form onSubmit={handleAttendeesSearch} className="flex items-center gap-2">
-                                        <label htmlFor="attendees-search" className="sr-only">
-                                            Search attendees
-                                        </label>
-                                        <div className="relative">
-                                            <Search
-                                                aria-hidden="true"
-                                                className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-ink-subtle"
-                                            />
-                                            <Input
-                                                id="attendees-search"
-                                                name="attendees_q"
-                                                controlSize="sm"
-                                                type="search"
-                                                enterKeyHint="search"
-                                                spellCheck={false}
-                                                value={attendeesSearch}
-                                                onChange={(e) => setAttendeesSearch(e.target.value)}
-                                                placeholder="Search attendees..."
-                                                className="w-44 pl-8 text-xs sm:w-56"
-                                            />
-                                        </div>
-                                        <Button type="submit" variant="subtle" size="xs">
-                                            Find
-                                        </Button>
-                                    </form>
-                                </search>
-                            </div>
-
-                            {attendees.length === 0 ? (
-                                <p className="py-10 text-center text-xs text-ink-subtle">No tickets issued yet.</p>
-                            ) : (
-                                <div className="mt-3 divide-y divide-line/80">
-                                    {attendees.map((attendee) => (
-                                        <div
-                                            key={attendee.id}
-                                            className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
-                                        >
-                                            <div className="min-w-0 flex-1">
-                                                <div className="font-medium text-ink">{attendee.attendee_name}</div>
-                                                <div className="font-mono text-xs text-ink-subtle">
-                                                    {attendee.code} · {attendee.tier_name} · {attendee.attendee_email}
-                                                </div>
-                                                {attendee.answers.length > 0 && (
-                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                                        {attendee.answers.map((answer) => (
-                                                            <span
-                                                                key={answer.id}
-                                                                className="rounded-lg border border-line bg-surface-inset px-2 py-0.5 text-[11px] text-ink-secondary"
-                                                            >
-                                                                <span className="text-ink-subtle">
-                                                                    {answer.question_label}:
-                                                                </span>{' '}
-                                                                {answer.answer_value}
-                                                            </span>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {attendee.is_voided ? (
-                                                <Badge tone="danger">Voided</Badge>
-                                            ) : attendee.checked_in_at ? (
-                                                <div className="flex shrink-0 items-center gap-2">
-                                                    <Badge tone="success">Checked In</Badge>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="xs"
-                                                        onClick={() => {
-                                                            setUndoReason('');
-                                                            setUndoTarget(attendee);
-                                                        }}
-                                                    >
-                                                        <RotateCcw className="h-3 w-3" />
-                                                        <span>Undo</span>
-                                                    </Button>
-                                                </div>
-                                            ) : (
-                                                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                                                    <Badge tone="neutral" className="text-ink-muted">
-                                                        Not Yet Scanned
-                                                    </Badge>
-                                                    {attendee.transfer_count > 0 && (
-                                                        <Badge tone="info" mono>
-                                                            {attendee.transfer_count}× moved
-                                                        </Badge>
-                                                    )}
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="xs"
-                                                        onClick={() => openEditAttendee(attendee)}
-                                                    >
-                                                        <Pencil className="h-3 w-3" />
-                                                        <span>Edit</span>
-                                                    </Button>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="xs"
-                                                        onClick={() => openTransferAttendee(attendee)}
-                                                    >
-                                                        <ArrowRightLeft className="h-3 w-3" />
-                                                        <span>Transfer</span>
-                                                    </Button>
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-
-                            {attendeesPagination.last_page > 1 && (
-                                <PaginationControls meta={attendeesPagination} label="attendees" />
-                            )}
-                        </Card>
-
-                        {recentTicketTransfers.length > 0 && (
-                            <Card padding="md" className="p-5">
-                                <SectionLabel>Ticket Transfer Audit ({recentTicketTransfers.length})</SectionLabel>
-                                <div className="mt-3 divide-y divide-line/80">
-                                    {recentTicketTransfers.map((transfer) => (
-                                        <div
-                                            key={transfer.id}
-                                            className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
-                                        >
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono text-ink-subtle line-through">
-                                                        {transfer.previous_code}
-                                                    </span>
-                                                    <span className="text-ink-subtle">→</span>
-                                                    <span className="font-mono font-semibold text-brand-text">
-                                                        {transfer.new_code}
-                                                    </span>
-                                                    <span className="text-ink-muted">by {transfer.actor_label}</span>
-                                                </div>
-                                                <div className="mt-1 text-ink-secondary">
-                                                    {transfer.from_name}{' '}
-                                                    <span className="font-mono text-[11px] text-ink-subtle">
-                                                        ({transfer.from_email})
-                                                    </span>{' '}
-                                                    → {transfer.to_name}{' '}
-                                                    <span className="font-mono text-[11px] text-ink-subtle">
-                                                        ({transfer.to_email})
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
-                                                {formatEventDate(transfer.transferred_at, locale, event.timezone)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </Card>
-                        )}
-
-                        {recentUndoAudits.length > 0 && (
-                            <Card padding="md" className="p-5">
-                                <SectionLabel>Check-In Reversal Audit ({recentUndoAudits.length})</SectionLabel>
-                                <div className="mt-3 divide-y divide-line/80">
-                                    {recentUndoAudits.map((audit) => (
-                                        <div
-                                            key={audit.id}
-                                            className="flex flex-wrap items-start justify-between gap-2 py-2.5 text-xs"
-                                        >
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-2">
-                                                    <span className="font-mono font-semibold text-warning-soft">
-                                                        {audit.ticket_code}
-                                                    </span>
-                                                    <span className="font-medium text-ink">{audit.attendee_name}</span>
-                                                    <span className="text-ink-muted">
-                                                        undone by {audit.actor_label}
-                                                    </span>
-                                                </div>
-                                                {audit.reason && (
-                                                    <div className="mt-1 text-ink-secondary">
-                                                        Reason: {audit.reason}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            <span className="shrink-0 font-mono text-[11px] text-ink-subtle tabular-nums">
-                                                {formatEventDate(audit.occurred_at, locale, event.timezone)}
-                                            </span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </Card>
-                        )}
+                        </div>
                     </div>
+
+                    <EventSessionsPanel event={event} tiers={tiers} sessions={sessions} locale={locale} />
                 </div>
             )}
 
@@ -1257,10 +1334,12 @@ export default function EventShow({
                     }
                 }}
                 onConfirm={submitUndoCheckIn}
-                title="Undo check-in?"
+                title={undoTarget?.sessionName ? `Undo ${undoTarget.sessionName} check-in?` : 'Undo check-in?'}
                 description={
                     undoTarget
-                        ? `This resets check-in for ${undoTarget.attendee_name} (${undoTarget.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
+                        ? undoTarget.sessionName
+                            ? `This resets ${undoTarget.sessionName} check-in for ${undoTarget.attendee.attendee_name} (${undoTarget.attendee.code}). Main entrance check-in is unaffected.`
+                            : `This resets check-in for ${undoTarget.attendee.attendee_name} (${undoTarget.attendee.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
                         : ''
                 }
                 confirmLabel="Undo Check-In"

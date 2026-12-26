@@ -20,6 +20,7 @@ pub mod event_duplications;
 pub mod event_payment_qrs;
 pub mod event_questions;
 pub mod event_series;
+pub mod event_sessions;
 pub mod events;
 pub mod locales;
 pub mod media;

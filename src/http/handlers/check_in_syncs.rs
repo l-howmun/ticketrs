@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::config::Section;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -8,7 +10,7 @@ use serde_json::json;
 use crate::actions::check_ins::{self, CheckInResult};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins as check_in_handlers;
-use crate::models::Event;
+use crate::models::{Event, TicketTier};
 
 #[laravel::input]
 pub struct SyncCheckInItem {
@@ -18,6 +20,9 @@ pub struct SyncCheckInItem {
     pub payload: String,
     #[validate(max_length(64))]
     pub scanned_at: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(1))]
+    pub event_session_id: Option<i64>,
 }
 
 #[laravel::input]
@@ -55,13 +60,20 @@ pub async fn store(
             .filter(|value| !value.is_empty())
             .and_then(|value| value.parse::<Timestamp>().ok());
 
-        let result =
-            check_ins::scan_ticket_with_context(&event, &item.payload, offline_scanned_at, actor.clone()).await?;
+        let result = check_ins::scan_ticket_for_session(
+            &event,
+            &item.payload,
+            item.event_session_id,
+            offline_scanned_at,
+            actor.clone(),
+        )
+        .await?;
 
         match result {
             CheckInResult::Admitted { .. } => admitted += 1,
             CheckInResult::AlreadyCheckedIn { .. } => already_checked_in += 1,
-            CheckInResult::OrderVoided { .. }
+            CheckInResult::WrongTier { .. }
+            | CheckInResult::OrderVoided { .. }
             | CheckInResult::InvalidSignature { .. }
             | CheckInResult::WrongEvent { .. }
             | CheckInResult::NotFound { .. } => rejected += 1,
@@ -74,6 +86,14 @@ pub async fn store(
     }
 
     let (issued, checked_in) = check_ins::paid_check_in_stats(event.id).await?;
+    let tier_names: HashMap<i64, String> = TicketTier::query()
+        .filter(TicketTier::event_id.eq(event.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|t| (t.id, t.name))
+        .collect();
+    let sessions = check_ins::event_session_views(event.id, &tier_names).await?;
 
     Ok(Json(json!({
         "results": results,
@@ -86,5 +106,6 @@ pub async fn store(
             "issued": issued,
             "checkedIn": checked_in,
         },
+        "sessions": sessions,
     })))
 }

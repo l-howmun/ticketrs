@@ -12,6 +12,9 @@ pub struct UndoTicketCheckInInput {
     #[serde(default)]
     #[validate(max_length(255))]
     pub reason: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(1))]
+    pub event_session_id: Option<i64>,
 }
 
 pub async fn destroy(
@@ -26,19 +29,28 @@ pub async fn destroy(
         return Err(laravel::abort(404));
     }
 
-    let message =
-        match check_ins::undo_check_in(&event, &ticket.code, CheckInActor::organizer(&user), form.reason).await? {
-            UndoCheckInResult::Undone {
-                code, attendee_name, ..
-            } => {
-                format!("Check-in reversed for {attendee_name} ({code}). The ticket can be scanned again.")
-            }
-            UndoCheckInResult::NotCheckedIn { code, .. } => {
-                format!("Ticket {code} is not currently checked in.")
-            }
-            UndoCheckInResult::OrderVoided { reason } => reason,
-            UndoCheckInResult::NotFound { .. } => return Err(laravel::abort(404)),
-        };
+    let message = match check_ins::undo_check_in_for_session(
+        &event,
+        &ticket.code,
+        form.event_session_id,
+        CheckInActor::organizer(&user),
+        form.reason,
+    )
+    .await?
+    {
+        UndoCheckInResult::Undone {
+            code,
+            attendee_name,
+            session_name,
+            ..
+        } => match session_name {
+            Some(name) => format!("Session check-in reversed for {attendee_name} ({code}) in '{name}'."),
+            None => format!("Check-in reversed for {attendee_name} ({code}). The ticket can be scanned again."),
+        },
+        UndoCheckInResult::NotCheckedIn { reason, .. } => reason,
+        UndoCheckInResult::OrderVoided { reason } => reason,
+        UndoCheckInResult::NotFound { .. } => return Err(laravel::abort(404)),
+    };
 
     inertia::flash("toast", message)?;
 

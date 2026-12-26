@@ -6,8 +6,8 @@ use laravel::rate_limit::Limit;
 use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard,
     dashboard_ticket_transfers, dashboard_tickets, event_addons, event_broadcasts, event_cover_images,
-    event_duplications, event_payment_qrs, event_questions, event_series, events, locales, media, order_approvals,
-    order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
+    event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events, locales, media,
+    order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
     order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
     payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
     ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, toyyibpay_checkouts, waitlists, web_manifests,
@@ -171,6 +171,15 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/events/{event}/addons", event_addons::store);
         route.put("/dashboard/events/{event}/addons/{event_addon}", event_addons::update);
         route.delete("/dashboard/events/{event}/addons/{event_addon}", event_addons::destroy);
+        route.post("/dashboard/events/{event}/sessions", event_sessions::store);
+        route.put(
+            "/dashboard/events/{event}/sessions/{event_session}",
+            event_sessions::update,
+        );
+        route.delete(
+            "/dashboard/events/{event}/sessions/{event_session}",
+            event_sessions::destroy,
+        );
         route.post("/dashboard/events/{event}/promo-codes", promo_codes::store);
         route.put(
             "/dashboard/events/{event}/promo-codes/{promo_code}",

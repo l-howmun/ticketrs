@@ -13,6 +13,9 @@ pub struct OrderVoided {
 #[derive(Event)]
 pub struct TicketCheckedIn {
     pub ticket_id: i64,
+    pub event_session_id: Option<i64>,
+    pub session_name: Option<String>,
+    pub checked_in_at: laravel::time::Timestamp,
 }
 
 #[derive(Event)]

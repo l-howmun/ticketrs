@@ -14,6 +14,9 @@ pub struct UndoCheckInInput {
     pub code: String,
     #[validate(max_length(255))]
     pub reason: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(1))]
+    pub event_session_id: Option<i64>,
 }
 
 pub async fn store(
@@ -24,7 +27,8 @@ pub async fn store(
     let (form, request) = input.into_parts();
     let actor = check_in_handlers::authorize_scanner(&request, &ticketing)?;
 
-    let result = check_ins::undo_check_in(&event, &form.code, actor, form.reason).await?;
+    let result =
+        check_ins::undo_check_in_for_session(&event, &form.code, form.event_session_id, actor, form.reason).await?;
 
     let status = match result {
         UndoCheckInResult::Undone { .. } => StatusCode::OK,

@@ -119,7 +119,9 @@ pub async fn dispatch_ticket_checked_in_webhooks(event: DispatchedEvent<TicketCh
             "attendee_name": ticket.attendee_name,
             "attendee_email": ticket.attendee_email,
             "tier_name": tier.name,
-            "checked_in_at": ticket.checked_in_at.map(|ts| ts.to_string()),
+            "event_session_id": event.event_session_id,
+            "session_name": event.session_name,
+            "checked_in_at": event.checked_in_at.to_string(),
         }),
     )
     .await?;

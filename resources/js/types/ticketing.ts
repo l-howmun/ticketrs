@@ -377,14 +377,31 @@ export interface TicketTransferRow {
     transferred_at: string;
 }
 
+export interface EventSessionRecord {
+    id: number;
+    name: string;
+    description: string | null;
+    location: string | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    allowed_tier_id: number | null;
+    allowed_tier_name: string | null;
+    sort_order: number;
+    eligible_count: number;
+    checked_in_count: number;
+}
+
 export interface ScannerAttendee {
     code: string;
     attendee_name: string;
     attendee_email: string;
+    tier_id?: number;
     tier_name: string;
     checked_in_at: string | null;
+    session_check_ins?: Record<string, string>;
     is_voided: boolean;
     pending_offline?: boolean;
+    ineligible_reason?: string | null;
 }
 
 export interface OfflineManifestTicket {
@@ -392,8 +409,10 @@ export interface OfflineManifestTicket {
     payload_sha256: string;
     attendee_name: string;
     attendee_email: string;
+    tier_id?: number;
     tier_name: string;
     checked_in_at: string | null;
+    session_check_ins?: Record<string, string>;
     is_voided: boolean;
 }
 
@@ -407,6 +426,7 @@ export interface OfflineManifest {
         issued: number;
         checkedIn: number;
     };
+    sessions?: EventSessionRecord[];
     tickets: OfflineManifestTicket[];
 }
 
@@ -417,6 +437,8 @@ export interface PendingOfflineScan {
     attendee_name: string;
     tier_name: string;
     scanned_at: string;
+    event_session_id?: number | null;
+    session_name?: string | null;
 }
 
 export interface SyncConflict {
@@ -425,6 +447,7 @@ export interface SyncConflict {
     attendee_name: string;
     outcome: string;
     message: string;
+    session_name?: string | null;
 }
 
 export interface CheckInAuditRow {
@@ -432,6 +455,8 @@ export interface CheckInAuditRow {
     ticket_id: number;
     ticket_code: string;
     attendee_name: string;
+    event_session_id?: number | null;
+    session_name?: string | null;
     action: 'checked_in' | 'checked_in_offline' | 'undone';
     actor_label: string;
     reason: string | null;
@@ -446,6 +471,8 @@ export type CheckInResponse =
           attendee_email: string;
           tier_name: string;
           checked_in_at: string;
+          session_id?: number | null;
+          session_name?: string | null;
           offline?: boolean;
       }
     | {
@@ -454,6 +481,18 @@ export type CheckInResponse =
           attendee_name: string;
           tier_name: string;
           checked_in_at: string;
+          session_id?: number | null;
+          session_name?: string | null;
+          offline?: boolean;
+      }
+    | {
+          outcome: 'wrong_tier';
+          code: string;
+          attendee_name: string;
+          tier_name: string;
+          required_tier_name: string;
+          session_name: string;
+          reason: string;
           offline?: boolean;
       }
     | {
@@ -481,6 +520,8 @@ export type UndoCheckInResponse =
           attendee_email: string;
           tier_name: string;
           undone_at: string;
+          session_id?: number | null;
+          session_name?: string | null;
       }
     | {
           outcome: 'not_checked_in';
