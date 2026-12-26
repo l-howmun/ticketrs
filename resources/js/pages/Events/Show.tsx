@@ -35,6 +35,7 @@ import {
     formatEventDate,
     formatEventSchedule,
     formatMoney,
+    type EventAddonRecord,
     type EventQuestion,
     type EventRecord,
     type PromoCodePreview,
@@ -79,6 +80,7 @@ interface Props {
     tiers: TicketTier[];
     capacityInfo?: CapacityInfo;
     questions: EventQuestion[];
+    addons?: EventAddonRecord[];
     coverImageUrl: string | null;
     organizerProfile?: { handle: string; name: string } | null;
     seriesEvents?: PublicSeriesEvent[];
@@ -101,6 +103,7 @@ export default function Show({
     tiers,
     capacityInfo = DEFAULT_CAPACITY_INFO,
     questions,
+    addons = [],
     coverImageUrl,
     organizerProfile = null,
     seriesEvents = [],
@@ -144,6 +147,7 @@ export default function Show({
         promo_code: string;
         access_code: string;
         answers: Record<string, string>;
+        addons: Record<string, number>;
     }>({
         ticket_tier_id: firstSelectable ? firstSelectable.id : 0,
         buyer_name: '',
@@ -152,6 +156,7 @@ export default function Show({
         promo_code: '',
         access_code: '',
         answers: initialAnswers,
+        addons: {},
     });
     const formErrors = errors as Record<string, string | undefined>;
     const [promoInput, setPromoInput] = useState('');
@@ -164,6 +169,17 @@ export default function Show({
             ...data.answers,
             [String(questionId)]: value,
         });
+    }
+
+    function setAddonQuantity(addonId: number, nextQty: number) {
+        const key = String(addonId);
+        const updated = { ...data.addons };
+        if (nextQty <= 0) {
+            delete updated[key];
+        } else {
+            updated[key] = nextQty;
+        }
+        setData('addons', updated);
     }
 
     const selectedTier = allVisibleTiers.find((t) => t.id === data.ticket_tier_id) ?? firstSelectable;
@@ -189,6 +205,16 @@ export default function Show({
 
     const maxQty = selectedTier ? Math.max(1, Math.min(selectedTier.max_per_order, selectedTier.remaining)) : 1;
     const subtotalSen = selectedTier ? selectedTier.price_sen * data.quantity : 0;
+    const addonsTotalSen = useMemo(() => {
+        let sum = 0;
+        for (const addon of addons) {
+            const qty = data.addons[String(addon.id)] ?? 0;
+            if (qty > 0) {
+                sum += addon.price_sen * qty;
+            }
+        }
+        return sum;
+    }, [addons, data.addons]);
     const previewMatchesSelection = Boolean(
         promoPreview?.valid &&
         selectedTier &&
@@ -198,7 +224,7 @@ export default function Show({
     );
     const appliedDiscountSen = previewMatchesSelection && promoPreview ? promoPreview.discount_sen : 0;
     const appliedPromoCode = previewMatchesSelection && promoPreview ? promoPreview.code : null;
-    const totalSen = Math.max(0, subtotalSen - appliedDiscountSen);
+    const totalSen = Math.max(0, subtotalSen - appliedDiscountSen) + addonsTotalSen;
 
     const previewPromo = useCallback(
         async (rawCode: string, tierId: number, qty: number, accessCodeOverride?: string) => {
@@ -1033,6 +1059,106 @@ export default function Show({
                                         errors={formErrors}
                                         onChange={handleAnswerChange}
                                     />
+
+                                    {addons.length > 0 && (
+                                        <div className="space-y-2.5 border-t border-line pt-4">
+                                            <div className="text-xs font-medium text-ink-secondary">
+                                                Optional Add-Ons
+                                            </div>
+                                            <div className="space-y-2">
+                                                {addons.map((addon) => {
+                                                    const currentQty = data.addons[String(addon.id)] ?? 0;
+                                                    const maxAddonQty =
+                                                        addon.capacity === null
+                                                            ? addon.max_per_order
+                                                            : Math.max(
+                                                                  0,
+                                                                  Math.min(addon.max_per_order, addon.remaining ?? 0),
+                                                              );
+                                                    const soldOut = addon.capacity !== null && maxAddonQty <= 0;
+                                                    const errMsg = formErrors[`addons.${addon.id}`];
+
+                                                    return (
+                                                        <div
+                                                            key={addon.id}
+                                                            className="rounded-xl border border-line bg-surface-inset p-3"
+                                                        >
+                                                            <div className="flex items-start justify-between gap-3">
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div className="flex flex-wrap items-center gap-2">
+                                                                        <span className="text-xs font-medium text-ink">
+                                                                            {addon.name}
+                                                                        </span>
+                                                                        <span className="font-mono text-xs font-semibold text-brand-text tabular-nums">
+                                                                            {addon.price_sen === 0
+                                                                                ? 'Free'
+                                                                                : formatMoney(
+                                                                                      addon.price_sen,
+                                                                                      event.currency,
+                                                                                      locale,
+                                                                                  )}
+                                                                        </span>
+                                                                        {soldOut && (
+                                                                            <Badge tone="danger" size="sm">
+                                                                                Sold Out
+                                                                            </Badge>
+                                                                        )}
+                                                                    </div>
+                                                                    {addon.description && (
+                                                                        <p className="mt-0.5 text-[11px] text-ink-muted">
+                                                                            {addon.description}
+                                                                        </p>
+                                                                    )}
+                                                                    {addon.capacity !== null && !soldOut && (
+                                                                        <p className="mt-0.5 font-mono text-[11px] text-ink-subtle tabular-nums">
+                                                                            {addon.remaining} left
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                                <div className="flex shrink-0 items-center gap-1.5">
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="subtle"
+                                                                        size="xs"
+                                                                        disabled={currentQty <= 0}
+                                                                        aria-label={`Remove one ${addon.name}`}
+                                                                        onClick={() =>
+                                                                            setAddonQuantity(addon.id, currentQty - 1)
+                                                                        }
+                                                                    >
+                                                                        −
+                                                                    </Button>
+                                                                    <span className="w-6 text-center font-mono text-xs font-semibold text-ink tabular-nums">
+                                                                        {currentQty}
+                                                                    </span>
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="secondary"
+                                                                        size="xs"
+                                                                        disabled={soldOut || currentQty >= maxAddonQty}
+                                                                        aria-label={`Add one ${addon.name}`}
+                                                                        onClick={() =>
+                                                                            setAddonQuantity(addon.id, currentQty + 1)
+                                                                        }
+                                                                    >
+                                                                        +
+                                                                    </Button>
+                                                                </div>
+                                                            </div>
+                                                            {errMsg && (
+                                                                <p className="mt-1.5 text-xs text-danger-soft">
+                                                                    {errMsg}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                            {formErrors.addons && (
+                                                <p className="text-xs text-danger-soft">{formErrors.addons}</p>
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <Card variant="inset" padding="sm" className="mt-6">
@@ -1049,6 +1175,14 @@ export default function Show({
                                             <span className="font-mono">Promo ({appliedPromoCode})</span>
                                             <span className="font-mono tabular-nums">
                                                 −{formatMoney(appliedDiscountSen, event.currency, locale)}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {addonsTotalSen > 0 && (
+                                        <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
+                                            <span>Add-Ons</span>
+                                            <span className="font-mono tabular-nums">
+                                                {formatMoney(addonsTotalSen, event.currency, locale)}
                                             </span>
                                         </div>
                                     )}

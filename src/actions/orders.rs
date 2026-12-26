@@ -12,13 +12,15 @@ use serde::{Deserialize, Serialize};
 use crate::config::ticketing::Ticketing;
 use crate::events::{OrderPaid, OrderVoided};
 use crate::models::{
-    Event, EventQuestion, Order, OrderAnswer, OrderStatus, PromoCode, QuestionFieldType, Ticket, TicketTier,
+    Event, EventAddon, EventQuestion, Order, OrderAddon, OrderAnswer, OrderStatus, PromoCode, QuestionFieldType,
+    Ticket, TicketTier,
 };
 use crate::services::ticket_signer;
 use crate::workflows::{HoldReservation, PaymentSignal, payment_token};
 
 const MAX_PENDING_HOLDS_PER_BUYER_PER_EVENT: u64 = 2;
 const MAX_TEXT_ANSWER_CHARS: usize = 500;
+const MAX_ADDON_QTY_PER_ITEM: i32 = 20;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ReserveError {
@@ -42,10 +44,14 @@ pub enum ReserveError {
     SalesEnded,
     #[error("Sold out — not enough tickets remaining in this tier.")]
     SoldOut,
+    #[error("Not enough stock remaining for add-on '{0}'.")]
+    AddonSoldOut(String),
     #[error("{0}")]
     InvalidPromoCode(String),
     #[error("Registration answers failed validation.")]
     InvalidAnswers(InvalidInput),
+    #[error("Add-on selection failed validation.")]
+    InvalidAddons(InvalidInput),
     #[error("{0}")]
     Unexpected(laravel::Error),
 }
@@ -117,6 +123,7 @@ pub struct ReserveRequest {
     pub promo_code: Option<String>,
     pub access_code: Option<String>,
     pub answers: BTreeMap<String, Option<String>>,
+    pub addons: BTreeMap<String, i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -267,6 +274,8 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     }
 
     let normalized_answers = validate_and_normalize_answers(event.id, &req.answers).await?;
+    let (normalized_addons, addons_total_sen) =
+        validate_and_normalize_addons(event.id, event.is_free, &req.addons).await?;
 
     let ticketing = laravel::config().section::<Ticketing>().clone();
     let hold_seconds = ticketing.hold_seconds;
@@ -287,7 +296,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         None => (None, 0_i64),
     };
 
-    let total_sen = (subtotal_sen - discount_sen).max(0);
+    let total_sen = (subtotal_sen - discount_sen).max(0) + addons_total_sen;
 
     if total_sen > 0 {
         let active_holds = Order::query().filter(
@@ -358,11 +367,15 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
     }
 
     let promo_unavailable = AtomicBool::new(false);
+    let addon_sold_out_name: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
     let promo_code_id = applied_promo.as_ref().map(|p| p.id);
     let promo_code_snapshot = applied_promo.as_ref().map(|p| p.code.clone());
 
     let reserved_result: laravel::Result<Option<Order>> = db::transaction_with_attempts(5, async |tx| {
         promo_unavailable.store(false, Ordering::SeqCst);
+        if let Ok(mut guard) = addon_sold_out_name.lock() {
+            *guard = None;
+        }
 
         // Lock the parent event row first so cross-tier reservations serialize on shared capacity.
         db::query!(tx, "UPDATE events SET updated_at = {now_ts} WHERE id = {req.event_id}")
@@ -429,6 +442,35 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             }
         }
 
+        for addon in &normalized_addons {
+            if addon.has_capacity {
+                let is_active = true;
+                let addon_updated = db::query!(
+                    tx,
+                    "UPDATE event_addons
+                     SET remaining = remaining - {addon.quantity}, updated_at = {now_ts}
+                     WHERE id = {addon.event_addon_id}
+                       AND event_id = {req.event_id}
+                       AND is_active = {is_active}
+                       AND remaining >= {addon.quantity}"
+                )
+                .update()
+                .await?;
+
+                if addon_updated == 0 {
+                    if let Ok(mut guard) = addon_sold_out_name.lock() {
+                        *guard = Some(addon.addon_name.clone());
+                    }
+                    let mut error = InvalidInput::new();
+                    error.add(
+                        "addons",
+                        format!("Not enough stock remaining for add-on '{}'.", addon.addon_name),
+                    );
+                    return Err(error.into());
+                }
+            }
+        }
+
         let order = create!(Order {
             reference: reference.clone(),
             event_id: req.event_id,
@@ -440,6 +482,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             promo_code_id,
             promo_code: promo_code_snapshot.clone(),
             discount_sen,
+            addons_total_sen,
             total_sen,
             status: OrderStatus::Pending,
             hold_expires_at,
@@ -457,6 +500,18 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             .await?;
         }
 
+        for addon in &normalized_addons {
+            create!(OrderAddon {
+                order_id: order.id,
+                event_addon_id: Some(addon.event_addon_id),
+                addon_name: addon.addon_name.clone(),
+                unit_price_sen: addon.unit_price_sen,
+                quantity: addon.quantity,
+                total_sen: addon.total_sen,
+            })
+            .await?;
+        }
+
         Ok(Some(order))
     })
     .await;
@@ -468,7 +523,12 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
                 "This promo code is no longer available or has reached its maximum number of redemptions.".to_owned(),
             ));
         }
-        Err(err) => return Err(err.into()),
+        Err(_err) => {
+            if let Some(name) = addon_sold_out_name.lock().ok().and_then(|mut g| g.take()) {
+                return Err(ReserveError::AddonSoldOut(name));
+            }
+            return Err(_err.into());
+        }
     };
 
     let Some(mut order) = reserved else {
@@ -519,8 +579,11 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
 /// reclaims its seats if the tier still has them, so late payers aren't silently dropped.
 pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String) -> laravel::Result<Confirmation> {
     let now_ts = laravel::now().timestamp();
+    let addon_reclaim_sold_out = AtomicBool::new(false);
 
-    let confirmation = db::transaction_with_attempts(5, async |tx| {
+    let tx_result = db::transaction_with_attempts(5, async |tx| {
+        addon_reclaim_sold_out.store(false, Ordering::SeqCst);
+
         // Lock the order row first so concurrent confirmations and hold releases serialize.
         db::query!(tx, "UPDATE orders SET updated_at = {now_ts} WHERE id = {order_id}")
             .update()
@@ -565,6 +628,33 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
                     return Ok(Confirmation::SoldOut);
                 }
 
+                let mut order_addons: Vec<OrderAddon> = OrderAddon::query()
+                    .filter(OrderAddon::order_id.eq(order_id))
+                    .get()
+                    .await?;
+                order_addons.sort_by_key(|item| item.event_addon_id);
+                for item in order_addons {
+                    if let Some(addon_id) = item.event_addon_id
+                        && let Some(addon) = EventAddon::find(addon_id).await?
+                        && addon.capacity.is_some()
+                    {
+                        let addon_reclaimed = db::query!(
+                            tx,
+                            "UPDATE event_addons
+                             SET remaining = remaining - {item.quantity}, updated_at = {now_ts}
+                             WHERE id = {addon_id} AND capacity IS NOT NULL AND remaining >= {item.quantity}"
+                        )
+                        .update()
+                        .await?;
+                        if addon_reclaimed == 0 {
+                            addon_reclaim_sold_out.store(true, Ordering::SeqCst);
+                            let mut err = InvalidInput::new();
+                            err.add("addons", "Add-on stock exhausted during late payment reclaim.");
+                            return Err(err.into());
+                        }
+                    }
+                }
+
                 if let Some(promo_id) = order.promo_code_id {
                     db::query!(
                         tx,
@@ -595,7 +685,13 @@ pub async fn confirm_paid(order_id: i64, provider: String, provider_ref: String)
 
         Ok(Confirmation::Issued)
     })
-    .await?;
+    .await;
+
+    let confirmation = match tx_result {
+        Ok(c) => c,
+        Err(_err) if addon_reclaim_sold_out.load(Ordering::SeqCst) => Confirmation::SoldOut,
+        Err(err) => return Err(err),
+    };
 
     if confirmation == Confirmation::Issued
         && let Err(error) = (OrderPaid { order_id }).dispatch().await
@@ -647,6 +743,8 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
         )
         .update()
         .await?;
+
+        release_order_addons(tx, order_id, now_ts).await?;
 
         if let Some(promo_id) = order.promo_code_id {
             release_promo_redemption(tx, promo_id, now_ts).await?;
@@ -927,6 +1025,8 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
         .update()
         .await?;
 
+        release_order_addons(tx, order_id, now_ts).await?;
+
         if let Some(promo_id) = order.promo_code_id {
             release_promo_redemption(tx, promo_id, now_ts).await?;
         }
@@ -934,6 +1034,38 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
         Ok(true)
     })
     .await
+}
+
+async fn release_order_addons(
+    tx: &mut db::Transaction<'_>,
+    order_id: i64,
+    now_ts: laravel::time::Timestamp,
+) -> laravel::Result<()> {
+    let mut order_addons = OrderAddon::query()
+        .filter(OrderAddon::order_id.eq(order_id))
+        .get()
+        .await?;
+    order_addons.sort_by_key(|item| item.event_addon_id);
+
+    for item in order_addons {
+        if let Some(addon_id) = item.event_addon_id {
+            db::query!(
+                tx,
+                "UPDATE event_addons
+                 SET remaining = CASE
+                     WHEN capacity IS NULL THEN NULL
+                     WHEN remaining + {item.quantity} > capacity THEN capacity
+                     ELSE remaining + {item.quantity}
+                 END,
+                 updated_at = {now_ts}
+                 WHERE id = {addon_id} AND capacity IS NOT NULL"
+            )
+            .update()
+            .await?;
+        }
+    }
+
+    Ok(())
 }
 
 async fn release_promo_redemption(
@@ -952,6 +1084,90 @@ async fn release_promo_redemption(
     .await?;
 
     Ok(())
+}
+
+struct NormalizedAddon {
+    event_addon_id: i64,
+    addon_name: String,
+    unit_price_sen: i64,
+    quantity: i32,
+    total_sen: i64,
+    has_capacity: bool,
+}
+
+async fn validate_and_normalize_addons(
+    event_id: i64,
+    event_is_free: bool,
+    raw_addons: &BTreeMap<String, i32>,
+) -> Result<(Vec<NormalizedAddon>, i64), ReserveError> {
+    let active_addons: std::collections::HashMap<i64, EventAddon> = EventAddon::query()
+        .filter(EventAddon::event_id.eq(event_id) & EventAddon::is_active.eq(true))
+        .get()
+        .await?
+        .into_iter()
+        .map(|addon| (addon.id, addon))
+        .collect();
+
+    let mut errors = InvalidInput::new();
+    let mut normalized = Vec::new();
+    let mut addons_total_sen = 0_i64;
+
+    for (raw_id, &qty) in raw_addons {
+        if qty <= 0 {
+            continue;
+        }
+        let field = format!("addons.{raw_id}");
+        let Ok(addon_id) = raw_id.trim().parse::<i64>() else {
+            errors.add(field, "Invalid add-on identifier.");
+            continue;
+        };
+        let Some(addon) = active_addons.get(&addon_id) else {
+            errors.add(field, "Selected add-on is not available for this event.");
+            continue;
+        };
+        if qty > MAX_ADDON_QTY_PER_ITEM || qty > addon.max_per_order {
+            errors.add(
+                field,
+                format!(
+                    "Maximum {} of '{}' per order.",
+                    addon.max_per_order.min(MAX_ADDON_QTY_PER_ITEM),
+                    addon.name
+                ),
+            );
+            continue;
+        }
+        if event_is_free && addon.price_sen > 0 {
+            errors.add(field, "Paid add-ons cannot be attached to free RSVP events.");
+            continue;
+        }
+        let Some(line_total) = addon.price_sen.checked_mul(i64::from(qty)) else {
+            errors.add(field, "Add-on price overflow.");
+            continue;
+        };
+        let Some(next_total) = addons_total_sen.checked_add(line_total) else {
+            errors.add(field, "Order add-on total overflow.");
+            continue;
+        };
+        addons_total_sen = next_total;
+
+        normalized.push(NormalizedAddon {
+            event_addon_id: addon.id,
+            addon_name: addon.name.clone(),
+            unit_price_sen: addon.price_sen,
+            quantity: qty,
+            total_sen: line_total,
+            has_capacity: addon.capacity.is_some(),
+        });
+    }
+
+    if !errors.is_empty() {
+        return Err(ReserveError::InvalidAddons(errors));
+    }
+
+    // Sort by add-on id ascending so concurrent transactions acquire row locks in deterministic order.
+    normalized.sort_by_key(|item| item.event_addon_id);
+
+    Ok((normalized, addons_total_sen))
 }
 
 fn exceeds(count: u64, cap: u64) -> bool {

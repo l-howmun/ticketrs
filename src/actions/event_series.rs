@@ -2,7 +2,7 @@ use laravel::db;
 use laravel::model::{create, update};
 use laravel::time::{Timestamp, ToSpan};
 
-use crate::models::{Event, EventQuestion, EventSeries, SeriesCadence, TicketTier, User};
+use crate::models::{Event, EventAddon, EventQuestion, EventSeries, SeriesCadence, TicketTier, User};
 use crate::support::media;
 
 pub const MAX_GENERATE_OCCURRENCES: usize = 12;
@@ -68,6 +68,13 @@ pub async fn generate_occurrences(
         .filter(EventQuestion::event_id.eq(anchor.id))
         .order_by(EventQuestion::sort_order.asc())
         .order_by(EventQuestion::id.asc())
+        .get()
+        .await?;
+
+    let addons = EventAddon::query()
+        .filter(EventAddon::event_id.eq(anchor.id))
+        .order_by(EventAddon::sort_order.asc())
+        .order_by(EventAddon::id.asc())
         .get()
         .await?;
 
@@ -204,6 +211,21 @@ pub async fn generate_occurrences(
                     options_json: question.options_json.clone(),
                     is_required: question.is_required,
                     sort_order: question.sort_order,
+                })
+                .await?;
+            }
+
+            for addon in &addons {
+                create!(EventAddon {
+                    event_id: created.id,
+                    name: addon.name.clone(),
+                    description: addon.description.clone(),
+                    price_sen: addon.price_sen,
+                    capacity: addon.capacity,
+                    remaining: addon.capacity,
+                    max_per_order: addon.max_per_order,
+                    sort_order: addon.sort_order,
+                    is_active: addon.is_active,
                 })
                 .await?;
             }

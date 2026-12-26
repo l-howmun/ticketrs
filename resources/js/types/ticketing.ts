@@ -236,6 +236,28 @@ export interface PromoCodePreview {
     message: string;
 }
 
+export interface EventAddonRecord {
+    id: number;
+    name: string;
+    description: string | null;
+    price_sen: number;
+    capacity: number | null;
+    remaining: number | null;
+    max_per_order: number;
+    sort_order: number;
+    is_active: boolean;
+    sold: number;
+}
+
+export interface OrderAddonRecord {
+    id: number;
+    event_addon_id: number | null;
+    addon_name: string;
+    unit_price_sen: number;
+    quantity: number;
+    total_sen: number;
+}
+
 export type OrderStatus = 'pending' | 'paid' | 'expired' | 'cancelled' | 'voided';
 
 export interface OrderRecord {
@@ -250,6 +272,7 @@ export interface OrderRecord {
     promo_code_id: number | null;
     promo_code: string | null;
     discount_sen: number;
+    addons_total_sen?: number;
     total_sen: number;
     status: OrderStatus;
     hold_expires_at: string;

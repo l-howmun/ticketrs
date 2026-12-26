@@ -31,6 +31,7 @@ import AppLayout from '../../layouts/AppLayout';
 import {
     formatMoney,
     type EventRecord,
+    type OrderAddonRecord,
     type OrderRecord,
     type SharedPageProps,
     type TicketRecord,
@@ -41,6 +42,7 @@ interface Props {
     order: OrderRecord;
     event: EventRecord;
     tier: TicketTier;
+    orderAddons?: OrderAddonRecord[];
     tickets: TicketRecord[];
     remainingHoldSeconds: number;
     paymentUrl: string;
@@ -62,6 +64,7 @@ export default function Show({
     order,
     event,
     tier,
+    orderAddons = [],
     tickets,
     remainingHoldSeconds,
     paymentUrl,
@@ -312,24 +315,38 @@ export default function Show({
                         <OrderStatusBadge status={order.status} />
                     </div>
 
-                    {order.discount_sen > 0 && (
+                    {(order.discount_sen > 0 || orderAddons.length > 0) && (
                         <Card variant="inset" padding="sm" className="mt-5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between text-ink-muted">
                                 <span>
-                                    Subtotal ({tier.name} × {order.quantity})
+                                    Tickets ({tier.name} × {order.quantity})
                                 </span>
                                 <span className="font-mono tabular-nums">
                                     {formatMoney(order.unit_price_sen * order.quantity, event.currency, locale)}
                                 </span>
                             </div>
-                            <div className="flex items-center justify-between text-brand-text">
-                                <span className="font-mono">
-                                    Promo Discount{order.promo_code ? ` (${order.promo_code})` : ''}
-                                </span>
-                                <span className="font-mono tabular-nums">
-                                    −{formatMoney(order.discount_sen, event.currency, locale)}
-                                </span>
-                            </div>
+                            {order.discount_sen > 0 && (
+                                <div className="flex items-center justify-between text-brand-text">
+                                    <span className="font-mono">
+                                        Promo Discount{order.promo_code ? ` (${order.promo_code})` : ''}
+                                    </span>
+                                    <span className="font-mono tabular-nums">
+                                        −{formatMoney(order.discount_sen, event.currency, locale)}
+                                    </span>
+                                </div>
+                            )}
+                            {orderAddons.map((addon) => (
+                                <div key={addon.id} className="flex items-center justify-between text-ink-muted">
+                                    <span>
+                                        {addon.addon_name} × {addon.quantity}
+                                    </span>
+                                    <span className="font-mono tabular-nums">
+                                        {addon.total_sen === 0
+                                            ? 'Free'
+                                            : formatMoney(addon.total_sen, event.currency, locale)}
+                                    </span>
+                                </div>
+                            ))}
                             <div className="flex items-center justify-between border-t border-line pt-2 text-sm font-semibold text-ink">
                                 <span>Total</span>
                                 <span className="font-mono tabular-nums">

@@ -22,6 +22,7 @@ import {
 import { useState, type FormEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
+import EventAddonsPanel from '../../components/EventAddonsPanel';
 import EventSeriesPanel from '../../components/EventSeriesPanel';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
@@ -47,10 +48,12 @@ import {
     formatEventSchedule,
     formatMoney,
     type CheckInAuditRow,
+    type EventAddonRecord,
     type EventBroadcast,
     type EventQuestion,
     type EventRecord,
     type EventSeriesView,
+    type OrderAddonRecord,
     type OrderAnswer,
     type OrderStatus,
     type PromoCodeRecord,
@@ -72,6 +75,7 @@ interface OrderRow {
     quantity: number;
     promo_code: string | null;
     discount_sen: number;
+    addons_total_sen?: number;
     total_sen: number;
     status: OrderStatus;
     is_comp: boolean;
@@ -84,6 +88,7 @@ interface OrderRow {
     payment_provider: string | null;
     created_at: string;
     answers: OrderAnswer[];
+    addons?: OrderAddonRecord[];
 }
 
 interface AttendeeRow {
@@ -112,6 +117,7 @@ interface PaginationMeta {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    addons?: EventAddonRecord[];
     eventSeries?: EventSeriesView | null;
     canPublishEvents?: boolean;
     capacitySummary?: {
@@ -157,6 +163,7 @@ interface Props {
 export default function EventShow({
     event,
     tiers,
+    addons = [],
     eventSeries = null,
     canPublishEvents = true,
     capacitySummary,
@@ -715,6 +722,18 @@ export default function EventShow({
                                                         ))}
                                                     </div>
                                                 )}
+                                                {order.addons && order.addons.length > 0 && (
+                                                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                                        {order.addons.map((addon) => (
+                                                            <span
+                                                                key={addon.id}
+                                                                className="rounded-lg border border-brand/25 bg-brand/10 px-2 py-0.5 font-mono text-[11px] text-brand-text tabular-nums"
+                                                            >
+                                                                {addon.addon_name} × {addon.quantity}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <div className="flex flex-wrap items-center gap-2">
@@ -991,6 +1010,10 @@ export default function EventShow({
 
             <div className="below-fold-section mt-6">
                 <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
+            </div>
+
+            <div className="below-fold-section mt-6">
+                <EventAddonsPanel event={event} addons={addons} locale={locale} />
             </div>
 
             <div className="below-fold-section mt-6">
