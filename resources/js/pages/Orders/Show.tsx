@@ -58,6 +58,7 @@ interface Props {
     billplzCheckoutUrl?: string | null;
     billplzConfigured?: boolean;
     maxTransfers: number;
+    brandColor?: string | null;
 }
 
 export default function Show({
@@ -80,6 +81,7 @@ export default function Show({
     billplzCheckoutUrl = null,
     billplzConfigured = false,
     maxTransfers,
+    brandColor = null,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
@@ -266,7 +268,7 @@ export default function Show({
     const showPaymentPanel = Boolean(event.payment_instructions) || showManualQr;
 
     return (
-        <AppLayout>
+        <AppLayout brandColor={brandColor}>
             <Head title={`Order ${order.reference} — ${site?.name ?? 'TicketRS'}`} />
 
             <div className="mx-auto max-w-4xl">

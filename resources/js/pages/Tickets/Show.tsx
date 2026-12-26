@@ -18,6 +18,7 @@ interface Props {
     updateUrl: string | null;
     transferUrl: string | null;
     maxTransfers: number;
+    brandColor?: string | null;
 }
 
 export default function Show({
@@ -30,6 +31,7 @@ export default function Show({
     updateUrl,
     transferUrl,
     maxTransfers,
+    brandColor = null,
 }: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
@@ -85,7 +87,7 @@ export default function Show({
     const transferCount = ticket.transfer_count ?? 0;
 
     return (
-        <AppLayout>
+        <AppLayout brandColor={brandColor}>
             <Head title={`Pass ${ticket.code} — ${event.title}`} />
 
             <div className="mx-auto max-w-2xl">

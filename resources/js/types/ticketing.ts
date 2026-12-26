@@ -518,23 +518,51 @@ export function isZeroDecimalCurrency(currency: string): boolean {
     return ZERO_DECIMAL_CURRENCIES.has(currency.trim().toUpperCase());
 }
 
+export const BRAND_COLOR_PRESETS = [
+    { name: 'Emerald', hex: '#10b981' },
+    { name: 'Sky', hex: '#0ea5e9' },
+    { name: 'Indigo', hex: '#6366f1' },
+    { name: 'Violet', hex: '#8b5cf6' },
+    { name: 'Rose', hex: '#f43f5e' },
+    { name: 'Amber', hex: '#f59e0b' },
+    { name: 'Teal', hex: '#14b8a6' },
+] as const;
+
+export function normalizeHexColor(raw?: string | null): string | null {
+    if (!raw) {
+        return null;
+    }
+    const trimmed = raw.trim();
+    const hex = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
+    if (/^[0-9a-f]{6}$/i.test(hex)) {
+        return `#${hex.toLowerCase()}`;
+    }
+    return null;
+}
+
+export function getBrandInkColor(brandColor: string): '#09090b' | '#fafafa' {
+    const normalized = normalizeHexColor(brandColor) ?? '#10b981';
+    const r = Number.parseInt(normalized.slice(1, 3), 16) / 255;
+    const g = Number.parseInt(normalized.slice(3, 5), 16) / 255;
+    const b = Number.parseInt(normalized.slice(5, 7), 16) / 255;
+    const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    return luminance > 0.179 ? '#09090b' : '#fafafa';
+}
+
 export function applyBrandColor(brandColor?: string | null): void {
     if (typeof document === 'undefined') {
         return;
     }
     const root = document.documentElement;
-    if (brandColor && /^#[0-9a-f]{6}$/i.test(brandColor)) {
-        const r = Number.parseInt(brandColor.slice(1, 3), 16) / 255;
-        const g = Number.parseInt(brandColor.slice(3, 5), 16) / 255;
-        const b = Number.parseInt(brandColor.slice(5, 7), 16) / 255;
-        const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-        const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-        const inkColor = luminance > 0.179 ? '#09090b' : '#fafafa';
+    const normalized = normalizeHexColor(brandColor);
+    if (normalized) {
+        const inkColor = getBrandInkColor(normalized);
 
-        root.style.setProperty('--color-brand', brandColor);
-        root.style.setProperty('--color-brand-hover', `color-mix(in oklab, ${brandColor} 82%, white)`);
-        root.style.setProperty('--color-brand-text', `color-mix(in oklab, ${brandColor} 82%, white)`);
-        root.style.setProperty('--color-brand-soft', `color-mix(in oklab, ${brandColor} 62%, white)`);
+        root.style.setProperty('--color-brand', normalized);
+        root.style.setProperty('--color-brand-hover', `color-mix(in oklab, ${normalized} 82%, white)`);
+        root.style.setProperty('--color-brand-text', `color-mix(in oklab, ${normalized} 82%, white)`);
+        root.style.setProperty('--color-brand-soft', `color-mix(in oklab, ${normalized} 62%, white)`);
         root.style.setProperty('--color-brand-ink', inkColor);
     } else {
         root.style.removeProperty('--color-brand');

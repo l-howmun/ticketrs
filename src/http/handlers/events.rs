@@ -541,20 +541,21 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
         .map(|addon| EventAddonView::from_model(addon, 0))
         .collect();
 
-    let organizer_profile = match event.user_id {
-        Some(owner_id) => User::find(owner_id)
-            .await?
-            .filter(|owner| owner.can_publish_events(&ticketing))
-            .and_then(|owner| {
-                owner.organizer_handle.map(|handle| {
-                    json!({
-                        "handle": handle,
-                        "name": owner.name,
-                    })
-                })
-            }),
+    let owner = match event.user_id {
+        Some(owner_id) => User::find(owner_id).await?,
         None => None,
     };
+    let brand_color = owner.as_ref().and_then(User::normalized_brand_color);
+    let organizer_profile = owner
+        .filter(|owner| owner.can_publish_events(&ticketing))
+        .and_then(|owner| {
+            owner.organizer_handle.map(|handle| {
+                json!({
+                    "handle": handle,
+                    "name": owner.name,
+                })
+            })
+        });
 
     let series_events: Vec<PublicSeriesEvent> = match event.series_id {
         Some(series_id) => Event::query()
@@ -629,6 +630,7 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
             addons,
             coverImageUrl => cover_image_url,
             organizerProfile => organizer_profile,
+            brandColor => brand_color,
             seriesEvents => series_events,
             canManage => can_manage,
             attendance => json!({

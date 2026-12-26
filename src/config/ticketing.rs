@@ -116,13 +116,17 @@ impl Ticketing {
     }
 
     pub fn normalized_brand_color(&self) -> Option<String> {
-        let raw = self.brand_color.as_deref()?.trim();
-        let hex = raw.strip_prefix('#').unwrap_or(raw);
-        if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            Some(format!("#{}", hex.to_ascii_lowercase()))
-        } else {
-            None
-        }
+        self.brand_color.as_deref().and_then(normalize_hex_color)
+    }
+}
+
+pub fn normalize_hex_color(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
+    if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        Some(format!("#{}", hex.to_ascii_lowercase()))
+    } else {
+        None
     }
 }
 

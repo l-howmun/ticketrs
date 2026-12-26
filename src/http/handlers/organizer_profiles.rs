@@ -71,6 +71,7 @@ pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>)
 
     let upcoming_count = upcoming.len();
     let past_count = past_cards.len();
+    let brand_color = organizer.normalized_brand_color();
 
     Ok(inertia::render(
         "Organizers/Show",
@@ -81,6 +82,7 @@ pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>)
                 "bio": organizer.organizer_bio,
                 "website": organizer.organizer_website,
                 "avatar": organizer.avatar,
+                "brandColor": brand_color,
             }),
             events => upcoming,
             pastEvents => past_cards,

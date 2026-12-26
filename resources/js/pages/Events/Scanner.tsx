@@ -74,6 +74,7 @@ interface Props {
     syncUrl: string;
     undoUrl: string;
     isSignedVolunteer: boolean;
+    brandColor?: string | null;
     stats: {
         issued: number;
         checkedIn: number;
@@ -91,10 +92,11 @@ export default function Scanner({
     syncUrl,
     undoUrl,
     isSignedVolunteer,
+    brandColor = null,
     stats,
 }: Props) {
     const page = usePage<SharedPageProps>();
-    const brandColor = page.props.site?.brandColor ?? null;
+    const effectiveBrandColor = brandColor ?? page.props.site?.brandColor ?? null;
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
     const [manualPayload, setManualPayload] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
@@ -134,8 +136,8 @@ export default function Scanner({
     const syncingRef = useRef(false);
 
     useEffect(() => {
-        applyBrandColor(brandColor);
-    }, [brandColor]);
+        applyBrandColor(effectiveBrandColor);
+    }, [effectiveBrandColor]);
 
     useEffect(() => {
         manifestRef.current = manifest;

@@ -80,6 +80,13 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
     let sync_url = url::temporary_signed_route(check_in_syncs::store, 24.hours(), &event)?;
     let undo_url = url::temporary_signed_route(check_in_reversals::store, 24.hours(), &event)?;
 
+    let brand_color = match event.user_id {
+        Some(owner_id) => User::find(owner_id)
+            .await?
+            .and_then(|owner| owner.normalized_brand_color()),
+        None => None,
+    };
+
     Ok(inertia::render(
         "Events/Scanner",
         props! {
@@ -93,6 +100,7 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
             syncUrl => sync_url,
             undoUrl => undo_url,
             isSignedVolunteer => signed_staff,
+            brandColor => brand_color,
             stats => json!({
                 "issued": total_issued,
                 "checkedIn": total_checked_in,

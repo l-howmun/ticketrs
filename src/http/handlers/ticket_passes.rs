@@ -50,6 +50,13 @@ pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel
         None
     };
 
+    let brand_color = match event.user_id {
+        Some(owner_id) => User::find(owner_id)
+            .await?
+            .and_then(|owner| owner.normalized_brand_color()),
+        None => None,
+    };
+
     Ok(inertia::render(
         "Tickets/Show",
         props! {
@@ -62,6 +69,7 @@ pub async fn show(auth: Auth<User>, ticket: Ticket, request: Request) -> laravel
             updateUrl => update_url,
             transferUrl => transfer_url,
             maxTransfers => MAX_SELF_SERVICE_TRANSFERS,
+            brandColor => brand_color,
         },
     ))
 }

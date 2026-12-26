@@ -27,6 +27,8 @@ pub struct UpdateProfileInput {
     pub organizer_bio: Option<String>,
     #[validate(max_length(255))]
     pub organizer_website: Option<String>,
+    #[validate(max_length(32))]
+    pub organizer_brand_color: Option<String>,
     pub current_password: Option<Password>,
 }
 
@@ -40,6 +42,7 @@ pub struct UpdatePasswordInput {
 
 pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<Ticketing>) -> Page {
     let can_publish_events = user.can_publish_events(&ticketing);
+    let organizer_brand_color = user.normalized_brand_color();
     inertia::render(
         "Dashboard/Account",
         props! {
@@ -52,6 +55,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<T
                 "organizerHandle": user.organizer_handle,
                 "organizerBio": user.organizer_bio,
                 "organizerWebsite": user.organizer_website,
+                "organizerBrandColor": organizer_brand_color,
                 "isApprovedOrganizer": user.is_approved_organizer,
                 "canPublishEvents": can_publish_events,
             }),
@@ -99,6 +103,19 @@ pub async fn update_profile(
         None => None,
     };
 
+    let organizer_brand_color = match form
+        .organizer_brand_color
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => match User::normalize_brand_color(raw) {
+            Ok(normalized) => Some(normalized),
+            Err(message) => invalid!(organizer_brand_color => message),
+        },
+        None => None,
+    };
+
     if let Some(ref handle) = organizer_handle {
         let taken = User::query()
             .filter(User::organizer_handle.eq(handle.as_str()) & User::id.ne(user.id))
@@ -138,6 +155,7 @@ pub async fn update_profile(
             organizer_handle: organizer_handle.clone(),
             organizer_bio: organizer_bio.clone(),
             organizer_website: organizer_website.clone(),
+            organizer_brand_color: organizer_brand_color.clone(),
             email_verified_at: None::<Timestamp>,
             provider: None::<Provider>,
             provider_id: None::<String>,
@@ -160,6 +178,7 @@ pub async fn update_profile(
             organizer_handle: organizer_handle.clone(),
             organizer_bio: organizer_bio.clone(),
             organizer_website: organizer_website.clone(),
+            organizer_brand_color: organizer_brand_color.clone(),
         })
         .await;
 

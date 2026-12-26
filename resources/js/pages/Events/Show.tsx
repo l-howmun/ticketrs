@@ -83,6 +83,7 @@ interface Props {
     addons?: EventAddonRecord[];
     coverImageUrl: string | null;
     organizerProfile?: { handle: string; name: string } | null;
+    brandColor?: string | null;
     seriesEvents?: PublicSeriesEvent[];
     canManage: boolean;
     attendance: {
@@ -106,6 +107,7 @@ export default function Show({
     addons = [],
     coverImageUrl,
     organizerProfile = null,
+    brandColor = null,
     seriesEvents = [],
     canManage,
     attendance,
@@ -460,7 +462,7 @@ export default function Show({
     const publicWaitlistTiers = tiers.filter((t) => !t.is_hidden);
 
     return (
-        <AppLayout>
+        <AppLayout brandColor={brandColor}>
             <Head title={`${event.title} — ${props.site?.name ?? 'TicketRS'}`} />
 
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
