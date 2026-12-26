@@ -23,6 +23,7 @@ import { useState, type FormEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
 import EventAddonsPanel from '../../components/EventAddonsPanel';
+import EventAnalyticsPanel from '../../components/EventAnalyticsPanel';
 import EventSeriesPanel from '../../components/EventSeriesPanel';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
@@ -49,6 +50,7 @@ import {
     formatMoney,
     type CheckInAuditRow,
     type EventAddonRecord,
+    type EventAnalytics,
     type EventBroadcast,
     type EventQuestion,
     type EventRecord,
@@ -118,6 +120,7 @@ interface Props {
     event: EventRecord;
     tiers: TicketTier[];
     addons?: EventAddonRecord[];
+    analytics?: EventAnalytics;
     eventSeries?: EventSeriesView | null;
     canPublishEvents?: boolean;
     capacitySummary?: {
@@ -157,6 +160,8 @@ interface Props {
         publicEventUrl: string;
         webhookUrl: string;
         csvExportUrl: string;
+        ordersCsvUrl?: string;
+        checkInsCsvUrl?: string;
     };
 }
 
@@ -164,6 +169,7 @@ export default function EventShow({
     event,
     tiers,
     addons = [],
+    analytics,
     eventSeries = null,
     canPublishEvents = true,
     capacitySummary,
@@ -1050,6 +1056,18 @@ export default function EventShow({
                     locale={locale}
                 />
             </div>
+
+            {analytics && (
+                <div className="below-fold-section mt-6">
+                    <EventAnalyticsPanel
+                        event={event}
+                        analytics={analytics}
+                        ordersCsvUrl={links.ordersCsvUrl ?? `/dashboard/events/${event.slug}/orders.csv`}
+                        checkInsCsvUrl={links.checkInsCsvUrl ?? `/dashboard/events/${event.slug}/check-ins.csv`}
+                        locale={locale}
+                    />
+                </div>
+            )}
 
             <ConfirmDialog
                 open={undoTarget !== null}

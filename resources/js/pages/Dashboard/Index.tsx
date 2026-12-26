@@ -2,6 +2,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Copy,
     CreditCard,
+    Download,
     ExternalLink,
     KeyRound,
     Pencil,
@@ -20,6 +21,7 @@ import {
     Badge,
     Banner,
     Button,
+    ButtonAnchor,
     ButtonLink,
     Card,
     EmptyState,
@@ -73,6 +75,7 @@ interface HubOrganizerRow {
 
 interface Props {
     events: OrganizerEventRow[];
+    portfolioCsvUrl?: string;
     summary: {
         revenueSen: number;
         revenueByCurrency: CurrencyRevenue[];
@@ -110,7 +113,13 @@ interface Props {
     };
 }
 
-export default function Index({ events, summary, hubModeration, paymentSettings }: Props) {
+export default function Index({
+    events,
+    portfolioCsvUrl = '/dashboard/reports/events.csv',
+    summary,
+    hubModeration,
+    paymentSettings,
+}: Props) {
     const { props } = usePage<SharedPageProps>();
     const site = props.site;
     const defaultCurrency = site?.defaultCurrency ?? 'MYR';
@@ -261,6 +270,10 @@ export default function Index({ events, summary, hubModeration, paymentSettings 
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    <ButtonAnchor href={portfolioCsvUrl} variant="secondary" size="sm">
+                        <Download className="h-4 w-4" />
+                        <span>Export Events Report</span>
+                    </ButtonAnchor>
                     {hubModeration?.organizerHandle && hubModeration.canPublishEvents && (
                         <ButtonLink href={`/o/${hubModeration.organizerHandle}`} variant="secondary" size="md">
                             <ExternalLink className="h-4 w-4" />

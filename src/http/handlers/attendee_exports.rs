@@ -7,6 +7,7 @@ use laravel::prelude::*;
 use crate::models::{
     Event, EventPolicy, EventQuestion, Order, OrderAddon, OrderAnswer, OrderStatus, Ticket, TicketTier, User,
 };
+use crate::support::csv::{escape_csv, safe_csv_filename_stem};
 
 #[laravel::query]
 pub struct AttendeeExportQuery {
@@ -150,12 +151,7 @@ pub async fn show(
         csv.push('\n');
     }
 
-    let safe_slug: String = event
-        .slug
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    let filename = if safe_slug.is_empty() { "event" } else { &safe_slug };
+    let filename = safe_csv_filename_stem(&event.slug, "event");
     let disposition = format!("attachment; filename=\"{filename}-attendees.csv\"");
 
     Ok((
@@ -212,22 +208,4 @@ fn build_answer_columns(questions: &[EventQuestion], answers: &[OrderAnswer]) ->
     }
 
     (headers, answers_by_order)
-}
-
-fn escape_csv(value: &str) -> String {
-    // Neutralize spreadsheet formula injection when opened in Excel or Google Sheets.
-    let neutralized = match value.chars().next() {
-        Some('=' | '+' | '-' | '@' | '\t' | '\r') => format!("'{value}"),
-        _ => value.to_owned(),
-    };
-
-    if neutralized.contains(',')
-        || neutralized.contains('"')
-        || neutralized.contains('\n')
-        || neutralized.contains('\r')
-    {
-        format!("\"{}\"", neutralized.replace('"', "\"\""))
-    } else {
-        neutralized
-    }
 }
