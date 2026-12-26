@@ -10,6 +10,7 @@ import {
     MapPin,
     Pencil,
     QrCode,
+    Repeat,
     ShieldCheck,
     SlidersHorizontal,
     Tag,
@@ -37,6 +38,7 @@ import {
     type EventQuestion,
     type EventRecord,
     type PromoCodePreview,
+    type PublicSeriesEvent,
     type SharedPageProps,
     type TicketTier,
     type TierSalesStatus,
@@ -79,6 +81,7 @@ interface Props {
     questions: EventQuestion[];
     coverImageUrl: string | null;
     organizerProfile?: { handle: string; name: string } | null;
+    seriesEvents?: PublicSeriesEvent[];
     canManage: boolean;
     attendance: {
         issued: number;
@@ -100,6 +103,7 @@ export default function Show({
     questions,
     coverImageUrl,
     organizerProfile = null,
+    seriesEvents = [],
     canManage,
     attendance,
 }: Props) {
@@ -690,6 +694,41 @@ export default function Show({
                             })
                         )}
                     </div>
+
+                    {seriesEvents.length > 0 && (
+                        <Card padding="md" className="p-5">
+                            <div className="flex items-center gap-2">
+                                <Repeat aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                                <SectionLabel>More Dates in This Series</SectionLabel>
+                            </div>
+                            <div className="mt-3 divide-y divide-line/80">
+                                {seriesEvents.map((item) => (
+                                    <Link
+                                        key={item.id}
+                                        href={`/events/${item.slug}`}
+                                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs transition-colors hover:text-brand-text"
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="font-medium text-ink">
+                                                {formatEventSchedule(
+                                                    item.starts_at,
+                                                    item.ends_at,
+                                                    item.timezone,
+                                                    locale,
+                                                )}
+                                            </div>
+                                            <div className="mt-0.5 text-ink-muted">
+                                                {item.venue} · {item.city}
+                                            </div>
+                                        </div>
+                                        <span className="shrink-0 font-mono text-[11px] text-brand-text">
+                                            View Date →
+                                        </span>
+                                    </Link>
+                                ))}
+                            </div>
+                        </Card>
+                    )}
                 </div>
 
                 <div className="lg:col-span-2">

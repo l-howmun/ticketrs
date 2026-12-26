@@ -22,6 +22,7 @@ import {
 import { useState, type FormEvent } from 'react';
 
 import CompTicketForm from '../../components/CompTicketForm';
+import EventSeriesPanel from '../../components/EventSeriesPanel';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
 import PromoCodesPanel from '../../components/PromoCodesPanel';
@@ -49,6 +50,7 @@ import {
     type EventBroadcast,
     type EventQuestion,
     type EventRecord,
+    type EventSeriesView,
     type OrderAnswer,
     type OrderStatus,
     type PromoCodeRecord,
@@ -110,6 +112,8 @@ interface PaginationMeta {
 interface Props {
     event: EventRecord;
     tiers: TicketTier[];
+    eventSeries?: EventSeriesView | null;
+    canPublishEvents?: boolean;
     capacitySummary?: {
         maxCapacity: number | null;
         totalAllocated: number;
@@ -153,6 +157,8 @@ interface Props {
 export default function EventShow({
     event,
     tiers,
+    eventSeries = null,
+    canPublishEvents = true,
     capacitySummary,
     reminderSummary,
     webhookEndpoints = [],
@@ -1009,6 +1015,15 @@ export default function EventShow({
                     event={event}
                     endpoints={webhookEndpoints}
                     deliveries={webhookDeliveries}
+                    locale={locale}
+                />
+            </div>
+
+            <div className="below-fold-section mt-6">
+                <EventSeriesPanel
+                    event={event}
+                    eventSeries={eventSeries}
+                    canPublishEvents={canPublishEvents}
                     locale={locale}
                 />
             </div>

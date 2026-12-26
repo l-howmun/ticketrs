@@ -6,7 +6,7 @@ use laravel::rate_limit::Limit;
 use crate::http::handlers::{
     account, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard, dashboard_ticket_transfers,
     dashboard_tickets, event_broadcasts, event_cover_images, event_duplications, event_payment_qrs, event_questions,
-    events, media, order_approvals, order_calendars, order_cancellations, order_payments, order_receipts,
+    event_series, events, media, order_approvals, order_calendars, order_cancellations, order_payments, order_receipts,
     order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals,
     organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts,
     ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks,
@@ -152,6 +152,9 @@ pub fn routes(route: &mut Router) {
         route.post("/dashboard/payment-settings/qr", payment_qr_images::store);
         route.delete("/dashboard/payment-settings/qr", payment_qr_images::destroy);
         route.post("/dashboard/events/{event}/duplicate", event_duplications::store);
+        route
+            .post("/dashboard/events/{event}/series", event_series::store)
+            .middleware(Throttle::per_minute(10).bucket("event_series"));
         route.post("/dashboard/events/{event}/questions", event_questions::store);
         route.put(
             "/dashboard/events/{event}/questions/{question}",

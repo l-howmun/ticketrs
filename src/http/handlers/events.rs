@@ -17,8 +17,8 @@ use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{dashboard, waitlists};
 use crate::models::{
-    Event, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order, PublicTicketTierView, Ticket,
-    TicketTier, User,
+    Event, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order, PublicSeriesEvent,
+    PublicTicketTierView, Ticket, TicketTier, User,
 };
 use crate::support::media;
 
@@ -546,6 +546,25 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
         None => None,
     };
 
+    let series_events: Vec<PublicSeriesEvent> = match event.series_id {
+        Some(series_id) => Event::query()
+            .filter(
+                Event::series_id.eq(Some(series_id))
+                    & Event::published.eq(true)
+                    & Event::id.ne(event.id)
+                    & Event::starts_at.ge(now_ts),
+            )
+            .order_by(Event::starts_at.asc())
+            .order_by(Event::id.asc())
+            .limit(6)
+            .get()
+            .await?
+            .into_iter()
+            .map(PublicSeriesEvent::from)
+            .collect(),
+        None => Vec::new(),
+    };
+
     let tickets_issued = db::query!(
         "SELECT COUNT(*) FROM tickets INNER JOIN orders ON orders.id = tickets.order_id WHERE tickets.event_id = {event.id} AND orders.status = 'paid'"
     )
@@ -599,6 +618,7 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
             questions,
             coverImageUrl => cover_image_url,
             organizerProfile => organizer_profile,
+            seriesEvents => series_events,
             canManage => can_manage,
             attendance => json!({
                 "issued": tickets_issued,
