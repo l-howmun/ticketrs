@@ -5,7 +5,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 
 use crate::http::handlers::dashboard;
-use crate::models::{Event, EventPolicy, EventQuestion, TicketTier, User};
+use crate::models::{Event, EventAddon, EventPolicy, EventQuestion, TicketTier, User};
 use crate::support::media;
 
 pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Redirect> {
@@ -21,6 +21,13 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
         .filter(EventQuestion::event_id.eq(event.id))
         .order_by(EventQuestion::sort_order.asc())
         .order_by(EventQuestion::id.asc())
+        .get()
+        .await?;
+
+    let addons = EventAddon::query()
+        .filter(EventAddon::event_id.eq(event.id))
+        .order_by(EventAddon::sort_order.asc())
+        .order_by(EventAddon::id.asc())
         .get()
         .await?;
 
@@ -103,6 +110,21 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
                 options_json: question.options_json.clone(),
                 is_required: question.is_required,
                 sort_order: question.sort_order,
+            })
+            .await?;
+        }
+
+        for addon in &addons {
+            create!(EventAddon {
+                event_id: cloned.id,
+                name: addon.name.clone(),
+                description: addon.description.clone(),
+                price_sen: addon.price_sen,
+                capacity: addon.capacity,
+                remaining: addon.capacity,
+                max_per_order: addon.max_per_order,
+                sort_order: addon.sort_order,
+                is_active: addon.is_active,
             })
             .await?;
         }

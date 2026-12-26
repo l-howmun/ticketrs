@@ -12,6 +12,7 @@ pub mod comp_orders;
 pub mod dashboard;
 pub mod dashboard_ticket_transfers;
 pub mod dashboard_tickets;
+pub mod event_addons;
 pub mod event_broadcasts;
 pub mod event_cover_images;
 pub mod event_duplications;

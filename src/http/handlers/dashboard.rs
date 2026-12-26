@@ -14,11 +14,11 @@ use crate::config::services::{Billplz, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
 use crate::models::{
-    CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
-    EventQuestion, EventQuestionView, EventSeries, EventSeriesOccurrenceView, EventSeriesView, Order, OrderAnswer,
-    OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView,
-    TierSalesStatus, User, WaitlistEntry, WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint,
-    WebhookEndpointView,
+    CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventAddon, EventAddonView, EventBroadcast,
+    EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, EventSeries, EventSeriesOccurrenceView,
+    EventSeriesView, Order, OrderAddon, OrderAddonView, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode,
+    PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus, User, WaitlistEntry,
+    WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
 };
 use crate::support::media;
 
@@ -101,6 +101,7 @@ struct OrderRow {
     quantity: i32,
     promo_code: Option<String>,
     discount_sen: i64,
+    addons_total_sen: i64,
     total_sen: i64,
     status: OrderStatus,
     is_comp: bool,
@@ -113,6 +114,7 @@ struct OrderRow {
     payment_provider: Option<String>,
     created_at: String,
     answers: Vec<OrderAnswerView>,
+    addons: Vec<OrderAddonView>,
 }
 
 #[derive(Serialize)]
@@ -436,10 +438,11 @@ pub async fn show(
     }
 
     let mut answers_by_order: HashMap<i64, Vec<OrderAnswerView>> = HashMap::new();
+    let mut addons_by_order: HashMap<i64, Vec<OrderAddonView>> = HashMap::new();
     if !relevant_order_ids.is_empty() {
         let ids: Vec<i64> = relevant_order_ids.into_iter().collect();
         let answer_records = OrderAnswer::query()
-            .filter(OrderAnswer::order_id.is_in(ids))
+            .filter(OrderAnswer::order_id.is_in(ids.clone()))
             .order_by(OrderAnswer::id.asc())
             .get()
             .await?;
@@ -450,21 +453,33 @@ pub async fn show(
                 .or_default()
                 .push(OrderAnswerView::from(answer));
         }
+
+        let addon_records = OrderAddon::query()
+            .filter(OrderAddon::order_id.is_in(ids))
+            .order_by(OrderAddon::id.asc())
+            .get()
+            .await?;
+        for addon in addon_records {
+            addons_by_order
+                .entry(addon.order_id)
+                .or_default()
+                .push(OrderAddonView::from(addon));
+        }
     }
 
     let pending_orders: Vec<OrderRow> = pending_order_records
         .into_iter()
-        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order, &addons_by_order))
         .collect();
 
     let refund_orders: Vec<OrderRow> = refund_order_records
         .into_iter()
-        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order, &addons_by_order))
         .collect();
 
     let orders_list: Vec<OrderRow> = order_records
         .into_iter()
-        .map(|o| build_order_row(o, &tier_names, &answers_by_order))
+        .map(|o| build_order_row(o, &tier_names, &answers_by_order, &addons_by_order))
         .collect();
 
     let attendees: Vec<AttendeeRow> = ticket_records
@@ -692,11 +707,41 @@ pub async fn show(
         None => None,
     };
 
+    let paid_order_ids: Vec<i64> = Order::query()
+        .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid))
+        .pluck(Order::id)
+        .await?;
+    let mut sold_by_addon: HashMap<i64, u64> = HashMap::new();
+    if !paid_order_ids.is_empty() {
+        let paid_addons = OrderAddon::query()
+            .filter(OrderAddon::order_id.is_in(paid_order_ids))
+            .get()
+            .await?;
+        for row in paid_addons {
+            if let Some(addon_id) = row.event_addon_id {
+                *sold_by_addon.entry(addon_id).or_insert(0) += row.quantity.max(0) as u64;
+            }
+        }
+    }
+    let event_addons: Vec<EventAddonView> = EventAddon::query()
+        .filter(EventAddon::event_id.eq(event.id))
+        .order_by(EventAddon::sort_order.asc())
+        .order_by(EventAddon::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|addon| {
+            let sold = sold_by_addon.get(&addon.id).copied().unwrap_or(0);
+            EventAddonView::from_model(addon, sold)
+        })
+        .collect();
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
             event,
             tiers => tier_rows,
+            addons => event_addons,
             eventSeries => event_series,
             canPublishEvents => can_publish_events,
             capacitySummary => json!({
@@ -749,12 +794,14 @@ fn build_order_row(
     o: Order,
     tier_names: &HashMap<i64, String>,
     answers_by_order: &HashMap<i64, Vec<OrderAnswerView>>,
+    addons_by_order: &HashMap<i64, Vec<OrderAddonView>>,
 ) -> OrderRow {
     let receipt_image_url = o
         .receipt_image_path
         .as_deref()
         .map(|_| format!("/orders/{}/receipt-image", o.reference));
     let answers = answers_by_order.get(&o.id).cloned().unwrap_or_default();
+    let addons = addons_by_order.get(&o.id).cloned().unwrap_or_default();
 
     OrderRow {
         id: o.id,
@@ -768,6 +815,7 @@ fn build_order_row(
         quantity: o.quantity,
         promo_code: o.promo_code,
         discount_sen: o.discount_sen,
+        addons_total_sen: o.addons_total_sen,
         total_sen: o.total_sen,
         status: o.status,
         is_comp: o.is_comp,
@@ -780,6 +828,7 @@ fn build_order_row(
         payment_provider: o.payment_provider,
         created_at: o.created_at.to_string(),
         answers,
+        addons,
     }
 }
 

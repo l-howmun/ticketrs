@@ -15,7 +15,7 @@ use crate::http::handlers::{
     billplz_checkouts, order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers,
     order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts,
 };
-use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+use crate::models::{Event, EventPolicy, Order, OrderAddon, OrderAddonView, Ticket, TicketTier, User};
 use crate::services::{billplz, stripe, toyyibpay};
 use crate::support::media;
 
@@ -56,6 +56,8 @@ pub struct StoreOrder {
     pub access_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
+    #[serde(default)]
+    pub addons: BTreeMap<String, i32>,
 }
 
 pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Result<Redirect> {
@@ -70,6 +72,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         promo_code: form.promo_code,
         access_code: form.access_code,
         answers: form.answers,
+        addons: form.addons,
     })
     .await;
 
@@ -78,6 +81,9 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
         Err(ReserveError::EventNotPublished) => return Err(laravel::abort(404)),
         Err(ReserveError::SoldOut) => {
             invalid!(quantity => "Sold out — not enough tickets left in this tier.");
+        }
+        Err(ReserveError::AddonSoldOut(name)) => {
+            invalid!(addons => format!("Not enough stock remaining for add-on '{name}'."));
         }
         Err(ReserveError::ExceedsOrderLimit(max)) => {
             invalid!(quantity => format!("Maximum {max} tickets per order for this tier."));
@@ -107,6 +113,7 @@ pub async fn store(event: Event, input: ValidRequest<StoreOrder>) -> laravel::Re
             invalid!(promo_code => message);
         }
         Err(ReserveError::InvalidAnswers(errors)) => return Err(errors.into()),
+        Err(ReserveError::InvalidAddons(errors)) => return Err(errors.into()),
         Err(ReserveError::Unexpected(err)) => return Err(err),
     };
 
@@ -266,12 +273,22 @@ pub async fn show(
         });
     }
 
+    let order_addons: Vec<OrderAddonView> = OrderAddon::query()
+        .filter(OrderAddon::order_id.eq(order.id))
+        .order_by(OrderAddon::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(OrderAddonView::from)
+        .collect();
+
     Ok(inertia::render(
         "Orders/Show",
         props! {
             order,
             event,
             tier,
+            orderAddons => order_addons,
             tickets => ticket_views,
             maxTransfers => MAX_SELF_SERVICE_TRANSFERS,
             remainingHoldSeconds => remaining_hold_seconds,

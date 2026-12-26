@@ -25,6 +25,7 @@ async fn hold_workflow_expires_and_returns_inventory_after_timeout(app: Applicat
             promo_code: None,
             access_code: None,
             answers: Default::default(),
+            addons: Default::default(),
         })
         .await
         .expect("reservation should succeed")
@@ -76,6 +77,7 @@ async fn hold_workflow_confirms_and_issues_tickets_on_payment_signal(app: Applic
             promo_code: None,
             access_code: None,
             answers: Default::default(),
+            addons: Default::default(),
         })
         .await
         .expect("reservation should succeed")

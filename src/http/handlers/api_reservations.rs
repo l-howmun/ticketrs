@@ -27,6 +27,8 @@ pub struct ApiReserveInput {
     pub access_code: Option<String>,
     #[serde(default)]
     pub answers: BTreeMap<String, Option<String>>,
+    #[serde(default)]
+    pub addons: BTreeMap<String, i32>,
 }
 
 pub async fn store(
@@ -44,6 +46,7 @@ pub async fn store(
         promo_code: input.promo_code,
         access_code: input.access_code,
         answers: input.answers,
+        addons: input.addons,
     })
     .await;
 
@@ -60,6 +63,7 @@ pub async fn store(
                     "quantity": order.quantity,
                     "promo_code": order.promo_code,
                     "discount_sen": order.discount_sen,
+                    "addons_total_sen": order.addons_total_sen,
                     "total_sen": order.total_sen,
                     "hold_expires_at": order.hold_expires_at.to_string(),
                 })),
@@ -77,6 +81,13 @@ pub async fn store(
             Json(json!({
                 "error": "sold_out",
                 "message": "Not enough tickets remaining in this tier.",
+            })),
+        )),
+        Err(ReserveError::AddonSoldOut(name)) => Ok((
+            StatusCode::CONFLICT,
+            Json(json!({
+                "error": "addon_sold_out",
+                "message": format!("Not enough stock remaining for add-on '{name}'."),
             })),
         )),
         Err(ReserveError::ExceedsOrderLimit(max)) => Ok((
@@ -143,6 +154,7 @@ pub async fn store(
             })),
         )),
         Err(ReserveError::InvalidAnswers(errors)) => Err(errors.into()),
+        Err(ReserveError::InvalidAddons(errors)) => Err(errors.into()),
         Err(ReserveError::Unexpected(err)) => Err(err),
     }
 }

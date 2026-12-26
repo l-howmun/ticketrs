@@ -161,14 +161,24 @@ pub async fn create_checkout_session(
     signed_order_url: &str,
 ) -> Result<CheckoutSession, CheckoutError> {
     let currency = event.currency.to_lowercase();
-    let (unit_amount, quantity, product_name) = if order.discount_sen > 0 {
-        let promo_label = order.promo_code.as_deref().unwrap_or("DISCOUNT");
+    let (unit_amount, quantity, product_name) = if order.discount_sen > 0 || order.addons_total_sen > 0 {
+        let mut suffix = Vec::new();
+        if order.addons_total_sen > 0 {
+            suffix.push("+ Add-ons".to_owned());
+        }
+        if order.discount_sen > 0 {
+            let promo_label = order.promo_code.as_deref().unwrap_or("DISCOUNT");
+            suffix.push(format!("Promo: {promo_label}"));
+        }
         (
             order.total_sen.to_string(),
             "1".to_owned(),
             format!(
-                "{} — {} × {} (Promo: {})",
-                event.title, tier.name, order.quantity, promo_label
+                "{} — {} × {} ({})",
+                event.title,
+                tier.name,
+                order.quantity,
+                suffix.join(", ")
             ),
         )
     } else {

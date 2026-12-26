@@ -4,7 +4,9 @@ use laravel::auth::Authenticated;
 use laravel::http::header;
 use laravel::prelude::*;
 
-use crate::models::{Event, EventPolicy, EventQuestion, Order, OrderAnswer, OrderStatus, Ticket, TicketTier, User};
+use crate::models::{
+    Event, EventPolicy, EventQuestion, Order, OrderAddon, OrderAnswer, OrderStatus, Ticket, TicketTier, User,
+};
 
 #[laravel::query]
 pub struct AttendeeExportQuery {
@@ -57,11 +59,29 @@ pub async fn show(
         Vec::new()
     } else {
         OrderAnswer::query()
-            .filter(OrderAnswer::order_id.is_in(order_ids))
+            .filter(OrderAnswer::order_id.is_in(order_ids.clone()))
             .order_by(OrderAnswer::id.asc())
             .get()
             .await?
     };
+
+    let order_addons = if order_ids.is_empty() {
+        Vec::new()
+    } else {
+        OrderAddon::query()
+            .filter(OrderAddon::order_id.is_in(order_ids))
+            .order_by(OrderAddon::id.asc())
+            .get()
+            .await?
+    };
+    let mut addons_by_order: HashMap<i64, Vec<String>> = HashMap::new();
+    for item in order_addons {
+        addons_by_order
+            .entry(item.order_id)
+            .or_default()
+            .push(format!("{} × {}", item.addon_name, item.quantity));
+    }
+    let has_addons_col = !addons_by_order.is_empty();
 
     let (question_headers, answers_by_order) = build_answer_columns(&questions, &answers);
 
@@ -73,12 +93,16 @@ pub async fn show(
         "order_status".to_owned(),
         "checked_in_at".to_owned(),
     ];
+    if has_addons_col {
+        headers.push("addons".to_owned());
+    }
     headers.extend(question_headers);
 
     let mut csv = headers.iter().map(|h| escape_csv(h)).collect::<Vec<_>>().join(",");
     csv.push('\n');
 
-    let question_col_count = headers.len() - 6;
+    let fixed_col_count = if has_addons_col { 7 } else { 6 };
+    let question_col_count = headers.len() - fixed_col_count;
 
     for ticket in exported_tickets {
         let status = order_statuses.get(&ticket.order_id).copied();
@@ -105,6 +129,13 @@ pub async fn show(
             escape_csv(order_status),
             escape_csv(&checked_in),
         ];
+        if has_addons_col {
+            let summary = addons_by_order
+                .get(&ticket.order_id)
+                .map(|items| items.join("; "))
+                .unwrap_or_default();
+            row.push(escape_csv(&summary));
+        }
 
         let order_answers = answers_by_order.get(&ticket.order_id);
         for col_index in 0..question_col_count {

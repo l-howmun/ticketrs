@@ -17,8 +17,8 @@ use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{dashboard, waitlists};
 use crate::models::{
-    Event, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order, PublicSeriesEvent,
-    PublicTicketTierView, Ticket, TicketTier, User,
+    Event, EventAddon, EventAddonView, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order,
+    PublicSeriesEvent, PublicTicketTierView, Ticket, TicketTier, User,
 };
 use crate::support::media;
 
@@ -531,6 +531,16 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
         .map(EventQuestionView::from)
         .collect();
 
+    let addons: Vec<EventAddonView> = EventAddon::query()
+        .filter(EventAddon::event_id.eq(event.id) & EventAddon::is_active.eq(true))
+        .order_by(EventAddon::sort_order.asc())
+        .order_by(EventAddon::id.asc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|addon| EventAddonView::from_model(addon, 0))
+        .collect();
+
     let organizer_profile = match event.user_id {
         Some(owner_id) => User::find(owner_id)
             .await?
@@ -616,6 +626,7 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
                 "hasHiddenTiers": has_hidden_tiers,
             }),
             questions,
+            addons,
             coverImageUrl => cover_image_url,
             organizerProfile => organizer_profile,
             seriesEvents => series_events,

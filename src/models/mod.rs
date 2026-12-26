@@ -1,5 +1,6 @@
 mod check_in_audit;
 mod event;
+mod event_addon;
 mod event_broadcast;
 mod event_question;
 mod event_series;
@@ -15,6 +16,7 @@ mod webhook_endpoint;
 
 pub use check_in_audit::{CheckInAudit, CheckInAuditAction, CheckInAuditView};
 pub use event::{Event, EventFactory, EventPolicy};
+pub use event_addon::{EventAddon, EventAddonFactory, EventAddonView, OrderAddon, OrderAddonView};
 pub use event_broadcast::{EventBroadcast, EventBroadcastFactory, EventBroadcastView};
 pub use event_question::{EventQuestion, EventQuestionFactory, EventQuestionView, QuestionFieldType};
 pub use event_series::{EventSeries, EventSeriesOccurrenceView, EventSeriesView, PublicSeriesEvent, SeriesCadence};
