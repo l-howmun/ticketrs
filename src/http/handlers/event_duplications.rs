@@ -1,15 +1,23 @@
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::db;
 use laravel::inertia;
 use laravel::model::create;
 use laravel::prelude::*;
 
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::dashboard;
 use crate::models::{Event, EventAddon, EventPolicy, EventQuestion, TicketTier, User};
 use crate::support::media;
 
-pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Redirect> {
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    event: Event,
+    ticketing: Section<Ticketing>,
+) -> laravel::Result<Redirect> {
     user.authorize(EventPolicy::manage, &event).await?;
+
+    let published = event.published && user.can_publish_events(&ticketing);
 
     let tiers = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))
@@ -71,7 +79,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
             payment_qr_path: duplicated_qr.clone(),
             max_capacity: event.max_capacity,
             send_reminders: event.send_reminders,
-            published: true,
+            published,
         })
         .await?;
 
@@ -142,10 +150,12 @@ pub async fn store(Authenticated(user): Authenticated<User>, event: Event) -> la
         }
     };
 
-    inertia::flash(
-        "toast",
-        format!("Duplicated '{}' with fresh ticket capacity!", cloned.title),
-    )?;
+    let toast = if cloned.published {
+        format!("Duplicated '{}' with fresh ticket capacity!", cloned.title)
+    } else {
+        format!("Duplicated '{}' as a draft with fresh ticket capacity.", cloned.title)
+    };
+    inertia::flash("toast", toast)?;
 
     Ok(redirect!(dashboard::show, &cloned))
 }

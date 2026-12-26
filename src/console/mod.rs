@@ -1,5 +1,7 @@
 mod approve_user;
 mod create_user;
+mod db_backup;
+mod doctor;
 mod expire_holds;
 mod make_admin;
 mod reset_password;

@@ -20,6 +20,14 @@ cp .env.example .env
 
 2. **Generate your secrets and configure your domain in `.env`:**
 
+Fastest option using [`deploy/setup.sh`](../setup.sh):
+
+```bash
+sh ../setup.sh --domain tickets.example.com
+```
+
+Or generate them manually:
+
 ```bash
 APP_KEY="base64:$(openssl rand -base64 32)"
 SIGNING_SECRET="$(openssl rand -hex 32)"
@@ -30,14 +38,15 @@ echo "TICKET_SIGNING_SECRET=${SIGNING_SECRET}"
 
 Edit `.env` and fill in `DOMAIN`, `APP_URL`, `APP_KEY`, and `TICKET_SIGNING_SECRET`. For production, pin `TICKETRS_IMAGE` to a release tag (such as `ghcr.io/l-howmun/ticketrs:v1.5.0`).
 
-3. **Start the stack:**
+3. **Start the stack and verify readiness:**
 
 ```bash
 docker compose up -d
 docker compose logs -f ticketrs
+docker compose exec ticketrs ./ticketrs doctor
 ```
 
-Caddy automatically obtains a Let's Encrypt TLS certificate for `DOMAIN` once TicketRS passes its `/up` health check. Visit `https://tickets.example.com`.
+Caddy automatically obtains a Let's Encrypt TLS certificate for `DOMAIN` once TicketRS passes its `/up` health check. Visit `https://tickets.example.com`. Pass `--strict` to `doctor` once SMTP/mail is configured to fail on any warnings.
 
 4. **Create your organizer & admin account:**
 
@@ -53,7 +62,17 @@ If you are self-hosting for a single club or organization, set `TICKET_ALLOW_REG
 
 All persistent data (the SQLite WAL database `/app/storage/app/ticketrs.sqlite` plus uploaded cover and bank-QR images under `/app/storage/app/private`) lives in the `ticketrs_data` Docker volume.
 
-### Safe backup (brief pause guarantees WAL consistency)
+### Zero-downtime hot SQLite backup (recommended)
+
+`db:backup` uses SQLite's `VACUUM INTO` to create a consistent snapshot while TicketRS stays online:
+
+```bash
+docker compose exec ticketrs ./ticketrs db:backup
+# Or write to a specific path inside the mounted volume:
+docker compose exec ticketrs ./ticketrs db:backup /app/storage/app/backups/latest.sqlite --overwrite
+```
+
+### Full volume backup (database + uploaded images)
 
 ```bash
 docker compose stop ticketrs

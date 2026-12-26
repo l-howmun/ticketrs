@@ -19,6 +19,7 @@ All persistent templates run TicketRS in **single-container mode** by default: o
 | **Fly.io** | Fast global Firecracker MicroVM deployment with zero server maintenance | SQLite WAL on Fly Volume | Automatic Fly Edge TLS | ~$3–6/mo | [`fly/`](./fly/) |
 | **Coolify** | Self-hosted PaaS dashboard with 1-paste Compose & auto-generated secrets | SQLite WAL (or Coolify Managed Postgres) | Automatic Traefik / Caddy TLS | Existing Coolify host | [`coolify/`](./coolify/) |
 | **Railway** | Managed cloud UI with instant GHCR image deploys and attached volumes | SQLite WAL (or Railway Postgres) | Automatic Railway TLS | ~$5/mo usage-based | [`railway/`](./railway/) |
+| **Bare-Metal Linux (`systemd` + Caddy)** | Direct release binary on Ubuntu 24.04+ / Debian 13+ with no Docker | SQLite WAL (or PostgreSQL) | Automatic Let's Encrypt via Caddy | ~$4–6/mo | [`systemd/`](./systemd/) |
 
 > **Why HTTPS matters:** Mobile browsers require a secure (`https://`) origin for rear-camera access on TicketRS's door QR check-in scanner. Every template above terminates HTTPS automatically.
 
@@ -68,6 +69,17 @@ echo "base64:$(openssl rand -base64 32)"
 # 2. TICKET_SIGNING_SECRET (at least 32 random chars for HMAC-SHA256 QR ticket passes)
 openssl rand -hex 32
 ```
+
+Or generate a complete production `.env` automatically with [`setup.sh`](./setup.sh):
+
+```bash
+sh deploy/setup.sh --domain tickets.example.com
+```
+
+## Preflight Checks (`doctor`) & Zero-Downtime Backups (`db:backup`)
+
+- **Verify readiness:** Run `./ticketrs doctor` (supports `--strict` to exit `1` on warnings and `--json` for automation) to check `APP_DEBUG`, `APP_KEY`, `TICKET_SIGNING_SECRET`, `APP_URL`, database connectivity & SQLite WAL mode, storage writability, mail transport, queue worker config, trusted proxies, and admin account presence.
+- **Hot SQLite backup:** Run `./ticketrs db:backup` (or `./ticketrs db:backup /path/to/backup.sqlite --overwrite --json`) to snapshot a live SQLite database with `VACUUM INTO` without stopping traffic. For PostgreSQL, use `pg_dump "$DATABASE_URL" > ticketrs.sql`.
 
 ## Scaling Beyond a Single Container
 

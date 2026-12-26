@@ -1,0 +1,16 @@
+tickets.example.com {
+	encode zstd gzip
+
+	# Allow event cover & bank-QR uploads (matches Laravel Rust's 16 MB upload limit with multipart headroom)
+	request_body {
+		max_size 20MB
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8000
+}

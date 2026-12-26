@@ -93,9 +93,22 @@ pub async fn for_event(event: &Event) -> laravel::Result<EventAnalytics> {
         .get()
         .await?;
 
+    for_event_with_tiers(event, &tiers).await
+}
+
+pub async fn for_event_with_tiers(event: &Event, tiers: &[TicketTier]) -> laravel::Result<EventAnalytics> {
     let orders = Order::query().filter(Order::event_id.eq(event.id)).get().await?;
     let tickets = Ticket::query().filter(Ticket::event_id.eq(event.id)).get().await?;
 
+    Ok(build_event_analytics(event, tiers, &orders, &tickets).0)
+}
+
+fn build_event_analytics(
+    event: &Event,
+    tiers: &[TicketTier],
+    orders: &[Order],
+    tickets: &[Ticket],
+) -> (EventAnalytics, u64, u64) {
     let paid_order_ids: HashSet<i64> = orders
         .iter()
         .filter(|order| order.status == OrderStatus::Paid)
@@ -116,7 +129,7 @@ pub async fn for_event(event: &Event) -> laravel::Result<EventAnalytics> {
     let mut revenue_by_tier: HashMap<i64, i64> = HashMap::new();
     let mut provider_stats: HashMap<String, (u64, i64)> = HashMap::new();
 
-    for order in &orders {
+    for order in orders {
         match order.status {
             OrderStatus::Paid => {
                 paid_orders += 1;
@@ -149,7 +162,7 @@ pub async fn for_event(event: &Event) -> laravel::Result<EventAnalytics> {
     let mut checked_in_by_tier: HashMap<i64, u64> = HashMap::new();
     let mut bucket_counts: BTreeMap<i64, u64> = BTreeMap::new();
 
-    for ticket in &tickets {
+    for ticket in tickets {
         if !paid_order_ids.contains(&ticket.order_id) {
             continue;
         }
@@ -162,11 +175,14 @@ pub async fn for_event(event: &Event) -> laravel::Result<EventAnalytics> {
         }
     }
 
-    let by_tier: Vec<TierAnalyticsRow> = tiers
+    let mut sorted_tiers: Vec<&TicketTier> = tiers.iter().collect();
+    sorted_tiers.sort_by_key(|tier| (tier.sort_order, tier.id));
+
+    let by_tier: Vec<TierAnalyticsRow> = sorted_tiers
         .into_iter()
         .map(|tier| TierAnalyticsRow {
             tier_id: tier.id,
-            tier_name: tier.name,
+            tier_name: tier.name.clone(),
             capacity: tier.capacity,
             sold: (tier.capacity - tier.remaining).max(0),
             checked_in: checked_in_by_tier.get(&tier.id).copied().unwrap_or(0),
@@ -193,31 +209,36 @@ pub async fn for_event(event: &Event) -> laravel::Result<EventAnalytics> {
     let conversion_rate_pct = percentage(paid_orders, paid_orders + expired_orders + cancelled_orders);
     let check_in_rate_pct = percentage(tickets_checked_in, tickets_issued);
 
-    Ok(EventAnalytics {
-        conversion: ConversionSummary {
-            total_orders: orders.len() as u64,
-            paid_orders,
-            pending_orders,
-            expired_orders,
-            cancelled_orders,
-            voided_orders,
-            comp_orders,
-            conversion_rate_pct,
-            check_in_rate_pct,
+    (
+        EventAnalytics {
+            conversion: ConversionSummary {
+                total_orders: orders.len() as u64,
+                paid_orders,
+                pending_orders,
+                expired_orders,
+                cancelled_orders,
+                voided_orders,
+                comp_orders,
+                conversion_rate_pct,
+                check_in_rate_pct,
+            },
+            gross_ticket_sen,
+            discount_sen,
+            addons_sen,
+            net_revenue_sen,
+            by_tier,
+            by_provider,
+            arrival_curve,
         },
-        gross_ticket_sen,
-        discount_sen,
-        addons_sen,
-        net_revenue_sen,
-        by_tier,
-        by_provider,
-        arrival_curve,
-    })
+        tickets_issued,
+        tickets_checked_in,
+    )
 }
 
 pub async fn for_portfolio(user: &User) -> laravel::Result<Vec<PortfolioEventRow>> {
     let events = if user.is_admin {
         Event::query()
+            .with(Event::ticket_tiers)
             .order_by(Event::starts_at.desc())
             .order_by(Event::id.desc())
             .get()
@@ -225,33 +246,39 @@ pub async fn for_portfolio(user: &User) -> laravel::Result<Vec<PortfolioEventRow
     } else {
         Event::query()
             .filter(Event::user_id.eq(Some(user.id)))
+            .with(Event::ticket_tiers)
             .order_by(Event::starts_at.desc())
             .order_by(Event::id.desc())
             .get()
             .await?
     };
 
-    let mut rows = Vec::with_capacity(events.len());
-    for event in events {
-        let tiers = TicketTier::query()
-            .filter(TicketTier::event_id.eq(event.id))
+    let event_ids: Vec<i64> = events.iter().map(|event| event.id).collect();
+    let mut orders_by_event: HashMap<i64, Vec<Order>> = HashMap::new();
+    let mut tickets_by_event: HashMap<i64, Vec<Ticket>> = HashMap::new();
+
+    if !event_ids.is_empty() {
+        let all_orders = Order::query()
+            .filter(Order::event_id.is_in(event_ids.clone()))
             .get()
             .await?;
-        let capacity = event.all_effective_capacity(&tiers);
-        let analytics = for_event(&event).await?;
-        let tickets_checked_in: u64 = analytics.by_tier.iter().map(|t| t.checked_in).sum();
-        let paid_ids: Vec<i64> = Order::query()
-            .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Paid))
-            .pluck(Order::id)
-            .await?;
-        let issued_paid = if paid_ids.is_empty() {
-            0
-        } else {
-            Ticket::query()
-                .filter(Ticket::event_id.eq(event.id) & Ticket::order_id.is_in(paid_ids))
-                .count()
-                .await?
-        };
+        for order in all_orders {
+            orders_by_event.entry(order.event_id).or_default().push(order);
+        }
+
+        let all_tickets = Ticket::query().filter(Ticket::event_id.is_in(event_ids)).get().await?;
+        for ticket in all_tickets {
+            tickets_by_event.entry(ticket.event_id).or_default().push(ticket);
+        }
+    }
+
+    let mut rows = Vec::with_capacity(events.len());
+    for event in events {
+        let capacity = event.all_effective_capacity(&event.ticket_tiers);
+        let event_orders = orders_by_event.get(&event.id).map(Vec::as_slice).unwrap_or(&[]);
+        let event_tickets = tickets_by_event.get(&event.id).map(Vec::as_slice).unwrap_or(&[]);
+        let (analytics, tickets_issued, tickets_checked_in) =
+            build_event_analytics(&event, &event.ticket_tiers, event_orders, event_tickets);
 
         rows.push(PortfolioEventRow {
             event_slug: event.slug,
@@ -263,7 +290,7 @@ pub async fn for_portfolio(user: &User) -> laravel::Result<Vec<PortfolioEventRow
             status: if event.published { "published" } else { "draft" },
             payment_provider: event.payment_provider,
             capacity,
-            tickets_issued: issued_paid,
+            tickets_issued,
             tickets_checked_in,
             check_in_rate_pct: analytics.conversion.check_in_rate_pct,
             paid_orders: analytics.conversion.paid_orders,

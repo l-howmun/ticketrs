@@ -103,7 +103,7 @@ pub async fn store(
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     event: Event,
-    mut addon: EventAddon,
+    addon: EventAddon,
     Valid(form): Valid<AddonInput>,
 ) -> laravel::Result<Redirect> {
     user.authorize(EventPolicy::manage, &event).await?;
@@ -127,33 +127,68 @@ pub async fn update(
     let max_per_order = form.max_per_order.unwrap_or(DEFAULT_MAX_PER_ORDER);
     let sort_order = form.sort_order.unwrap_or(addon.sort_order);
 
-    let allocated = addon
-        .capacity
-        .map(|cap| (cap - addon.remaining.unwrap_or(0)).max(0))
-        .unwrap_or(0);
-    let new_remaining = match form.capacity {
-        Some(new_cap) => {
-            if new_cap < allocated {
-                invalid!(
-                    capacity => format!(
-                        "Stock capacity cannot be below the {allocated} already reserved or sold."
-                    )
-                );
-            }
-            Some(new_cap - allocated)
-        }
-        None => None,
-    };
+    let addon_id = addon.id;
+    let event_id = event.id;
+    let price_sen = form.price_sen;
+    let requested_capacity = form.capacity;
+    let is_active = form.is_active;
+    let desc_for_tx = description.clone();
+    let name_for_tx = name.clone();
 
-    update!(addon {
-        name: name.clone(),
-        description,
-        price_sen: form.price_sen,
-        capacity: form.capacity,
-        remaining: new_remaining,
-        max_per_order,
-        sort_order,
-        is_active: form.is_active,
+    db::transaction(async |tx| {
+        let now_ts = laravel::now().timestamp();
+        db::query!(
+            tx,
+            "UPDATE event_addons SET updated_at = {now_ts} WHERE id = {addon_id} AND event_id = {event_id}"
+        )
+        .update()
+        .await?;
+
+        let mut current = EventAddon::find_or_fail(addon_id).await?;
+        let allocated = if let Some(cap) = current.capacity {
+            (cap - current.remaining.unwrap_or(0)).max(0)
+        } else {
+            let allocated_i64 = db::query!(
+                tx,
+                "SELECT COALESCE(SUM(order_addons.quantity), 0)
+                 FROM order_addons
+                 INNER JOIN orders ON orders.id = order_addons.order_id
+                 WHERE order_addons.event_addon_id = {addon_id}
+                   AND orders.status IN ('pending', 'paid')"
+            )
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
+            allocated_i64.clamp(0, i64::from(i32::MAX)) as i32
+        };
+
+        let new_remaining = match requested_capacity {
+            Some(new_cap) => {
+                if new_cap < allocated {
+                    invalid!(
+                        capacity => format!(
+                            "Stock capacity cannot be below the {allocated} already reserved or sold."
+                        )
+                    );
+                }
+                Some(new_cap - allocated)
+            }
+            None => None,
+        };
+
+        update!(current {
+            name: name_for_tx.clone(),
+            description: desc_for_tx.clone(),
+            price_sen,
+            capacity: requested_capacity,
+            remaining: new_remaining,
+            max_per_order,
+            sort_order,
+            is_active,
+        })
+        .await?;
+
+        Ok(())
     })
     .await?;
 

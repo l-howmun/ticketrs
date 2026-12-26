@@ -141,7 +141,10 @@ Ready-to-use deployment guides and configs live in [`deploy/`](./deploy/README.m
 * **Fly.io:** [`deploy/fly/`](./deploy/fly/) — Single-container Firecracker MicroVM with persistent SQLite volume
 * **Coolify:** [`deploy/coolify/`](./deploy/coolify/) — Self-hosted PaaS Compose template
 * **Railway:** [`deploy/railway/`](./deploy/railway/) — Managed container template with volume mount
+* **Bare-Metal Linux (`systemd` + Caddy):** [`deploy/systemd/`](./deploy/systemd/) — Direct release binary unit for Ubuntu 24.04+ / Debian 13+ (no Docker required)
 * **Live Sandbox Demo:** [`deploy/demo/`](./deploy/demo/) — Pre-seeded staging sandbox with 1-click demo payments
+
+Use `sh deploy/setup.sh` to generate a production `.env` with random secrets, `./ticketrs doctor` (`--strict` / `--json`) to verify readiness, and `./ticketrs db:backup` for zero-downtime SQLite snapshots.
 
 ---
 
