@@ -78,6 +78,38 @@ export interface EventRecord {
     published: boolean;
 }
 
+export type SeriesCadence = 'weekly' | 'biweekly' | 'monthly';
+
+export interface EventSeriesOccurrence {
+    id: number;
+    title: string;
+    slug: string;
+    starts_at: string;
+    ends_at: string | null;
+    timezone: string;
+    published: boolean;
+    series_position: number | null;
+    is_current: boolean;
+}
+
+export interface EventSeriesView {
+    id: number;
+    title: string;
+    cadence: SeriesCadence;
+    occurrences: EventSeriesOccurrence[];
+}
+
+export interface PublicSeriesEvent {
+    id: number;
+    title: string;
+    slug: string;
+    starts_at: string;
+    ends_at: string | null;
+    timezone: string;
+    city: string;
+    venue: string;
+}
+
 export type WebhookEventType = 'order.paid' | 'order.voided' | 'ticket.checked_in' | 'ticket.transferred';
 
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed';

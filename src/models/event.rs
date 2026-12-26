@@ -12,6 +12,9 @@ pub struct Event {
     pub id: i64,
     #[serde(skip)]
     pub user_id: Option<i64>,
+    #[serde(skip)]
+    pub series_id: Option<i64>,
+    pub series_position: Option<i32>,
     pub title: String,
     pub slug: String,
     pub description: String,
@@ -154,6 +157,8 @@ impl EventFactory {
 
         create!(Event {
             user_id: None::<i64>,
+            series_id: None::<i64>,
+            series_position: None::<i32>,
             title: fake.sentence(),
             slug,
             description: fake.paragraph(),

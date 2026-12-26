@@ -15,9 +15,10 @@ use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
 use crate::models::{
     CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventBroadcast, EventBroadcastView, EventPolicy,
-    EventQuestion, EventQuestionView, Order, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView,
-    Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus, User, WaitlistEntry, WaitlistEntryView,
-    WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
+    EventQuestion, EventQuestionView, EventSeries, EventSeriesOccurrenceView, EventSeriesView, Order, OrderAnswer,
+    OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView,
+    TierSalesStatus, User, WaitlistEntry, WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint,
+    WebhookEndpointView,
 };
 use crate::support::media;
 
@@ -302,6 +303,7 @@ pub async fn index(
 pub async fn show(
     Authenticated(user): Authenticated<User>,
     event: Event,
+    ticketing: Section<Ticketing>,
     Query(query): Query<EventDashboardQuery>,
 ) -> laravel::Result<Page> {
     user.authorize(EventPolicy::manage, &event).await?;
@@ -664,12 +666,39 @@ pub async fn show(
     .unwrap_or(0)
     .max(0) as u64;
     let reminders_pending_count = tickets_issued.saturating_sub(reminders_sent_count);
+    let can_publish_events = user.can_publish_events(&ticketing);
+
+    let event_series = match event.series_id {
+        Some(series_id) => match EventSeries::find(series_id).await? {
+            Some(series) => {
+                let occurrences = Event::query()
+                    .filter(Event::series_id.eq(Some(series_id)))
+                    .order_by(Event::series_position.asc())
+                    .order_by(Event::starts_at.asc())
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|row| EventSeriesOccurrenceView::from_event(row, event.id))
+                    .collect();
+                Some(EventSeriesView {
+                    id: series.id,
+                    title: series.title,
+                    cadence: series.cadence,
+                    occurrences,
+                })
+            }
+            None => None,
+        },
+        None => None,
+    };
 
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
             event,
             tiers => tier_rows,
+            eventSeries => event_series,
+            canPublishEvents => can_publish_events,
             capacitySummary => json!({
                 "maxCapacity": event.max_capacity,
                 "totalAllocated": total_allocated,
