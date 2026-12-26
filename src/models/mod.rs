@@ -4,6 +4,7 @@ mod event_addon;
 mod event_broadcast;
 mod event_question;
 mod event_series;
+mod event_session;
 mod order;
 mod order_answer;
 mod promo_code;
@@ -20,6 +21,7 @@ pub use event_addon::{EventAddon, EventAddonFactory, EventAddonView, OrderAddon,
 pub use event_broadcast::{EventBroadcast, EventBroadcastFactory, EventBroadcastView};
 pub use event_question::{EventQuestion, EventQuestionFactory, EventQuestionView, QuestionFieldType};
 pub use event_series::{EventSeries, EventSeriesOccurrenceView, EventSeriesView, PublicSeriesEvent, SeriesCadence};
+pub use event_session::{EventSession, EventSessionFactory, EventSessionView, TicketSessionCheckIn};
 pub use order::{Order, OrderFactory, OrderStatus};
 pub use order_answer::{OrderAnswer, OrderAnswerView};
 pub use promo_code::{MAX_PROMO_CODE_LEN, PromoCode, PromoCodeFactory, PromoCodeView, PromoDiscountType};

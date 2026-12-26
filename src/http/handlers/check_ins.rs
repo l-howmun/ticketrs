@@ -23,8 +23,10 @@ struct ScannerAttendee {
     code: String,
     attendee_name: String,
     attendee_email: String,
+    tier_id: i64,
     tier_name: String,
     checked_in_at: Option<String>,
+    session_check_ins: HashMap<i64, String>,
     is_voided: bool,
 }
 
@@ -33,6 +35,9 @@ struct ScannerAttendee {
 pub struct ScanTicketInput {
     #[validate(required, max_length(512))]
     pub payload: String,
+    #[serde(default)]
+    #[validate(min_value(1))]
+    pub event_session_id: Option<i64>,
 }
 
 #[laravel::input]
@@ -53,6 +58,7 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
     }
 
     let tier_names = event_tier_names(event.id).await?;
+    let sessions = check_ins::event_session_views(event.id, &tier_names).await?;
 
     let (total_issued, total_checked_in) = check_ins::paid_check_in_stats(event.id).await?;
 
@@ -67,10 +73,16 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         .await?;
 
     let order_statuses = event_order_statuses_for(event.id, &all_tickets).await?;
+    let session_check_ins_map = if sessions.is_empty() {
+        HashMap::new()
+    } else {
+        let ticket_ids: Vec<i64> = all_tickets.iter().map(|t| t.id).collect();
+        check_ins::session_check_ins_by_ticket(event.id, &ticket_ids).await?
+    };
 
     let attendees: Vec<ScannerAttendee> = all_tickets
         .into_iter()
-        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses))
+        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses, &session_check_ins_map))
         .collect();
 
     // Generate 24h signed check-in, lookup, offline manifest, sync & undo URLs so volunteer phones work without logging in.
@@ -92,6 +104,7 @@ pub async fn index(auth: Auth<User>, event: Event, request: Request) -> laravel:
         props! {
             event,
             attendees,
+            sessions,
             totalAttendees => total_all_tickets,
             hasMoreAttendees => total_all_tickets > INITIAL_ATTENDEE_LIMIT,
             checkInUrl => check_in_url,
@@ -117,12 +130,13 @@ pub async fn store(
     let (form, request) = input.into_parts();
     let actor = authorize_scanner(&request, &ticketing)?;
 
-    let result = check_ins::scan_ticket_with_context(&event, &form.payload, None, actor).await?;
+    let result = check_ins::scan_ticket_for_session(&event, &form.payload, form.event_session_id, None, actor).await?;
 
     let status = match result {
         CheckInResult::Admitted { .. } => StatusCode::OK,
         CheckInResult::AlreadyCheckedIn { .. } => StatusCode::CONFLICT,
-        CheckInResult::InvalidSignature { .. }
+        CheckInResult::WrongTier { .. }
+        | CheckInResult::InvalidSignature { .. }
         | CheckInResult::WrongEvent { .. }
         | CheckInResult::OrderVoided { .. } => StatusCode::UNPROCESSABLE_ENTITY,
         CheckInResult::NotFound { .. } => StatusCode::NOT_FOUND,
@@ -160,10 +174,12 @@ pub async fn lookup(
 
     let tier_names = event_tier_names(event.id).await?;
     let order_statuses = event_order_statuses_for(event.id, &tickets).await?;
+    let ticket_ids: Vec<i64> = tickets.iter().map(|t| t.id).collect();
+    let session_check_ins_map = check_ins::session_check_ins_by_ticket(event.id, &ticket_ids).await?;
 
     let attendees: Vec<ScannerAttendee> = tickets
         .into_iter()
-        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses))
+        .map(|ticket| map_attendee(ticket, &tier_names, &order_statuses, &session_check_ins_map))
         .collect();
 
     Ok(Json(json!({
@@ -225,16 +241,20 @@ fn map_attendee(
     ticket: Ticket,
     tier_names: &HashMap<i64, String>,
     order_statuses: &HashMap<i64, OrderStatus>,
+    session_check_ins_map: &HashMap<i64, HashMap<i64, String>>,
 ) -> ScannerAttendee {
+    let session_check_ins = session_check_ins_map.get(&ticket.id).cloned().unwrap_or_default();
     ScannerAttendee {
         code: ticket.code,
         attendee_name: ticket.attendee_name,
         attendee_email: ticket.attendee_email,
+        tier_id: ticket.ticket_tier_id,
         tier_name: tier_names
             .get(&ticket.ticket_tier_id)
             .cloned()
             .unwrap_or_else(|| "General".to_owned()),
         checked_in_at: ticket.checked_in_at.map(|ts| ts.to_string()),
+        session_check_ins,
         is_voided: order_statuses.get(&ticket.order_id).copied() != Some(OrderStatus::Paid),
     }
 }

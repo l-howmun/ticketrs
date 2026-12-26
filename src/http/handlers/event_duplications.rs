@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::db;
@@ -7,7 +9,7 @@ use laravel::prelude::*;
 
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::dashboard;
-use crate::models::{Event, EventAddon, EventPolicy, EventQuestion, TicketTier, User};
+use crate::models::{Event, EventAddon, EventPolicy, EventQuestion, EventSession, TicketTier, User};
 use crate::support::media;
 
 pub async fn store(
@@ -36,6 +38,13 @@ pub async fn store(
         .filter(EventAddon::event_id.eq(event.id))
         .order_by(EventAddon::sort_order.asc())
         .order_by(EventAddon::id.asc())
+        .get()
+        .await?;
+
+    let sessions = EventSession::query()
+        .filter(EventSession::event_id.eq(event.id))
+        .order_by(EventSession::sort_order.asc())
+        .order_by(EventSession::id.asc())
         .get()
         .await?;
 
@@ -83,6 +92,7 @@ pub async fn store(
         })
         .await?;
 
+        let mut tier_id_map: HashMap<i64, i64> = HashMap::with_capacity(tiers.len());
         for tier in &tiers {
             let new_sales_start_at = tier
                 .sales_start_at
@@ -93,7 +103,7 @@ pub async fn store(
                 .map(|ts| laravel::time::Timestamp::from_second(ts.as_second() + 7 * 86_400))
                 .transpose()?;
 
-            create!(TicketTier {
+            let cloned_tier = create!(TicketTier {
                 event_id: cloned.id,
                 name: tier.name.clone(),
                 description: tier.description.clone(),
@@ -108,6 +118,7 @@ pub async fn store(
                 access_code: tier.access_code.clone(),
             })
             .await?;
+            tier_id_map.insert(tier.id, cloned_tier.id);
         }
 
         for question in &questions {
@@ -133,6 +144,32 @@ pub async fn store(
                 max_per_order: addon.max_per_order,
                 sort_order: addon.sort_order,
                 is_active: addon.is_active,
+            })
+            .await?;
+        }
+
+        for session in &sessions {
+            let new_session_start = session
+                .starts_at
+                .map(|ts| laravel::time::Timestamp::from_second(ts.as_second() + 7 * 86_400))
+                .transpose()?;
+            let new_session_end = session
+                .ends_at
+                .map(|ts| laravel::time::Timestamp::from_second(ts.as_second() + 7 * 86_400))
+                .transpose()?;
+            let mapped_tier_id = session
+                .allowed_tier_id
+                .and_then(|old_id| tier_id_map.get(&old_id).copied());
+
+            create!(EventSession {
+                event_id: cloned.id,
+                name: session.name.clone(),
+                description: session.description.clone(),
+                location: session.location.clone(),
+                starts_at: new_session_start,
+                ends_at: new_session_end,
+                allowed_tier_id: mapped_tier_id,
+                sort_order: session.sort_order,
             })
             .await?;
         }

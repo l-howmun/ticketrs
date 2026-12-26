@@ -4,8 +4,10 @@ use laravel::auth::Authenticated;
 use laravel::http::header;
 use laravel::prelude::*;
 
+use crate::actions::check_ins::session_check_ins_by_ticket;
 use crate::models::{
-    Event, EventPolicy, EventQuestion, Order, OrderAddon, OrderAnswer, OrderStatus, Ticket, TicketTier, User,
+    Event, EventPolicy, EventQuestion, EventSession, Order, OrderAddon, OrderAnswer, OrderStatus, Ticket, TicketTier,
+    User,
 };
 use crate::support::csv::{escape_csv, safe_csv_filename_stem};
 
@@ -84,6 +86,19 @@ pub async fn show(
     }
     let has_addons_col = !addons_by_order.is_empty();
 
+    let sessions = EventSession::query()
+        .filter(EventSession::event_id.eq(event.id))
+        .order_by(EventSession::sort_order.asc())
+        .order_by(EventSession::id.asc())
+        .get()
+        .await?;
+    let session_check_ins_map = if sessions.is_empty() {
+        HashMap::new()
+    } else {
+        let ticket_ids: Vec<i64> = exported_tickets.iter().map(|ticket| ticket.id).collect();
+        session_check_ins_by_ticket(event.id, &ticket_ids).await?
+    };
+
     let (question_headers, answers_by_order) = build_answer_columns(&questions, &answers);
 
     let mut headers: Vec<String> = vec![
@@ -97,12 +112,15 @@ pub async fn show(
     if has_addons_col {
         headers.push("addons".to_owned());
     }
+    for session in &sessions {
+        headers.push(format!("session:{}", session.name));
+    }
     headers.extend(question_headers);
 
     let mut csv = headers.iter().map(|h| escape_csv(h)).collect::<Vec<_>>().join(",");
     csv.push('\n');
 
-    let fixed_col_count = if has_addons_col { 7 } else { 6 };
+    let fixed_col_count = (if has_addons_col { 7 } else { 6 }) + sessions.len();
     let question_col_count = headers.len() - fixed_col_count;
 
     for ticket in exported_tickets {
@@ -136,6 +154,15 @@ pub async fn show(
                 .map(|items| items.join("; "))
                 .unwrap_or_default();
             row.push(escape_csv(&summary));
+        }
+
+        let ticket_sessions = session_check_ins_map.get(&ticket.id);
+        for session in &sessions {
+            let value = ticket_sessions
+                .and_then(|cols| cols.get(&session.id))
+                .map(String::as_str)
+                .unwrap_or("");
+            row.push(escape_csv(value));
         }
 
         let order_answers = answers_by_order.get(&ticket.order_id);

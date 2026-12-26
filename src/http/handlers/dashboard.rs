@@ -126,6 +126,7 @@ struct AttendeeRow {
     attendee_email: String,
     tier_name: String,
     checked_in_at: Option<String>,
+    session_check_ins: HashMap<i64, String>,
     transfer_count: i32,
     transferred_at: Option<String>,
     is_voided: bool,
@@ -386,6 +387,7 @@ pub async fn show(
         .await?;
 
     let tier_names: HashMap<i64, String> = tiers.iter().map(|t| (t.id, t.name.clone())).collect();
+    let sessions = check_in_actions::event_session_views(event.id, &tier_names).await?;
 
     let questions: Vec<EventQuestionView> = EventQuestion::query()
         .filter(EventQuestion::event_id.eq(event.id))
@@ -547,10 +549,18 @@ pub async fn show(
         .map(|o| build_order_row(o, &tier_names, &answers_by_order, &addons_by_order))
         .collect();
 
+    let session_check_ins_map = if sessions.is_empty() {
+        HashMap::new()
+    } else {
+        let ticket_ids: Vec<i64> = ticket_records.iter().map(|t| t.id).collect();
+        check_in_actions::session_check_ins_by_ticket(event.id, &ticket_ids).await?
+    };
+
     let attendees: Vec<AttendeeRow> = ticket_records
         .into_iter()
         .map(|t| {
             let answers = answers_by_order.get(&t.order_id).cloned().unwrap_or_default();
+            let session_check_ins = session_check_ins_map.get(&t.id).cloned().unwrap_or_default();
             AttendeeRow {
                 id: t.id,
                 order_id: t.order_id,
@@ -562,6 +572,7 @@ pub async fn show(
                     .cloned()
                     .unwrap_or_else(|| "General".to_owned()),
                 checked_in_at: t.checked_in_at.map(|ts| ts.to_string()),
+                session_check_ins,
                 transfer_count: t.transfer_count,
                 transferred_at: t.transferred_at.map(|ts| ts.to_string()),
                 is_voided: order_statuses.get(&t.order_id).copied() != Some(OrderStatus::Paid),
@@ -809,6 +820,7 @@ pub async fn show(
         props! {
             event,
             tiers => tier_rows,
+            sessions,
             addons => event_addons,
             analytics => event_analytics,
             eventSeries => event_series,

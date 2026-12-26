@@ -8,10 +8,13 @@ import {
     CheckCircle2,
     CloudUpload,
     Download,
+    Layers,
+    MapPin,
     QrCode,
     RefreshCw,
     RotateCcw,
     Search,
+    Shield,
     ShieldAlert,
     Users,
     Wifi,
@@ -20,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
-import { Badge, Banner, Button, ButtonLink, Card, cn, ConfirmDialog, Field, Input } from '../../components/ui';
+import { Badge, Banner, Button, ButtonLink, Card, cn, ConfirmDialog, Field, Input, Select } from '../../components/ui';
 import {
     loadCachedManifest,
     loadPendingScans,
@@ -35,6 +38,7 @@ import {
     applyBrandColor,
     type CheckInResponse,
     type EventRecord,
+    type EventSessionRecord,
     type OfflineManifest,
     type PendingOfflineScan,
     type ScannerAttendee,
@@ -59,6 +63,7 @@ interface SyncBatchResponse {
         issued: number;
         checkedIn: number;
     };
+    sessions?: EventSessionRecord[];
 }
 
 const MAX_SYNC_BATCH = 200;
@@ -66,6 +71,7 @@ const MAX_SYNC_BATCH = 200;
 interface Props {
     event: EventRecord;
     attendees: ScannerAttendee[];
+    sessions?: EventSessionRecord[];
     totalAttendees: number;
     hasMoreAttendees: boolean;
     checkInUrl: string;
@@ -84,6 +90,7 @@ interface Props {
 export default function Scanner({
     event,
     attendees,
+    sessions = [],
     totalAttendees,
     hasMoreAttendees,
     checkInUrl,
@@ -98,6 +105,20 @@ export default function Scanner({
     const page = usePage<SharedPageProps>();
     const effectiveBrandColor = brandColor ?? page.props.site?.brandColor ?? null;
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
+    const [activeSessionId, setActiveSessionId] = useState<number | null>(() => {
+        if (typeof window === 'undefined') {
+            return null;
+        }
+        const raw = new URLSearchParams(window.location.search).get('session');
+        if (!raw) {
+            return null;
+        }
+        const parsed = Number.parseInt(raw, 10);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+            return null;
+        }
+        return sessions.some((session) => session.id === parsed) ? parsed : null;
+    });
     const [manualPayload, setManualPayload] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
     const [remoteAttendees, setRemoteAttendees] = useState<ScannerAttendee[] | null>(null);
@@ -116,13 +137,27 @@ export default function Scanner({
 
     const [submitting, setSubmitting] = useState(false);
     const [lastResult, setLastResult] = useState<CheckInResponse | null>(null);
-    const [undoTarget, setUndoTarget] = useState<{ code: string; attendeeName: string } | null>(null);
+    const [undoTarget, setUndoTarget] = useState<{
+        code: string;
+        attendeeName: string;
+        sessionId: number | null;
+        sessionName: string | null;
+    } | null>(null);
     const [undoReason, setUndoReason] = useState('');
     const [undoSubmitting, setUndoSubmitting] = useState(false);
     const [undoNotice, setUndoNotice] = useState<{ tone: 'info' | 'danger'; message: string } | null>(null);
 
     const [cameraActive, setCameraActive] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
+
+    const availableSessions = useMemo(
+        () => (sessions.length > 0 ? sessions : (manifest?.sessions ?? [])),
+        [manifest, sessions],
+    );
+    const activeSession = useMemo(
+        () => availableSessions.find((session) => session.id === activeSessionId) ?? null,
+        [activeSessionId, availableSessions],
+    );
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -133,6 +168,7 @@ export default function Scanner({
     const cooldownRef = useRef<{ value: string; until: number }>({ value: '', until: 0 });
     const manifestRef = useRef<OfflineManifest | null>(manifest);
     const pendingScansRef = useRef<PendingOfflineScan[]>(pendingScans);
+    const activeSessionRef = useRef<EventSessionRecord | null>(activeSession);
     const syncingRef = useRef(false);
 
     useEffect(() => {
@@ -146,6 +182,10 @@ export default function Scanner({
     useEffect(() => {
         pendingScansRef.current = pendingScans;
     }, [pendingScans]);
+
+    useEffect(() => {
+        activeSessionRef.current = activeSession;
+    }, [activeSession]);
 
     useEffect(() => {
         if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -245,6 +285,7 @@ export default function Scanner({
                             client_id: item.client_id,
                             payload: item.payload,
                             scanned_at: item.scanned_at,
+                            event_session_id: item.event_session_id ?? null,
                         })),
                     }),
                 });
@@ -271,12 +312,19 @@ export default function Scanner({
                             : res.reason;
                     newConflicts.push({
                         client_id: res.client_id,
-                        code: source?.code ?? (res.outcome === 'already_checked_in' ? res.code : 'UNKNOWN'),
+                        code:
+                            source?.code ??
+                            (res.outcome === 'already_checked_in' || res.outcome === 'wrong_tier'
+                                ? res.code
+                                : 'UNKNOWN'),
                         attendee_name:
                             source?.attendee_name ??
-                            (res.outcome === 'already_checked_in' ? res.attendee_name : 'Unknown Attendee'),
+                            (res.outcome === 'already_checked_in' || res.outcome === 'wrong_tier'
+                                ? res.attendee_name
+                                : 'Unknown Attendee'),
                         outcome: res.outcome,
                         message,
+                        session_name: source?.session_name ?? null,
                     });
                 }
 
@@ -303,7 +351,7 @@ export default function Scanner({
                 if (totalRejected > 0) parts.push(`${totalRejected} rejected`);
                 setSyncNotice(`Synced offline queue: ${parts.join(', ')}.`);
                 await refreshManifest();
-                router.reload({ only: ['attendees', 'stats'] });
+                router.reload({ only: ['attendees', 'stats', 'sessions'] });
             }
         } catch {
             setNetworkError('Connection lost during sync. Offline scans remain queued and will retry automatically.');
@@ -380,7 +428,13 @@ export default function Scanner({
 
     const handleOfflineCheckIn = useCallback(
         async (trimmed: string) => {
-            const outcome = await verifyOfflineScan(trimmed, event.id, manifestRef.current, pendingScansRef.current);
+            const outcome = await verifyOfflineScan(
+                trimmed,
+                event.id,
+                manifestRef.current,
+                pendingScansRef.current,
+                activeSessionRef.current,
+            );
             setLastResult(outcome.response);
             playFeedback(outcome.response.outcome === 'admitted');
             if (outcome.queued) {
@@ -397,6 +451,7 @@ export default function Scanner({
                 return;
             }
 
+            const station = activeSessionRef.current;
             setSubmitting(true);
             setUndoNotice(null);
             setNetworkError(null);
@@ -412,7 +467,10 @@ export default function Scanner({
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
                     },
-                    body: JSON.stringify({ payload: trimmed }),
+                    body: JSON.stringify({
+                        payload: trimmed,
+                        event_session_id: station?.id ?? null,
+                    }),
                 });
 
                 const json = (await response.json()) as CheckInResponse;
@@ -420,27 +478,62 @@ export default function Scanner({
                 playFeedback(json.outcome === 'admitted');
 
                 if (json.outcome === 'admitted') {
+                    const sessionId = json.session_id ?? null;
+                    const sessionKey = sessionId !== null ? String(sessionId) : null;
                     setRemoteAttendees((prev) =>
                         prev
-                            ? prev.map((a) => (a.code === json.code ? { ...a, checked_in_at: json.checked_in_at } : a))
+                            ? prev.map((a) => {
+                                  if (a.code !== json.code) {
+                                      return a;
+                                  }
+                                  if (sessionKey) {
+                                      return {
+                                          ...a,
+                                          session_check_ins: {
+                                              ...a.session_check_ins,
+                                              [sessionKey]: json.checked_in_at,
+                                          },
+                                      };
+                                  }
+                                  return { ...a, checked_in_at: json.checked_in_at };
+                              })
                             : null,
                     );
                     if (manifestRef.current) {
                         const updatedManifest: OfflineManifest = {
                             ...manifestRef.current,
-                            stats: {
-                                ...manifestRef.current.stats,
-                                checkedIn: manifestRef.current.stats.checkedIn + 1,
-                            },
-                            tickets: manifestRef.current.tickets.map((t) =>
-                                t.code === json.code ? { ...t, checked_in_at: json.checked_in_at } : t,
-                            ),
+                            stats: sessionKey
+                                ? manifestRef.current.stats
+                                : {
+                                      ...manifestRef.current.stats,
+                                      checkedIn: manifestRef.current.stats.checkedIn + 1,
+                                  },
+                            sessions: sessionKey
+                                ? manifestRef.current.sessions?.map((s) =>
+                                      s.id === sessionId ? { ...s, checked_in_count: s.checked_in_count + 1 } : s,
+                                  )
+                                : manifestRef.current.sessions,
+                            tickets: manifestRef.current.tickets.map((t) => {
+                                if (t.code !== json.code) {
+                                    return t;
+                                }
+                                if (sessionKey) {
+                                    return {
+                                        ...t,
+                                        session_check_ins: {
+                                            ...t.session_check_ins,
+                                            [sessionKey]: json.checked_in_at,
+                                        },
+                                    };
+                                }
+                                return { ...t, checked_in_at: json.checked_in_at };
+                            }),
                         };
                         manifestRef.current = updatedManifest;
                         setManifest(updatedManifest);
                         saveCachedManifest(event.id, updatedManifest);
                     }
-                    router.reload({ only: ['attendees', 'stats'] });
+                    router.reload({ only: ['attendees', 'stats', 'sessions'] });
                 }
             } catch {
                 if (manifestRef.current) {
@@ -460,15 +553,23 @@ export default function Scanner({
     );
 
     const handleCancelQueued = useCallback(
-        (code: string) => {
-            const next = pendingScansRef.current.filter((item) => item.code !== code);
+        (code: string, sessionId: number | null) => {
+            const next = pendingScansRef.current.filter(
+                (item) => !(item.code === code && (item.event_session_id ?? null) === sessionId),
+            );
             persistQueue(next);
             setUndoNotice({
                 tone: 'info',
                 message: `Removed queued offline check-in for ${code}.`,
             });
             setLastResult((prev) =>
-                prev && prev.outcome === 'admitted' && prev.offline && prev.code === code ? null : prev,
+                prev &&
+                prev.outcome === 'admitted' &&
+                prev.offline &&
+                prev.code === code &&
+                (prev.session_id ?? null) === sessionId
+                    ? null
+                    : prev,
             );
         },
         [persistQueue],
@@ -490,24 +591,56 @@ export default function Scanner({
                 body: JSON.stringify({
                     code: undoTarget.code,
                     reason: undoReason.trim() || null,
+                    event_session_id: undoTarget.sessionId,
                 }),
             });
 
             const json = (await response.json()) as UndoCheckInResponse;
             if (json.outcome === 'undone') {
+                const sessionId = json.session_id ?? null;
+                const sessionKey = sessionId !== null ? String(sessionId) : null;
                 setRemoteAttendees((prev) =>
-                    prev ? prev.map((a) => (a.code === json.code ? { ...a, checked_in_at: null } : a)) : null,
+                    prev
+                        ? prev.map((a) => {
+                              if (a.code !== json.code) {
+                                  return a;
+                              }
+                              if (sessionKey) {
+                                  const nextSessions = { ...a.session_check_ins };
+                                  delete nextSessions[sessionKey];
+                                  return { ...a, session_check_ins: nextSessions };
+                              }
+                              return { ...a, checked_in_at: null };
+                          })
+                        : null,
                 );
                 if (manifestRef.current) {
                     const updatedManifest: OfflineManifest = {
                         ...manifestRef.current,
-                        stats: {
-                            ...manifestRef.current.stats,
-                            checkedIn: Math.max(0, manifestRef.current.stats.checkedIn - 1),
-                        },
-                        tickets: manifestRef.current.tickets.map((t) =>
-                            t.code === json.code ? { ...t, checked_in_at: null } : t,
-                        ),
+                        stats: sessionKey
+                            ? manifestRef.current.stats
+                            : {
+                                  ...manifestRef.current.stats,
+                                  checkedIn: Math.max(0, manifestRef.current.stats.checkedIn - 1),
+                              },
+                        sessions: sessionKey
+                            ? manifestRef.current.sessions?.map((s) =>
+                                  s.id === sessionId
+                                      ? { ...s, checked_in_count: Math.max(0, s.checked_in_count - 1) }
+                                      : s,
+                              )
+                            : manifestRef.current.sessions,
+                        tickets: manifestRef.current.tickets.map((t) => {
+                            if (t.code !== json.code) {
+                                return t;
+                            }
+                            if (sessionKey) {
+                                const nextSessions = { ...t.session_check_ins };
+                                delete nextSessions[sessionKey];
+                                return { ...t, session_check_ins: nextSessions };
+                            }
+                            return { ...t, checked_in_at: null };
+                        }),
                     };
                     manifestRef.current = updatedManifest;
                     setManifest(updatedManifest);
@@ -516,15 +649,18 @@ export default function Scanner({
                 setLastResult((prev) =>
                     prev &&
                     (prev.outcome === 'admitted' || prev.outcome === 'already_checked_in') &&
-                    prev.code === json.code
+                    prev.code === json.code &&
+                    (prev.session_id ?? null) === sessionId
                         ? null
                         : prev,
                 );
                 setUndoNotice({
                     tone: 'info',
-                    message: `Check-in reversed for ${json.attendee_name} (${json.code}).`,
+                    message: json.session_name
+                        ? `Check-in reversed for ${json.attendee_name} (${json.code}) in ${json.session_name}.`
+                        : `Check-in reversed for ${json.attendee_name} (${json.code}).`,
                 });
-                router.reload({ only: ['attendees', 'stats'] });
+                router.reload({ only: ['attendees', 'stats', 'sessions'] });
             } else {
                 setUndoNotice({
                     tone: 'danger',
@@ -689,17 +825,30 @@ export default function Scanner({
     }, [tab, searchQuery, hasMoreAttendees, isOnline, hasFullOfflineManifest, lookupUrl]);
 
     const { attendees: mergedAttendees, pendingDelta } = useMemo(
-        () => mergeAttendeesWithOfflineState(attendees, manifest, pendingScans),
-        [attendees, manifest, pendingScans],
+        () => mergeAttendeesWithOfflineState(attendees, manifest, pendingScans, activeSession),
+        [attendees, manifest, pendingScans, activeSession],
     );
 
     const filteredAttendees = useMemo(() => {
         if (remoteAttendees !== null) {
-            const pendingByCode = new Set(pendingScans.map((p) => p.code));
-            return remoteAttendees.map((a) => ({
-                ...a,
-                pending_offline: !a.checked_in_at && pendingByCode.has(a.code),
-            }));
+            const activeSessionIdVal = activeSession ? activeSession.id : null;
+            const sessionKey = activeSession ? String(activeSession.id) : null;
+            const pendingByCode = new Set(
+                pendingScans.filter((p) => (p.event_session_id ?? null) === activeSessionIdVal).map((p) => p.code),
+            );
+            return remoteAttendees.map((a) => {
+                const effectiveCheckedIn = sessionKey ? (a.session_check_ins?.[sessionKey] ?? null) : a.checked_in_at;
+                const ineligible_reason =
+                    activeSession?.allowed_tier_id != null && a.tier_id !== activeSession.allowed_tier_id
+                        ? `Requires ${activeSession.allowed_tier_name ?? 'restricted tier'}`
+                        : null;
+                return {
+                    ...a,
+                    checked_in_at: effectiveCheckedIn,
+                    ineligible_reason,
+                    pending_offline: !effectiveCheckedIn && !ineligible_reason && pendingByCode.has(a.code),
+                };
+            });
         }
         const q = searchQuery.trim().toLowerCase();
         if (!q) {
@@ -711,7 +860,15 @@ export default function Scanner({
                 a.attendee_email.toLowerCase().includes(q) ||
                 a.code.toLowerCase().includes(q),
         );
-    }, [mergedAttendees, pendingScans, remoteAttendees, searchQuery]);
+    }, [activeSession, mergedAttendees, pendingScans, remoteAttendees, searchQuery]);
+
+    function handleStationChange(rawValue: string) {
+        const nextId = rawValue ? Number.parseInt(rawValue, 10) : null;
+        setActiveSessionId(nextId !== null && Number.isFinite(nextId) ? nextId : null);
+        setLastResult(null);
+        setUndoNotice(null);
+        cooldownRef.current = { value: '', until: 0 };
+    }
 
     function handleManualSubmit(e: FormEvent) {
         e.preventDefault();
@@ -746,8 +903,10 @@ export default function Scanner({
         setInstallPrompt(null);
     }
 
-    const effectiveCheckedIn = stats.checkedIn + pendingDelta;
-    const pct = stats.issued > 0 ? Math.round((effectiveCheckedIn / stats.issued) * 100) : 0;
+    const baseIssued = activeSession ? activeSession.eligible_count : stats.issued;
+    const baseCheckedIn = activeSession ? activeSession.checked_in_count : stats.checkedIn;
+    const effectiveCheckedIn = baseCheckedIn + pendingDelta;
+    const pct = baseIssued > 0 ? Math.round((effectiveCheckedIn / baseIssued) * 100) : 0;
     const lookupCount = manifest ? manifest.tickets.length : totalAttendees;
 
     return (
@@ -771,12 +930,16 @@ export default function Scanner({
                             <span className="truncate text-sm font-semibold text-ink">{event.title}</span>
                         </div>
                         <div className="mt-0.5 text-[11px] text-ink-muted">
-                            {isSignedVolunteer ? 'Volunteer Signed Scanner Pass' : 'Organizer Mobile Scanner'}
+                            {activeSession
+                                ? `Session: ${activeSession.name}`
+                                : isSignedVolunteer
+                                  ? 'Volunteer Signed Scanner Pass'
+                                  : 'Organizer Mobile Scanner'}
                         </div>
                     </div>
 
                     <Badge tone="brand" size="md" mono className="shrink-0 font-semibold">
-                        {effectiveCheckedIn}/{stats.issued} ({pct}%)
+                        {effectiveCheckedIn}/{baseIssued} ({pct}%)
                     </Badge>
                 </div>
 
@@ -843,6 +1006,48 @@ export default function Scanner({
             </header>
 
             <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4">
+                {availableSessions.length > 0 && (
+                    <Card padding="none" className="space-y-2 p-3.5">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                            <Layers aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                            <label htmlFor="scanner-session-select">Check-In Station</label>
+                        </div>
+                        <Select
+                            id="scanner-session-select"
+                            name="event_session_id"
+                            value={activeSession ? String(activeSession.id) : ''}
+                            onChange={(e) => handleStationChange(e.target.value)}
+                            className="min-h-11 text-xs"
+                        >
+                            <option value="">
+                                Main Entrance ({stats.checkedIn}/{stats.issued})
+                            </option>
+                            {availableSessions.map((session) => (
+                                <option key={session.id} value={String(session.id)}>
+                                    {session.name} ({session.checked_in_count}/{session.eligible_count})
+                                    {session.allowed_tier_name ? ` · ${session.allowed_tier_name} only` : ''}
+                                </option>
+                            ))}
+                        </Select>
+                        {activeSession && (activeSession.location || activeSession.allowed_tier_name) && (
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+                                {activeSession.location && (
+                                    <Badge tone="neutral" size="sm">
+                                        <MapPin className="h-3 w-3" />
+                                        <span>{activeSession.location}</span>
+                                    </Badge>
+                                )}
+                                {activeSession.allowed_tier_name && (
+                                    <Badge tone="info" size="sm">
+                                        <Shield className="h-3 w-3" />
+                                        <span>{activeSession.allowed_tier_name} only</span>
+                                    </Badge>
+                                )}
+                            </div>
+                        )}
+                    </Card>
+                )}
+
                 <div
                     role="tablist"
                     aria-label="Scanner check-in mode"
@@ -943,8 +1148,8 @@ export default function Scanner({
                             {syncConflicts.map((conflict) => (
                                 <li key={conflict.client_id} className="rounded-lg bg-surface-inset/70 px-2.5 py-1.5">
                                     <span className="font-semibold text-ink">{conflict.attendee_name}</span>{' '}
-                                    <span className="font-mono text-[11px] text-ink-muted">({conflict.code})</span> —{' '}
-                                    {conflict.message}
+                                    <span className="font-mono text-[11px] text-ink-muted">({conflict.code})</span>
+                                    {conflict.session_name ? ` · ${conflict.session_name}` : ''} — {conflict.message}
                                 </li>
                             ))}
                         </ul>
@@ -976,13 +1181,17 @@ export default function Scanner({
                         onUndo={
                             lastResult.outcome === 'admitted' || lastResult.outcome === 'already_checked_in'
                                 ? () => {
+                                      const sessionId = lastResult.session_id ?? null;
+                                      const sessionName = lastResult.session_name ?? null;
                                       if (lastResult.offline && lastResult.outcome === 'admitted') {
-                                          handleCancelQueued(lastResult.code);
+                                          handleCancelQueued(lastResult.code, sessionId);
                                       } else {
                                           setUndoReason('');
                                           setUndoTarget({
                                               code: lastResult.code,
                                               attendeeName: lastResult.attendee_name,
+                                              sessionId,
+                                              sessionName,
                                           });
                                       }
                                   }
@@ -1142,6 +1351,11 @@ export default function Scanner({
                                                     <ShieldAlert className="h-3.5 w-3.5" />
                                                     Voided
                                                 </Badge>
+                                            ) : attendee.ineligible_reason ? (
+                                                <Badge tone="danger" size="md">
+                                                    <ShieldAlert className="h-3.5 w-3.5" />
+                                                    <span>{attendee.ineligible_reason}</span>
+                                                </Badge>
                                             ) : attendee.pending_offline ? (
                                                 <>
                                                     <Badge tone="warning" size="md">
@@ -1152,7 +1366,9 @@ export default function Scanner({
                                                         type="button"
                                                         variant="ghost"
                                                         size="sm"
-                                                        onClick={() => handleCancelQueued(attendee.code)}
+                                                        onClick={() =>
+                                                            handleCancelQueued(attendee.code, activeSession?.id ?? null)
+                                                        }
                                                         className="min-h-11 rounded-xl px-3"
                                                     >
                                                         Cancel Queued
@@ -1174,6 +1390,8 @@ export default function Scanner({
                                                                 setUndoTarget({
                                                                     code: attendee.code,
                                                                     attendeeName: attendee.attendee_name,
+                                                                    sessionId: activeSession?.id ?? null,
+                                                                    sessionName: activeSession?.name ?? null,
                                                                 });
                                                             }}
                                                             className="min-h-11 rounded-xl px-3"
@@ -1212,10 +1430,12 @@ export default function Scanner({
                     }
                 }}
                 onConfirm={() => void confirmUndoCheckIn()}
-                title="Undo check-in?"
+                title={undoTarget?.sessionName ? `Undo ${undoTarget.sessionName} check-in?` : 'Undo check-in?'}
                 description={
                     undoTarget
-                        ? `This resets check-in for ${undoTarget.attendeeName} (${undoTarget.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
+                        ? undoTarget.sessionName
+                            ? `This resets ${undoTarget.sessionName} check-in for ${undoTarget.attendeeName} (${undoTarget.code}). Main entrance check-in is unaffected.`
+                            : `This resets check-in for ${undoTarget.attendeeName} (${undoTarget.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
                         : ''
                 }
                 confirmLabel="Undo Check-In"
@@ -1255,6 +1475,7 @@ function ScanResultBanner({
                         <div>
                             <div className="text-base font-bold text-success-text">
                                 {result.offline ? 'ADMITTED · OFFLINE QUEUED' : 'ADMITTED'}
+                                {result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
                             </div>
                             <div className="text-sm font-medium text-ink">
                                 {result.attendee_name} · {result.tier_name}
@@ -1281,7 +1502,9 @@ function ScanResultBanner({
                     <div className="flex items-start gap-3">
                         <AlertTriangle className="h-7 w-7 shrink-0 text-warning" />
                         <div>
-                            <div className="text-base font-bold text-warning-text">ALREADY SCANNED</div>
+                            <div className="text-base font-bold text-warning-text">
+                                ALREADY SCANNED{result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
+                            </div>
                             <div className="text-sm font-medium text-ink">
                                 {result.attendee_name} ({result.tier_name})
                             </div>
@@ -1294,6 +1517,25 @@ function ScanResultBanner({
                             <span>Undo</span>
                         </Button>
                     )}
+                </div>
+            </Banner>
+        );
+    }
+
+    if (result.outcome === 'wrong_tier') {
+        return (
+            <Banner tone="danger" emphasis="strong" role="alert" className="p-4">
+                <div className="flex items-start gap-3">
+                    <ShieldAlert className="h-7 w-7 shrink-0 text-danger" />
+                    <div>
+                        <div className="text-base font-bold text-danger-text">
+                            DENIED · WRONG TIER{result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
+                        </div>
+                        <div className="text-sm font-medium text-ink">
+                            {result.attendee_name} ({result.tier_name})
+                        </div>
+                        <div className="text-xs text-danger-text/90">{result.reason}</div>
+                    </div>
                 </div>
             </Banner>
         );

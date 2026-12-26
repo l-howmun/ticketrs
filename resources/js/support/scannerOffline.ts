@@ -1,5 +1,6 @@
 import type {
     CheckInResponse,
+    EventSessionRecord,
     OfflineManifest,
     PendingOfflineScan,
     ScannerAttendee,
@@ -193,6 +194,7 @@ export async function verifyOfflineScan(
     eventId: number,
     manifest: OfflineManifest | null,
     pendingScans: PendingOfflineScan[],
+    activeSession: EventSessionRecord | null = null,
 ): Promise<OfflineVerifyOutcome> {
     const trimmed = rawInput.trim();
     if (!manifest) {
@@ -247,7 +249,7 @@ export async function verifyOfflineScan(
             };
         }
 
-        return evaluateCachedTicket(trimmed, ticket, pendingScans);
+        return evaluateCachedTicket(trimmed, ticket, pendingScans, activeSession);
     }
 
     const code = trimmed.toUpperCase();
@@ -263,13 +265,14 @@ export async function verifyOfflineScan(
         };
     }
 
-    return evaluateCachedTicket(trimmed, ticket, pendingScans);
+    return evaluateCachedTicket(trimmed, ticket, pendingScans, activeSession);
 }
 
 function evaluateCachedTicket(
     payload: string,
     ticket: OfflineManifest['tickets'][number],
     pendingScans: PendingOfflineScan[],
+    activeSession: EventSessionRecord | null,
 ): OfflineVerifyOutcome {
     if (ticket.is_voided) {
         return {
@@ -280,20 +283,45 @@ function evaluateCachedTicket(
         };
     }
 
-    if (ticket.checked_in_at) {
+    const activeSessionId = activeSession ? activeSession.id : null;
+    if (activeSession?.allowed_tier_id != null && ticket.tier_id !== activeSession.allowed_tier_id) {
+        const requiredTierName = activeSession.allowed_tier_name ?? 'Restricted tier';
+        return {
+            response: {
+                outcome: 'wrong_tier',
+                code: ticket.code,
+                attendee_name: ticket.attendee_name,
+                tier_name: ticket.tier_name,
+                required_tier_name: requiredTierName,
+                session_name: activeSession.name,
+                reason: `${activeSession.name} is only open to '${requiredTierName}' tickets (this pass is '${ticket.tier_name}').`,
+                offline: true,
+            },
+        };
+    }
+
+    const existingCheckedInAt = activeSession
+        ? (ticket.session_check_ins?.[String(activeSession.id)] ?? null)
+        : ticket.checked_in_at;
+
+    if (existingCheckedInAt) {
         return {
             response: {
                 outcome: 'already_checked_in',
                 code: ticket.code,
                 attendee_name: ticket.attendee_name,
                 tier_name: ticket.tier_name,
-                checked_in_at: ticket.checked_in_at,
+                checked_in_at: existingCheckedInAt,
+                session_id: activeSessionId,
+                session_name: activeSession?.name ?? null,
                 offline: true,
             },
         };
     }
 
-    const alreadyQueued = pendingScans.find((item) => item.code === ticket.code);
+    const alreadyQueued = pendingScans.find(
+        (item) => item.code === ticket.code && (item.event_session_id ?? null) === activeSessionId,
+    );
     if (alreadyQueued) {
         return {
             response: {
@@ -302,6 +330,8 @@ function evaluateCachedTicket(
                 attendee_name: ticket.attendee_name,
                 tier_name: ticket.tier_name,
                 checked_in_at: alreadyQueued.scanned_at,
+                session_id: activeSessionId,
+                session_name: activeSession?.name ?? null,
                 offline: true,
             },
         };
@@ -315,6 +345,8 @@ function evaluateCachedTicket(
         attendee_name: ticket.attendee_name,
         tier_name: ticket.tier_name,
         scanned_at: scannedAt,
+        event_session_id: activeSessionId,
+        session_name: activeSession?.name ?? null,
     };
 
     return {
@@ -325,6 +357,8 @@ function evaluateCachedTicket(
             attendee_email: ticket.attendee_email,
             tier_name: ticket.tier_name,
             checked_in_at: scannedAt,
+            session_id: activeSessionId,
+            session_name: activeSession?.name ?? null,
             offline: true,
         },
         queued,
@@ -335,15 +369,24 @@ export function mergeAttendeesWithOfflineState(
     serverAttendees: ScannerAttendee[],
     manifest: OfflineManifest | null,
     pendingScans: PendingOfflineScan[],
+    activeSession: EventSessionRecord | null = null,
 ): { attendees: ScannerAttendee[]; pendingDelta: number } {
-    const pendingByCode = new Map(pendingScans.map((scan) => [scan.code, scan]));
+    const activeSessionId = activeSession ? activeSession.id : null;
+    const sessionKey = activeSession ? String(activeSession.id) : null;
+    const pendingByCode = new Map(
+        pendingScans
+            .filter((scan) => (scan.event_session_id ?? null) === activeSessionId)
+            .map((scan) => [scan.code, scan]),
+    );
     const source: ScannerAttendee[] = manifest
         ? manifest.tickets.map((t) => ({
               code: t.code,
               attendee_name: t.attendee_name,
               attendee_email: t.attendee_email,
+              tier_id: t.tier_id,
               tier_name: t.tier_name,
               checked_in_at: t.checked_in_at,
+              session_check_ins: t.session_check_ins ?? {},
               is_voided: t.is_voided,
           }))
         : serverAttendees;
@@ -352,45 +395,73 @@ export function mergeAttendeesWithOfflineState(
     let pendingDelta = 0;
     const seen = new Set<string>();
 
+    const ineligibleReasonFor = (tierId: number | undefined): string | null => {
+        if (activeSession?.allowed_tier_id != null && tierId !== activeSession.allowed_tier_id) {
+            return `Requires ${activeSession.allowed_tier_name ?? 'restricted tier'}`;
+        }
+        return null;
+    };
+
+    const resolveStationCheckedIn = (item: ScannerAttendee, serverItem?: ScannerAttendee): string | null => {
+        if (sessionKey) {
+            if (serverItem?.session_check_ins) {
+                return serverItem.session_check_ins[sessionKey] ?? null;
+            }
+            return item.session_check_ins?.[sessionKey] ?? null;
+        }
+        return serverItem ? serverItem.checked_in_at : item.checked_in_at;
+    };
+
     const merged: ScannerAttendee[] = source.map((item) => {
         seen.add(item.code);
         const serverItem = serverByCode.get(item.code);
-        const effectiveCheckedIn = serverItem ? serverItem.checked_in_at : item.checked_in_at;
+        const effectiveCheckedIn = resolveStationCheckedIn(item, serverItem);
         const effectiveVoided = serverItem ? serverItem.is_voided : item.is_voided;
+        const effectiveTierId = serverItem?.tier_id ?? item.tier_id;
         const pending = pendingByCode.get(item.code);
+        const ineligible_reason = ineligibleReasonFor(effectiveTierId);
 
-        if (pending && !effectiveCheckedIn && !effectiveVoided) {
+        if (pending && !effectiveCheckedIn && !effectiveVoided && !ineligible_reason) {
             pendingDelta += 1;
             return {
                 ...item,
+                tier_id: effectiveTierId,
                 is_voided: effectiveVoided,
                 checked_in_at: pending.scanned_at,
                 pending_offline: true,
+                ineligible_reason,
             };
         }
 
         return {
             ...item,
+            tier_id: effectiveTierId,
             is_voided: effectiveVoided,
             checked_in_at: effectiveCheckedIn,
             pending_offline: false,
+            ineligible_reason,
         };
     });
 
     for (const serverItem of serverAttendees) {
         if (!seen.has(serverItem.code)) {
+            const effectiveCheckedIn = resolveStationCheckedIn(serverItem, serverItem);
+            const ineligible_reason = ineligibleReasonFor(serverItem.tier_id);
             const pending = pendingByCode.get(serverItem.code);
-            if (pending && !serverItem.checked_in_at && !serverItem.is_voided) {
+            if (pending && !effectiveCheckedIn && !serverItem.is_voided && !ineligible_reason) {
                 pendingDelta += 1;
                 merged.push({
                     ...serverItem,
                     checked_in_at: pending.scanned_at,
                     pending_offline: true,
+                    ineligible_reason,
                 });
             } else {
                 merged.push({
                     ...serverItem,
+                    checked_in_at: effectiveCheckedIn,
                     pending_offline: false,
+                    ineligible_reason,
                 });
             }
         }
