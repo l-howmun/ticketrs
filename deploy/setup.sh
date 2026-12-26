@@ -7,7 +7,7 @@ app_name="TicketRS"
 currency="MYR"
 locale="en-MY"
 timezone="Asia/Kuala_Lumpur"
-image_tag="v1.5.0"
+image_tag="v1.6.0"
 force="false"
 non_interactive="false"
 
@@ -24,7 +24,7 @@ Options:
   --currency <code>     Default ISO currency code (default: MYR)
   --locale <locale>     Default Intl locale (default: en-MY)
   --timezone <tz>       Default IANA timezone (default: Asia/Kuala_Lumpur)
-  --image-tag <tag>     GHCR image tag to pin (default: v1.5.0)
+  --image-tag <tag>     GHCR image tag to pin (default: v1.6.0)
   --force               Overwrite destination file if it already exists
   --non-interactive     Do not prompt; use provided flags and defaults
   -h, --help            Show this help message

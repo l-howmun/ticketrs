@@ -185,9 +185,9 @@ What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAY
   * **Automated Gateway Webhooks (custom providers):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
 * **Zero-Oversell Atomic Reservations &amp; Durable Workflows:** Inventory decrements execute inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** that automatically returns unpaid seats to the pool when the hold expires.
 * **Event Lifecycle, Series, Add-Ons &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, recurring event series generation with public series date links, optional ticket add-ons/merchandise with atomic stock tracking, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
-* **Public Organizer Profiles &amp; Hub Moderation:** Branded organizer pages at `/o/{handle}` and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs.
-* **Confirmation Emails, Reminders, Transfers &amp; Ticket Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment on order completion, automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
-* **Mobile-First Offline-Resilient Door Scanner + Signed Volunteer Links:** Installable PWA scanner with signed offline pass caching, batch check-in sync, and audited undo check-in. Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
+* **Public Organizer Profiles &amp; Hub Moderation:** Branded organizer pages at `/o/{handle}` with per-organizer accent color palettes and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs.
+* **Confirmation Emails, Wallet Passes, Localization &amp; Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment, optional native Apple Wallet (`.pkpass`) &amp; Google Wallet pass downloads, localized public box office &amp; email copy (`en`, `ms`, and drop-in `lang/*.json`), automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
+* **Mobile-First Offline-Resilient Door Scanner + Signed Volunteer Links:** Installable PWA scanner with signed offline pass caching, multi-session / track check-in with tier admission rules, batch check-in sync, and audited undo check-in. Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
 * **Analytics, Webhooks, Auth &amp; Social Login:** Event and dashboard check-in/revenue analytics with formula-safe CSV exports, SSRF-hardened HMAC-SHA256 signed outbound webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`) with test pings and redelivery, email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
 
 ---
@@ -258,7 +258,7 @@ k6 run benchmarks/flash_sale.js
 
 ## Roadmap
 
-See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.5`), post-`v1.5` ideas, and explicit non-goals.
+See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.6`), post-`v1.6` ideas, and explicit non-goals.
 
 ---
 

@@ -2,7 +2,7 @@
 
 TicketRS is a single-binary, self-hostable open-source event ticketing and mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React + TypeScript + Tailwind v4)**, and **SQLite WAL / PostgreSQL**.
 
-This roadmap tracks shipped milestones through `v1.5` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
+This roadmap tracks shipped milestones through `v1.6` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
 
 ---
 
@@ -93,14 +93,26 @@ Multi-organizer hubs, native Malaysian payment gateways, recurring event workflo
 
 ---
 
-## Planned — `v1.6` (Localization, Hub Branding & Conference Scale)
+## Shipped — `v1.6` (Localization, Hub Branding & Conference Scale)
 
-Next milestone focused on multi-organizer brand identity, localized public ticketing, multi-track events, and native mobile passes:
+Multi-organizer brand identity, localized public ticketing, multi-track check-in, native mobile wallet passes, and day-two self-hosting ops tools:
 
-- [x] **Per-Organizer Brand Themes & Accent Palettes:** Organizer-scoped `#RRGGBB` accent colors applied on `/o/{handle}` and each organizer's event, checkout, and ticket pass pages (reusing `TICKET_BRAND_COLOR` validation and WCAG AA contrast selection).
-- [x] **Multi-Language Public Box Office:** Localized public event, checkout, QR pass, and email/reminder copy built on Laravel Rust's `lang/` JSON translation files (`APP_LOCALE` / `APP_FALLBACK_LOCALE`), starting with English (`en`) and Bahasa Melayu (`ms`) plus community-contributed locales.
-- [x] **Multi-Session / Track Check-In:** Optional per-event sessions or tracks with independent admission rules and scan counters inside the offline-resilient door scanner (ideal for workshops, meal vouchers, and multi-track conferences).
-- [x] **Apple & Google Wallet Passes:** Optional native Wallet pass downloads alongside signed web QR passes for instant lock-screen access at the door.
+- [x] **Self-Hosting Ops CLI, Bare-Metal `systemd` & Dashboard Tabs** ([#66](https://github.com/l-howmun/ticketrs/pull/66)): `doctor` health checks, `db:backup` hot SQLite snapshots, `deploy/setup.sh`, bare-metal `deploy/systemd/` templates, 4-tab event console, and public discovery filters.
+- [x] **Per-Organizer Brand Themes & Accent Palettes** ([#67](https://github.com/l-howmun/ticketrs/pull/67)): Organizer-scoped `#RRGGBB` accent colors applied on `/o/{handle}` and each organizer's event, checkout, and ticket pass pages (reusing `TICKET_BRAND_COLOR` validation and WCAG AA contrast selection).
+- [x] **Multi-Language Public Box Office** ([#68](https://github.com/l-howmun/ticketrs/pull/68)): Localized public event, checkout, QR pass, and email/reminder copy built on Laravel Rust's `lang/` JSON translation files (`APP_LOCALE` / `APP_FALLBACK_LOCALE`), starting with English (`en`) and Bahasa Melayu (`ms`) plus drop-in community locales.
+- [x] **Multi-Session / Track Check-In** ([#69](https://github.com/l-howmun/ticketrs/pull/69)): Optional per-event sessions or tracks with tier admission rules, independent atomic check-in counts, audited undo, offline PWA scanner sync, and conditional attendee CSV columns.
+- [x] **Apple & Google Wallet Passes** ([#70](https://github.com/l-howmun/ticketrs/pull/70)): Optional native Apple Wallet (`.pkpass`) and Google Wallet Save JWT pass downloads alongside signed web QR passes for instant lock-screen access at the door.
+
+---
+
+## Exploring (Post-`v1.6`)
+
+Ideas under consideration based on community feedback:
+
+- **Custom Organizer Domains:** Host-header routing so community hubs can map custom domains to `/o/{handle}` organizer profiles while preserving signed pass URLs.
+- **Additional Regional Payment Rails & Tax/Invoice PDFs:** Optional downloadable PDF receipts/tax invoices and additional regional checkout gateways alongside Stripe, ToyyibPay, Billplz, and manual QR.
+- **Sponsor / Group Bulk Ticket Purchases:** Team/company invoicing and bulk attendee CSV import or claim links for workshop cohorts.
+- **Community Translation Packs:** Expanded localized box office languages (`id`, `zh`, `th`, `vi`, etc.) via drop-in `lang/<locale>.json` contributions.
 
 ---
 

@@ -6,7 +6,7 @@ kill_signal = "SIGTERM"
 kill_timeout = "30s"
 
 [build]
-# Pin a release tag in production (e.g. "ghcr.io/l-howmun/ticketrs:v1.5.0")
+# Pin a release tag in production (e.g. "ghcr.io/l-howmun/ticketrs:v1.6.0")
 image = "ghcr.io/l-howmun/ticketrs:latest"
 
 [env]

@@ -352,7 +352,7 @@ jobs:
                   stage_dir="${RUNNER_TEMP}/stage/${package}"
                   out_dir="${RUNNER_TEMP}/dist"
 
-                  mkdir -p "${stage_dir}/resources" "${out_dir}"
+                  mkdir -p "${stage_dir}/resources" "${stage_dir}/deploy" "${out_dir}"
 
                   cp "target/${TARGET}/release/ticketrs" "${stage_dir}/ticketrs"
                   chmod +x "${stage_dir}/ticketrs"
@@ -361,6 +361,9 @@ jobs:
                   cp -R public "${stage_dir}/public"
                   cp -R resources/views "${stage_dir}/resources/views"
                   cp -R lang "${stage_dir}/lang"
+                  cp deploy/setup.sh "${stage_dir}/deploy/setup.sh"
+                  chmod +x "${stage_dir}/deploy/setup.sh"
+                  cp -R deploy/systemd "${stage_dir}/deploy/systemd"
                   cp .env.example LICENSE.md README.md "${stage_dir}/"
 
                   # Avoid macOS AppleDouble (._*) metadata entries in release tarballs.
