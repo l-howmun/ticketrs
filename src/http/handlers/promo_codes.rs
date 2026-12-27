@@ -207,7 +207,13 @@ pub async fn destroy(
     Ok(redirect!(dashboard::show, &event))
 }
 
-pub async fn preview(event: Event, Valid(form): Valid<PreviewPromoCode>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn preview(
+    event: Event,
+    ticketing: laravel::config::Section<crate::config::ticketing::Ticketing>,
+    input: ValidRequest<PreviewPromoCode>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let (form, request) = input.into_parts();
+    crate::support::custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
     if !event.published {
         return Err(laravel::abort(404));
     }

@@ -8,8 +8,10 @@ use laravel::validation::invalid;
 
 use crate::actions::tickets::{self, MAX_SELF_SERVICE_TRANSFERS, TicketActionError};
 use crate::config::services::{AppleWallet, GoogleWallet};
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{ticket_calendars, ticket_transfers, wallet_passes};
 use crate::models::{Event, EventPolicy, Order, Ticket, TicketTier, User};
+use crate::support::custom_domains;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -24,11 +26,13 @@ pub struct UpdateTicketAttendeeInput {
 pub async fn show(
     auth: Auth<User>,
     ticket: Ticket,
+    ticketing: Section<Ticketing>,
     apple_wallet: Section<AppleWallet>,
     google_wallet: Section<GoogleWallet>,
     request: Request,
 ) -> laravel::Result<Page> {
     let event = Event::find_or_fail(ticket.event_id).await?;
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
 
     if !request.has_valid_signature() {
         match auth.user().await? {

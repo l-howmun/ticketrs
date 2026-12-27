@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::config::ticketing::{SocialProviders, Ticketing};
 use crate::models::User;
-use crate::support::i18n;
+use crate::support::{custom_domains, i18n};
 
 pub struct HandleInertiaRequests;
 
@@ -20,6 +20,16 @@ impl inertia::Middleware for HandleInertiaRequests {
         let intl_locale = i18n::intl_locale(&active_locale, &ticketing.default_locale);
         let available_locales = i18n::available_locales();
         let messages = i18n::frontend_messages(&active_locale, &config.app.fallback_locale);
+        let domain_organizer = custom_domains::resolve_organizer(request, ticketing).await?;
+        let custom_domain = domain_organizer.map(|organizer| {
+            let brand_color = organizer.normalized_brand_color();
+            json!({
+                "host": organizer.organizer_custom_domain,
+                "organizerName": organizer.name,
+                "organizerHandle": organizer.organizer_handle,
+                "brandColor": brand_color,
+            })
+        });
 
         Ok(props! {
             name => config.app.name.clone(),
@@ -50,6 +60,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 "requireOrganizerApproval": ticketing.require_organizer_approval,
                 "sandboxEnabled": ticketing.sandbox_enabled(),
                 "socialProviders": social.enabled(),
+                "customDomain": custom_domain,
             }),
             i18n => json!({
                 "locale": active_locale,

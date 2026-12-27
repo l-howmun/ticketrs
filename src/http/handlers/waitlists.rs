@@ -1,16 +1,19 @@
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::db;
 use laravel::inertia;
 use laravel::lang;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 
 use crate::actions::orders;
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{dashboard, events};
 use crate::jobs::NotifyWaitlistJob;
 use crate::models::{Event, EventPolicy, TicketTier, User, WaitlistEntry};
+use crate::support::custom_domains;
 
 pub const WAITLIST_JOINED_TOAST: &str = "You're on the waitlist! We'll email you if tickets open up.";
 
@@ -25,7 +28,13 @@ pub struct StoreWaitlistEntry {
     pub ticket_tier_id: Option<i64>,
 }
 
-pub async fn store(event: Event, Valid(form): Valid<StoreWaitlistEntry>) -> laravel::Result<Redirect> {
+pub async fn store(
+    event: Event,
+    ticketing: Section<Ticketing>,
+    input: ValidRequest<StoreWaitlistEntry>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
     if !event.published {
         return Err(laravel::abort(404));
     }

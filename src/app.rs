@@ -6,7 +6,7 @@ use laravel::{Application, inertia, model};
 
 use crate::config::services::Smtp;
 use crate::config::ticketing::Ticketing;
-use crate::http::middleware::{HandleInertiaRequests, localize, web_security_headers};
+use crate::http::middleware::{HandleInertiaRequests, localize, trust_organizer_hosts, web_security_headers};
 use crate::models::User;
 use crate::routes;
 
@@ -74,6 +74,8 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies);
             }
 
+            middleware.remove::<laravel::http::middleware::TrustHosts>();
+            middleware.prepend(trust_organizer_hosts);
             middleware.append(web_security_headers);
 
             middleware.web(|web| {
