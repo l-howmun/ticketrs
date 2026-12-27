@@ -4,7 +4,7 @@ use laravel::mail::{Attachment, Mailable};
 use laravel::url;
 use serde::Serialize;
 
-use crate::http::handlers::{order_calendars, orders, ticket_calendars, ticket_passes};
+use crate::http::handlers::{order_calendars, order_invoices, orders, ticket_calendars, ticket_passes};
 use crate::models::{Event, EventBroadcast, Order, Ticket, TicketTier, TicketTransfer, WaitlistEntry};
 use crate::support::calendar;
 
@@ -24,6 +24,7 @@ pub struct OrderConfirmation {
     pub total_display: String,
     pub pass_url: String,
     pub calendar_url: String,
+    pub invoice_url: String,
     pub ticket_codes: Vec<String>,
     #[mail(attach)]
     pub calendar_invite: Attachment,
@@ -33,6 +34,7 @@ impl OrderConfirmation {
     pub fn for_order(order: &Order, event: &Event, tier: &TicketTier, tickets: &[Ticket]) -> laravel::Result<Self> {
         let pass_url = url::signed_route(orders::show, order)?;
         let calendar_url = url::signed_route(order_calendars::show, order)?;
+        let invoice_url = url::signed_route(order_invoices::show, order)?;
         let ics = calendar::build_event_invite(event, order, &pass_url);
         let filename = calendar::invite_filename(event, order);
         let calendar_invite = Attachment::from_bytes(ics, filename).content_type("text/calendar");
@@ -48,6 +50,7 @@ impl OrderConfirmation {
             total_display: calendar::format_money(order.total_sen, &event.currency),
             pass_url,
             calendar_url,
+            invoice_url,
             ticket_codes: tickets.iter().map(|t| t.code.clone()).collect(),
             calendar_invite,
         })

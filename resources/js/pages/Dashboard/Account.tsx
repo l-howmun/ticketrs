@@ -18,6 +18,10 @@ interface Props {
         organizerWebsite?: string | null;
         organizerBrandColor?: string | null;
         organizerCustomDomain?: string | null;
+        billingEntityName?: string | null;
+        billingTaxId?: string | null;
+        billingAddress?: string | null;
+        invoicePrefix?: string | null;
         isApprovedOrganizer?: boolean;
         canPublishEvents?: boolean;
     };
@@ -38,6 +42,10 @@ export default function Account({ profile, primaryHost = '' }: Props) {
         organizer_website: profile.organizerWebsite ?? '',
         organizer_brand_color: profile.organizerBrandColor ?? '',
         organizer_custom_domain: profile.organizerCustomDomain ?? '',
+        billing_entity_name: profile.billingEntityName ?? '',
+        billing_tax_id: profile.billingTaxId ?? '',
+        billing_address: profile.billingAddress ?? '',
+        invoice_prefix: profile.invoicePrefix ?? '',
         current_password: '',
     });
 
@@ -383,6 +391,88 @@ export default function Account({ profile, primaryHost = '' }: Props) {
                                             </div>
                                         </div>
                                     </div>
+                                </Field>
+                            </div>
+
+                            <div className="space-y-4 border-t border-line pt-4">
+                                <SectionLabel>Tax Invoice &amp; Receipt Issuer Details</SectionLabel>
+                                <p className="text-xs text-ink-muted">
+                                    Shown on downloadable PDF receipts and tax invoices for paid orders.
+                                </p>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <Field
+                                        id="account-billing-entity-name"
+                                        label="Legal / Entity Name (Optional)"
+                                        hint="Defaults to your event organizer name if blank."
+                                        error={profileForm.errors.billing_entity_name}
+                                    >
+                                        <Input
+                                            name="billing_entity_name"
+                                            type="text"
+                                            maxLength={160}
+                                            value={profileForm.data.billing_entity_name}
+                                            invalid={Boolean(profileForm.errors.billing_entity_name)}
+                                            onChange={(e) => profileForm.setData('billing_entity_name', e.target.value)}
+                                            placeholder="e.g. Penang Rust Sdn. Bhd."
+                                        />
+                                    </Field>
+
+                                    <Field
+                                        id="account-invoice-prefix"
+                                        label="Invoice Prefix (Optional)"
+                                        hint="2–12 letters, numbers, or hyphens. Defaults to INV."
+                                        error={profileForm.errors.invoice_prefix}
+                                    >
+                                        <Input
+                                            name="invoice_prefix"
+                                            type="text"
+                                            mono
+                                            maxLength={12}
+                                            autoCapitalize="characters"
+                                            spellCheck={false}
+                                            value={profileForm.data.invoice_prefix}
+                                            invalid={Boolean(profileForm.errors.invoice_prefix)}
+                                            onChange={(e) =>
+                                                profileForm.setData('invoice_prefix', e.target.value.toUpperCase())
+                                            }
+                                            placeholder="INV"
+                                        />
+                                    </Field>
+                                </div>
+
+                                <Field
+                                    id="account-billing-tax-id"
+                                    label="Tax / Registration ID (Optional)"
+                                    hint="When set, receipts are titled TAX INVOICE / RECEIPT."
+                                    error={profileForm.errors.billing_tax_id}
+                                >
+                                    <Input
+                                        name="billing_tax_id"
+                                        type="text"
+                                        mono
+                                        maxLength={80}
+                                        value={profileForm.data.billing_tax_id}
+                                        invalid={Boolean(profileForm.errors.billing_tax_id)}
+                                        onChange={(e) => profileForm.setData('billing_tax_id', e.target.value)}
+                                        placeholder="e.g. SST W10-2026-000123 / UEN 202612345K"
+                                    />
+                                </Field>
+
+                                <Field
+                                    id="account-billing-address"
+                                    label="Billing Address (Optional)"
+                                    error={profileForm.errors.billing_address}
+                                >
+                                    <Textarea
+                                        name="billing_address"
+                                        rows={2}
+                                        maxLength={500}
+                                        value={profileForm.data.billing_address}
+                                        invalid={Boolean(profileForm.errors.billing_address)}
+                                        onChange={(e) => profileForm.setData('billing_address', e.target.value)}
+                                        placeholder="Suite 12, Beach Street, 10300 George Town, Penang"
+                                    />
                                 </Field>
                             </div>
 

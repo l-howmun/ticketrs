@@ -342,5 +342,10 @@
     "Send My Ticket Links": "Hantar Pautan Tiket Saya",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Membayar melalui QR bank manual? Pas anda akan dihantar secara automatik sebaik penganjur meluluskan pindahan anda.",
     "Add to Apple Wallet": "Tambah ke Apple Wallet",
-    "Add to Google Wallet": "Tambah ke Google Wallet"
+    "Add to Google Wallet": "Tambah ke Google Wallet",
+    "Download Receipt (PDF)": "Muat Turun Resit (PDF)",
+    "Receipt / Tax Invoice (PDF):": "Resit / Invois Cukai (PDF):",
+    "Pay with HitPay": "Bayar dengan HitPay",
+    "Redirecting to HitPay...": "Mengalihkan ke HitPay...",
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Daftar keluar HitPay dalam talian belum dikonfigurasikan untuk acara ini lagi. Sila hubungi penganjur atau semak semula selepas kelayakan disimpan."
 }

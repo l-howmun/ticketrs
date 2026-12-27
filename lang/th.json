@@ -4,7 +4,6 @@
     "Your {app_name} passes": "บัตรผ่าน {app_name} ของคุณ",
     "Tickets are available again for {event_title}": "เปิดจำหน่ายบัตรอีกครั้งสำหรับ {event_title}",
     "Reminder: {event_title} starts soon": "แจ้งเตือน: {event_title} กำลังจะเริ่มขึ้นเร็วๆ นี้",
-
     "You're going to :event_title": "คุณกำลังจะได้เข้าร่วม :event_title",
     "Hi :buyer_name, your order :order_reference is confirmed and your signed QR passes are ready.": "สวัสดี :buyer_name คำสั่งซื้อ :order_reference ของคุณได้รับการยืนยันแล้ว และบัตรผ่าน QR ที่มีลายเซ็นดิจิทัลพร้อมใช้งานแล้ว",
     "When:": "วันและเวลา:",
@@ -19,36 +18,30 @@
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar, or download it any time from your pass page.": "เราได้แนบคำเชิญปฏิทิน (.ics) มากับอีเมลนี้ เพื่อให้คุณบันทึกงานลงปฏิทินได้ทันที หรือดาวน์โหลดได้ตลอดเวลาจากหน้าบัตรผ่านของคุณ",
     "Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:": "เก็บอีเมลนี้ไว้สำหรับเช็กอินหน้างาน หากปุ่มด้านบนใช้งานไม่ได้ โปรดคัดลอกลิงก์นี้ไปวางในเบราว์เซอร์ของคุณ:",
     "Calendar invite:": "คำเชิญปฏิทิน:",
-
     "Reminder: :event_title starts soon": "แจ้งเตือน: :event_title กำลังจะเริ่มขึ้นเร็วๆ นี้",
     "Hi :attendee_name, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.": "สวัสดี :attendee_name เราตั้งตารอพบคุณในงานเร็วๆ นี้ นี่คือข้อมูลทั้งหมดสำหรับการเช็กอินหน้างานอย่างสะดวก",
     "Passes (:count):": "บัตรผ่าน (:count):",
     "Open Your QR Pass": "เปิดบัตรผ่าน QR ของคุณ",
     "Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (.ics) if you still need to save the event.": "แสดงบัตรผ่าน QR ที่มีลายเซ็นดิจิทัลบนมือถือที่ทางเข้า เราได้แนบคำเชิญปฏิทิน (.ics) ไว้ด้วยหากคุณต้องการบันทึกกำหนดการ",
     "If the button above doesn't work, copy and paste this link into your browser:": "หากปุ่มด้านบนใช้งานไม่ได้ โปรดคัดลอกลิงก์นี้ไปวางในเบราว์เซอร์ของคุณ:",
-
     "Your :app_name passes": "บัตรผ่าน :app_name ของคุณ",
     "Here are the direct links to the confirmed paid passes associated with :email.": "นี่คือลิงก์โดยตรงไปยังบัตรผ่านที่ยืนยันการชำระเงินแล้วสำหรับ :email",
     ":count ticket(s)": ":count ใบ",
     "Open QR Pass": "เปิดบัตรผ่าน QR",
     "If you didn't request these ticket links, you can safely ignore this email.": "หากคุณไม่ได้ขอลิงก์บัตรเหล่านี้ สามารถละเว้นอีเมลนี้ได้อย่างปลอดภัย",
     "Direct pass links:": "ลิงก์บัตรผ่านโดยตรง:",
-
     "Your pass for :event_title": "บัตรผ่านของคุณสำหรับ :event_title",
     "Hi :attendee_name, :from_name has transferred a ticket to you. Your fresh, signed QR pass is ready below.": "สวัสดี :attendee_name คุณ :from_name ได้โอนบัตรให้คุณ บัตรผ่าน QR ใหม่ที่มีลายเซ็นดิจิทัลพร้อมใช้งานด้านล่าง",
     "For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.": "เพื่อความปลอดภัย รหัสบัตรและภาพหน้าจอ QR เดิมถูกยกเลิกแล้ว และไม่สามารถใช้เข้างานได้อีก",
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.": "เราได้แนบคำเชิญปฏิทิน (.ics) มากับอีเมลนี้เพื่อให้คุณบันทึกงานลงในปฏิทินได้โดยตรง",
-
     "Tickets reopened for :event_title": "เปิดจองบัตรอีกครั้งสำหรับ :event_title",
     "Hi :recipient_name, good news — seats are now available again for :event_title.": "สวัสดี :recipient_name ข่าวดี ขณะนี้มีที่นั่งว่างอีกครั้งสำหรับ :event_title",
     "View Event & Reserve Tickets": "ดูรายละเอียดงานและจองบัตร",
     "Available seats are first-come, first-served, so grab yours before they sell out again.": "ที่นั่งมีจำนวนจำกัดตามลำดับก่อนหลัง รีบจองก่อนที่จะเต็มอีกครั้ง",
     "You received this email because you joined the waitlist for :event_title. If the button above doesn't work, copy and paste this link into your browser:": "คุณได้รับอีเมลนี้เนื่องจากคุณลงชื่อในรายชื่อรอสำหรับ :event_title หากปุ่มด้านบนใช้งานไม่ได้ โปรดคัดลอกลิงก์นี้ไปวางในเบราว์เซอร์ของคุณ:",
-
     "Update from :organizer_name regarding :event_title:": "อัปเดตจาก :organizer_name เกี่ยวกับ :event_title:",
     "View Event Details": "ดูรายละเอียดงาน",
     "You received this update because you have a paid ticket for :event_title. Event page:": "คุณได้รับอัปเดตนี้เนื่องจากคุณมีบัตรที่ยืนยันแล้วสำหรับ :event_title หน้างาน:",
-
     "Unsupported language selection.": "ไม่รองรับภาษาที่เลือก",
     "Sold out — not enough tickets left in this tier.": "บัตรหมด — เหลือบัตรไม่เพียงพอในประเภทนี้",
     "Not enough stock remaining for add-on ':name'.": "สินค้าเสริม ':name' มีจำนวนคงเหลือไม่เพียงพอ",
@@ -80,7 +73,6 @@
     "Reservation cancelled and tickets returned to the pool.": "ยกเลิกการจองและคืนบัตรเข้าสู่ระบบแล้ว",
     "Add a transfer reference note or upload a receipt image.": "กรุณาระบุหมายเลขอ้างอิงการโอนหรืออัปโหลดภาพสลิปการโอน",
     "Payment reference sent to the organizer for verification.": "ส่งหลักฐานการชำระเงินให้ผู้จัดงานตรวจสอบเรียบร้อยแล้ว",
-
     "The :attribute field is required.": "จำเป็นต้องกรอก :attribute",
     "The :attribute field must be a valid email address.": ":attribute ต้องเป็นอีเมลที่ถูกต้อง",
     "The :attribute field must not exceed :max characters.": ":attribute ต้องไม่เกิน :max ตัวอักษร",
@@ -96,7 +88,6 @@
     "promo code": "รหัสโปรโมชัน",
     "access code": "รหัสเข้าถึง",
     "receipt note": "หมายเลขอ้างอิงสลิป",
-
     "FREE": "ฟรี",
     "Free": "ฟรี",
     "FREE RSVP": "ลงทะเบียนฟรี",
@@ -116,7 +107,6 @@
     "Sign Out": "ออกจากระบบ",
     "Sign In": "เข้าสู่ระบบ",
     "Powered by :brand": "ขับเคลื่อนโดย :brand",
-
     "Paid & Issued": "ชำระเงินและออกบัตรแล้ว",
     "Hold Active": "กำลังสำรองที่นั่ง",
     "Voided": "ยกเลิกแล้ว",
@@ -132,7 +122,6 @@
     "Copy signed QR token for pass :code": "คัดลอกโทเคน QR ที่มีลายเซ็นสำหรับบัตร :code",
     "Edit Attendee": "แก้ไขผู้เข้าร่วม",
     "Transfer Pass": "โอนบัตรผ่าน",
-
     ":name — Event Ticketing": ":name — ระบบจำหน่ายบัตรเข้างาน",
     "simple, fast": "ง่าย รวดเร็ว",
     "event ticketing.": "จำหน่ายบัตรเข้างาน",
@@ -176,7 +165,6 @@
     "View Event": "ดูงาน",
     "RSVP Free": "ลงทะเบียนฟรี",
     "Get Tickets": "ซื้อบัตร",
-
     "All events": "งานทั้งหมด",
     "Verified community organizer hosting events on :name.": "ผู้จัดงานชุมชนที่ได้รับการยืนยันบน :name",
     "Visit Website": "เยี่ยมชมเว็บไซต์",
@@ -186,7 +174,6 @@
     "No upcoming events right now": "ยังไม่มีงานที่กำลังจะมาถึงในขณะนี้",
     "Check back soon for new events hosted by :name.": "โปรดติดตามงานใหม่ๆ จาก :name เร็วๆ นี้",
     "Browse All Events": "ดูงานทั้งหมด",
-
     "Edit Event": "แก้ไขงาน",
     "Manage Event": "จัดการงาน",
     "Door Scanner (:checkedIn/:issued)": "สแกนเข้างาน (:checkedIn/:issued)",
@@ -254,7 +241,6 @@
     "Locking seats...": "กำลังล็อกที่นั่ง...",
     "Claim Free QR Tickets": "รับบัตร QR ฟรี",
     "Hold Tickets for 10 Minutes": "สำรองบัตรไว้ 10 นาที",
-
     "Order :reference — :site": "คำสั่งซื้อ :reference — :site",
     "Back to :title": "กลับไปที่ :title",
     "Add to Calendar (.ics)": "เพิ่มลงปฏิทิน (.ics)",
@@ -324,13 +310,11 @@
     "Recipient Email": "อีเมลผู้รับ",
     "They will receive a fresh QR code and calendar invite. Your previous pass will be masked.": "ผู้รับจะได้รับคิวอาร์โค้ดใหม่และคำเชิญปฏิทิน บัตรเดิมของคุณจะถูกซ่อนไว้",
     "They will receive the fresh QR pass and calendar invite.": "ผู้รับจะได้รับบัตรผ่าน QR ใหม่และคำเชิญปฏิทิน",
-
     "Pass :code — :title": "บัตร :code — :title",
     "This ticket's order has been voided by the organizer. This QR pass is no longer valid for entry.": "คำสั่งซื้อของบัตรใบนี้ถูกยกเลิกโดยผู้จัดงานแล้ว บัตรผ่าน QR นี้ไม่สามารถใช้เข้างานได้",
     "HMAC-SHA256 signed individual pass": "บัตรผ่านรายบุคคลลงลายเซ็น HMAC-SHA256",
     "Transfers: :used/:max": "การโอน: :used/:max",
     "This ticket has reached the :max self-service transfer limit. Contact the organizer if you need further assistance.": "บัตรนี้ใช้สิทธิ์โอนด้วยตนเองครบ :max ครั้งแล้ว โปรดติดต่อผู้จัดงานหากต้องการความช่วยเหลือเพิ่มเติม",
-
     "Find My Ticket — :site": "ค้นหาบัตรของฉัน — :site",
     "Back to Events": "กลับไปยังงานทั้งหมด",
     "Ticket Recovery": "กู้คืนบัตรเข้างาน",
@@ -342,5 +326,10 @@
     "Send My Ticket Links": "ส่งลิงก์บัตรของฉัน",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "ชำระด้วย QR โอนเงินธนาคารใช่ไหม? บัตรจะถูกส่งเข้าอีเมลของคุณโดยอัตโนมัติทันทีที่ผู้จัดอนุมัติ",
     "Add to Apple Wallet": "เพิ่มไปยัง Apple Wallet",
-    "Add to Google Wallet": "เพิ่มไปยัง Google Wallet"
+    "Add to Google Wallet": "เพิ่มไปยัง Google Wallet",
+    "Download Receipt (PDF)": "ดาวน์โหลดใบเสร็จ (PDF)",
+    "Receipt / Tax Invoice (PDF):": "ใบเสร็จ / ใบกำกับภาษี (PDF):",
+    "Pay with HitPay": "ชำระเงินด้วย HitPay",
+    "Redirecting to HitPay...": "กำลังนำทางไปยัง HitPay...",
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "ยังไม่ได้ตั้งค่าการชำระเงิน HitPay ออนไลน์สำหรับกิจกรรมนี้ กรุณาติดต่อผู้จัดงานหรือกลับมาตรวจสอบอีกครั้งหลังบันทึกข้อมูลแล้ว"
 }

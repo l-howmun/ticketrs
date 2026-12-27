@@ -12,7 +12,7 @@ use crate::services::stripe;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct UpdatePaymentSettings {
-    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "stripe"]))]
+    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "hitpay", "stripe"]))]
     pub default_payment_provider: String,
     #[validate(max_length(1000))]
     pub payment_instructions: Option<String>,
@@ -48,6 +48,16 @@ pub struct UpdatePaymentSettings {
     pub clear_billplz_x_signature_key: bool,
     #[serde(default)]
     pub billplz_sandbox: bool,
+    #[validate(max_length(500))]
+    pub hitpay_api_key: Option<String>,
+    #[serde(default)]
+    pub clear_hitpay_api_key: bool,
+    #[validate(max_length(500))]
+    pub hitpay_webhook_salt: Option<String>,
+    #[serde(default)]
+    pub clear_hitpay_webhook_salt: bool,
+    #[serde(default)]
+    pub hitpay_sandbox: bool,
 }
 
 pub async fn update(
@@ -62,6 +72,8 @@ pub async fn update(
     let new_billplz_api_key = trimmed_non_empty(form.billplz_api_key.as_deref());
     let billplz_collection_id = trimmed_non_empty(form.billplz_collection_id.as_deref());
     let new_billplz_x_signature = trimmed_non_empty(form.billplz_x_signature_key.as_deref());
+    let new_hitpay_api_key = trimmed_non_empty(form.hitpay_api_key.as_deref());
+    let new_hitpay_webhook_salt = trimmed_non_empty(form.hitpay_webhook_salt.as_deref());
 
     if !form.clear_gateway_secret
         && new_secret
@@ -96,6 +108,7 @@ pub async fn update(
         toyyibpay_sandbox: form.toyyibpay_sandbox,
         billplz_collection_id,
         billplz_sandbox: form.billplz_sandbox,
+        hitpay_sandbox: form.hitpay_sandbox,
     })
     .await?;
 
@@ -167,6 +180,30 @@ pub async fn update(
     } else if let Some(sig) = new_billplz_x_signature {
         update!(user {
             billplz_x_signature_key: Some(sig),
+        })
+        .await?;
+    }
+
+    if form.clear_hitpay_api_key {
+        update!(user {
+            hitpay_api_key: None::<String>,
+        })
+        .await?;
+    } else if let Some(key) = new_hitpay_api_key {
+        update!(user {
+            hitpay_api_key: Some(key),
+        })
+        .await?;
+    }
+
+    if form.clear_hitpay_webhook_salt {
+        update!(user {
+            hitpay_webhook_salt: None::<String>,
+        })
+        .await?;
+    } else if let Some(salt) = new_hitpay_webhook_salt {
+        update!(user {
+            hitpay_webhook_salt: Some(salt),
         })
         .await?;
     }

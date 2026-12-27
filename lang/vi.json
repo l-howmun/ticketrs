@@ -4,7 +4,6 @@
     "Your {app_name} passes": "Thẻ vào cửa {app_name} của bạn",
     "Tickets are available again for {event_title}": "Vé đã mở bán lại cho {event_title}",
     "Reminder: {event_title} starts soon": "Nhắc nhở: {event_title} sắp bắt đầu",
-
     "You're going to :event_title": "Bạn sắp tham dự :event_title",
     "Hi :buyer_name, your order :order_reference is confirmed and your signed QR passes are ready.": "Xin chào :buyer_name, đơn hàng :order_reference của bạn đã được xác nhận và vé QR có chữ ký số đã sẵn sàng.",
     "When:": "Thời gian:",
@@ -19,36 +18,30 @@
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar, or download it any time from your pass page.": "Chúng tôi đã đính kèm lời mời lịch (.ics) vào email này để bạn lưu sự kiện trực tiếp vào lịch, hoặc tải xuống bất cứ lúc nào từ trang vé của bạn.",
     "Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:": "Hãy giữ lại email này để check-in tại cửa. Nếu nút bên trên không hoạt động, hãy sao chép và dán liên kết này vào trình duyệt:",
     "Calendar invite:": "Lời mời lịch:",
-
     "Reminder: :event_title starts soon": "Nhắc nhở: :event_title sắp bắt đầu",
     "Hi :attendee_name, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.": "Xin chào :attendee_name, chúng tôi rất mong sớm gặp bạn! Dưới đây là mọi thông tin bạn cần để check-in thuận tiện tại cửa.",
     "Passes (:count):": "Thẻ vào cửa (:count):",
     "Open Your QR Pass": "Mở vé QR của bạn",
     "Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (.ics) if you still need to save the event.": "Xuất trình vé QR có chữ ký số trên điện thoại tại lối vào. Chúng tôi cũng đính kèm lời mời lịch (.ics) nếu bạn chưa lưu sự kiện.",
     "If the button above doesn't work, copy and paste this link into your browser:": "Nếu nút bên trên không hoạt động, hãy sao chép và dán liên kết này vào trình duyệt:",
-
     "Your :app_name passes": "Thẻ vào cửa :app_name của bạn",
     "Here are the direct links to the confirmed paid passes associated with :email.": "Dưới đây là các liên kết trực tiếp đến những vé đã xác nhận thanh toán của :email.",
     ":count ticket(s)": ":count vé",
     "Open QR Pass": "Mở vé QR",
     "If you didn't request these ticket links, you can safely ignore this email.": "Nếu bạn không yêu cầu các liên kết vé này, bạn có thể bỏ qua email này.",
     "Direct pass links:": "Liên kết vé trực tiếp:",
-
     "Your pass for :event_title": "Thẻ vào cửa của bạn cho :event_title",
     "Hi :attendee_name, :from_name has transferred a ticket to you. Your fresh, signed QR pass is ready below.": "Xin chào :attendee_name, :from_name đã chuyển nhượng một vé cho bạn. Vé QR mới có chữ ký số của bạn đã sẵn sàng bên dưới.",
     "For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.": "Để bảo mật, mã vé và ảnh chụp màn hình QR cũ đã bị thu hồi và không còn hiệu lực vào cửa.",
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.": "Chúng tôi đã đính kèm lời mời lịch (.ics) vào email này để bạn lưu sự kiện trực tiếp vào lịch.",
-
     "Tickets reopened for :event_title": "Vé đã mở lại cho :event_title",
     "Hi :recipient_name, good news — seats are now available again for :event_title.": "Xin chào :recipient_name, tin vui — chỗ ngồi hiện đã mở lại cho :event_title.",
     "View Event & Reserve Tickets": "Xem sự kiện & Đặt vé",
     "Available seats are first-come, first-served, so grab yours before they sell out again.": "Số chỗ mở lại ưu tiên người đặt trước, hãy nhanh tay giữ vé trước khi hết.",
     "You received this email because you joined the waitlist for :event_title. If the button above doesn't work, copy and paste this link into your browser:": "Bạn nhận email này vì đã đăng ký danh sách chờ cho :event_title. Nếu nút bên trên không hoạt động, hãy sao chép và dán liên kết này vào trình duyệt:",
-
     "Update from :organizer_name regarding :event_title:": "Cập nhật từ :organizer_name về :event_title:",
     "View Event Details": "Xem chi tiết sự kiện",
     "You received this update because you have a paid ticket for :event_title. Event page:": "Bạn nhận cập nhật này vì bạn có vé đã thanh toán cho :event_title. Trang sự kiện:",
-
     "Unsupported language selection.": "Ngôn ngữ đã chọn không được hỗ trợ.",
     "Sold out — not enough tickets left in this tier.": "Hết vé — không đủ số lượng vé còn lại trong hạng vé này.",
     "Not enough stock remaining for add-on ':name'.": "Không đủ tồn kho cho tiện ích bổ sung ':name'.",
@@ -80,7 +73,6 @@
     "Reservation cancelled and tickets returned to the pool.": "Đã hủy giữ chỗ và hoàn lại vé vào kho.",
     "Add a transfer reference note or upload a receipt image.": "Nhập ghi chú mã tham chiếu chuyển khoản hoặc tải lên ảnh biên lai.",
     "Payment reference sent to the organizer for verification.": "Đã gửi thông tin thanh toán cho ban tổ chức xác minh.",
-
     "The :attribute field is required.": "Trường :attribute là bắt buộc.",
     "The :attribute field must be a valid email address.": "Trường :attribute phải là địa chỉ email hợp lệ.",
     "The :attribute field must not exceed :max characters.": "Trường :attribute không được vượt quá :max ký tự.",
@@ -96,7 +88,6 @@
     "promo code": "mã giảm giá",
     "access code": "mã truy cập",
     "receipt note": "ghi chú biên lai",
-
     "FREE": "MIỄN PHÍ",
     "Free": "Miễn phí",
     "FREE RSVP": "ĐĂNG KÝ MIỄN PHÍ",
@@ -116,7 +107,6 @@
     "Sign Out": "Đăng xuất",
     "Sign In": "Đăng nhập",
     "Powered by :brand": "Vận hành bởi :brand",
-
     "Paid & Issued": "Đã thanh toán & Cấp vé",
     "Hold Active": "Đang giữ chỗ",
     "Voided": "Đã hủy hiệu lực",
@@ -132,7 +122,6 @@
     "Copy signed QR token for pass :code": "Sao chép mã QR đã ký cho vé :code",
     "Edit Attendee": "Sửa người tham dự",
     "Transfer Pass": "Chuyển nhượng vé",
-
     ":name — Event Ticketing": ":name — Đặt vé sự kiện",
     "simple, fast": "đơn giản, nhanh chóng",
     "event ticketing.": "đặt vé sự kiện.",
@@ -176,7 +165,6 @@
     "View Event": "Xem sự kiện",
     "RSVP Free": "Đăng ký miễn phí",
     "Get Tickets": "Mua vé",
-
     "All events": "Tất cả sự kiện",
     "Verified community organizer hosting events on :name.": "Đơn vị tổ chức cộng đồng đã xác minh trên :name.",
     "Visit Website": "Truy cập website",
@@ -186,7 +174,6 @@
     "No upcoming events right now": "Hiện chưa có sự kiện sắp tới nào",
     "Check back soon for new events hosted by :name.": "Hãy quay lại sớm để xem các sự kiện mới từ :name.",
     "Browse All Events": "Xem tất cả sự kiện",
-
     "Edit Event": "Chỉnh sửa sự kiện",
     "Manage Event": "Quản lý sự kiện",
     "Door Scanner (:checkedIn/:issued)": "Quét vé vào cửa (:checkedIn/:issued)",
@@ -254,7 +241,6 @@
     "Locking seats...": "Đang giữ chỗ...",
     "Claim Free QR Tickets": "Nhận vé QR miễn phí",
     "Hold Tickets for 10 Minutes": "Giữ vé trong 10 phút",
-
     "Order :reference — :site": "Đơn hàng :reference — :site",
     "Back to :title": "Quay lại :title",
     "Add to Calendar (.ics)": "Thêm vào Lịch (.ics)",
@@ -324,13 +310,11 @@
     "Recipient Email": "Email người nhận",
     "They will receive a fresh QR code and calendar invite. Your previous pass will be masked.": "Họ sẽ nhận mã QR mới và lời mời lịch. Vé cũ của bạn sẽ bị ẩn.",
     "They will receive the fresh QR pass and calendar invite.": "Họ sẽ nhận vé QR mới và lời mời lịch.",
-
     "Pass :code — :title": "Vé :code — :title",
     "This ticket's order has been voided by the organizer. This QR pass is no longer valid for entry.": "Đơn hàng của vé này đã bị ban tổ chức hủy hiệu lực. Vé QR này không còn hợp lệ vào cửa.",
     "HMAC-SHA256 signed individual pass": "Vé cá nhân ký HMAC-SHA256",
     "Transfers: :used/:max": "Chuyển nhượng: :used/:max",
     "This ticket has reached the :max self-service transfer limit. Contact the organizer if you need further assistance.": "Vé này đã đạt giới hạn :max lần tự chuyển nhượng. Vui lòng liên hệ ban tổ chức nếu cần hỗ trợ thêm.",
-
     "Find My Ticket — :site": "Tìm vé của tôi — :site",
     "Back to Events": "Quay lại danh sách sự kiện",
     "Ticket Recovery": "Khôi phục vé",
@@ -342,5 +326,10 @@
     "Send My Ticket Links": "Gửi liên kết vé của tôi",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Thanh toán bằng QR ngân hàng thủ công? Vé sẽ được gửi tự động ngay khi ban tổ chức duyệt chuyển khoản.",
     "Add to Apple Wallet": "Thêm vào Apple Wallet",
-    "Add to Google Wallet": "Thêm vào Google Wallet"
+    "Add to Google Wallet": "Thêm vào Google Wallet",
+    "Download Receipt (PDF)": "Tải xuống biên lai (PDF)",
+    "Receipt / Tax Invoice (PDF):": "Biên lai / Hóa đơn thuế (PDF):",
+    "Pay with HitPay": "Thanh toán bằng HitPay",
+    "Redirecting to HitPay...": "Đang chuyển hướng đến HitPay...",
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Thanh toán HitPay trực tuyến chưa được cấu hình cho sự kiện này. Vui lòng liên hệ ban tổ chức hoặc quay lại sau khi thông tin xác thực đã được lưu."
 }

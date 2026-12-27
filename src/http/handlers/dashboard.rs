@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::actions::{analytics, check_ins as check_in_actions, orders};
-use crate::config::services::{Billplz, Stripe, ToyyibPay};
+use crate::config::services::{Billplz, HitPay, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::check_ins;
 use crate::models::{
@@ -111,6 +111,7 @@ struct OrderRow {
     needs_refund_ref: Option<String>,
     receipt_note: Option<String>,
     receipt_image_url: Option<String>,
+    invoice_url: Option<String>,
     payment_provider: Option<String>,
     created_at: String,
     answers: Vec<OrderAnswerView>,
@@ -139,6 +140,7 @@ pub async fn index(
     stripe: Section<Stripe>,
     toyyibpay_config: Section<ToyyibPay>,
     billplz_config: Section<Billplz>,
+    hitpay_config: Section<HitPay>,
     ticketing: Section<Ticketing>,
 ) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
@@ -284,6 +286,7 @@ pub async fn index(
     let stripe_webhook_url = url::to("/api/webhooks/stripe/checkout");
     let toyyibpay_webhook_url = url::to("/api/webhooks/toyyibpay/checkout");
     let billplz_webhook_url = url::to("/api/webhooks/billplz/checkout");
+    let hitpay_webhook_url = url::to("/api/webhooks/hitpay/checkout");
 
     let mut organizers_for_moderation = Vec::new();
     if user.is_admin {
@@ -359,10 +362,15 @@ pub async fn index(
                 "hasBillplzXSignatureKey": user.billplz_x_signature_key.is_some(),
                 "billplzSandbox": user.billplz_sandbox,
                 "hasGlobalBillplzConfig": billplz_config.api_key().is_some() && billplz_config.collection_id().is_some() && billplz_config.x_signature_key().is_some(),
+                "hasHitpayApiKey": user.hitpay_api_key.is_some(),
+                "hasHitpayWebhookSalt": user.hitpay_webhook_salt.is_some(),
+                "hitpaySandbox": user.hitpay_sandbox,
+                "hasGlobalHitpayConfig": hitpay_config.api_key().is_some() && hitpay_config.webhook_salt().is_some(),
                 "webhookBaseUrl": webhook_base,
                 "stripeWebhookUrl": stripe_webhook_url,
                 "toyyibpayWebhookUrl": toyyibpay_webhook_url,
                 "billplzWebhookUrl": billplz_webhook_url,
+                "hitpayWebhookUrl": hitpay_webhook_url,
             }),
         },
     ))
@@ -682,6 +690,7 @@ pub async fn show(
         "stripe" => Some(url::to("/api/webhooks/stripe/checkout")),
         "toyyibpay" => Some(url::to("/api/webhooks/toyyibpay/checkout")),
         "billplz" => Some(url::to("/api/webhooks/billplz/checkout")),
+        "hitpay" => Some(url::to("/api/webhooks/hitpay/checkout")),
         "free" | "manual_qr" | "sandbox" => None,
         other => Some(url::to(&format!("/api/webhooks/{other}"))),
     };
@@ -883,6 +892,7 @@ fn build_order_row(
         .receipt_image_path
         .as_deref()
         .map(|_| format!("/orders/{}/receipt-image", o.reference));
+    let invoice_url = o.is_paid().then(|| format!("/orders/{}/invoice.pdf", o.reference));
     let answers = answers_by_order.get(&o.id).cloned().unwrap_or_default();
     let addons = addons_by_order.get(&o.id).cloned().unwrap_or_default();
 
@@ -908,6 +918,7 @@ fn build_order_row(
         needs_refund_ref: o.needs_refund_ref,
         receipt_note: o.receipt_note,
         receipt_image_url,
+        invoice_url,
         payment_provider: o.payment_provider,
         created_at: o.created_at.to_string(),
         answers,

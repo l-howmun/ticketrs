@@ -93,6 +93,7 @@ interface OrderRow {
     needs_refund_ref: string | null;
     receipt_note: string | null;
     receipt_image_url: string | null;
+    invoice_url?: string | null;
     payment_provider: string | null;
     created_at: string;
     answers: OrderAnswer[];
@@ -939,6 +940,17 @@ export default function EventShow({
                                                                 <span>Receipt</span>
                                                             </a>
                                                         )}
+                                                        {order.status === 'paid' && order.invoice_url && (
+                                                            <a
+                                                                href={order.invoice_url}
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                                className="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface-inset px-2 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink"
+                                                            >
+                                                                <ExternalLink className="h-3 w-3" />
+                                                                <span>Invoice PDF</span>
+                                                            </a>
+                                                        )}
                                                         <OrderStatusBadge status={order.status} />
                                                         {order.status === 'paid' && voidingRef !== order.reference && (
                                                             <Button
@@ -958,10 +970,20 @@ export default function EventShow({
 
                                                 {voidingRef === order.reference && (
                                                     <div className="space-y-2 rounded-xl border border-danger/30 bg-danger/5 p-3">
-                                                        {order.payment_provider === 'stripe' && (
+                                                        {(order.payment_provider === 'stripe' ||
+                                                            order.payment_provider === 'toyyibpay' ||
+                                                            order.payment_provider === 'billplz' ||
+                                                            order.payment_provider === 'hitpay') && (
                                                             <p className="text-xs text-warning-soft">
                                                                 Voiding revokes QR passes and restores seats locally.
-                                                                Issue the monetary refund separately in your Stripe
+                                                                Issue the monetary refund separately in your{' '}
+                                                                {order.payment_provider === 'stripe'
+                                                                    ? 'Stripe'
+                                                                    : order.payment_provider === 'toyyibpay'
+                                                                      ? 'ToyyibPay'
+                                                                      : order.payment_provider === 'billplz'
+                                                                        ? 'Billplz'
+                                                                        : 'HitPay'}{' '}
                                                                 Dashboard.
                                                             </p>
                                                         )}

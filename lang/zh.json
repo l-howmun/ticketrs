@@ -4,7 +4,6 @@
     "Your {app_name} passes": "您的 {app_name} 电子票",
     "Tickets are available again for {event_title}": "{event_title} 现已重新放票",
     "Reminder: {event_title} starts soon": "提醒：{event_title} 即将开始",
-
     "You're going to :event_title": "您即将参加 :event_title",
     "Hi :buyer_name, your order :order_reference is confirmed and your signed QR passes are ready.": "您好 :buyer_name，您的订单 :order_reference 已确认，签名二维码电子票已准备就绪。",
     "When:": "时间：",
@@ -19,36 +18,30 @@
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar, or download it any time from your pass page.": "我们已在此邮件中附上日历邀请（.ics），方便您将活动直接添加到日历，也可随时在电子票页面下载。",
     "Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:": "请保留此邮件以便现场签到。如果上方按钮无法点击，请复制以下链接到浏览器打开：",
     "Calendar invite:": "日历邀请：",
-
     "Reminder: :event_title starts soon": "提醒：:event_title 即将开始",
     "Hi :attendee_name, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.": "您好 :attendee_name，期待很快与您见面！以下是现场顺利签到所需的全部信息。",
     "Passes (:count):": "电子票（:count 张）：",
     "Open Your QR Pass": "打开您的二维码电子票",
     "Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (.ics) if you still need to save the event.": "请在入场时用手机出示您的签名二维码电子票。若尚未保存活动，您也可以使用附件中的日历邀请（.ics）。",
     "If the button above doesn't work, copy and paste this link into your browser:": "如果上方按钮无法点击，请复制以下链接到浏览器打开：",
-
     "Your :app_name passes": "您的 :app_name 电子票",
     "Here are the direct links to the confirmed paid passes associated with :email.": "以下是与 :email 关联的已确认电子票直达链接。",
     ":count ticket(s)": ":count 张门票",
     "Open QR Pass": "打开二维码电子票",
     "If you didn't request these ticket links, you can safely ignore this email.": "如果这不是您本人的请求，请放心忽略此邮件。",
     "Direct pass links:": "电子票直达链接：",
-
     "Your pass for :event_title": "您的 :event_title 电子票",
     "Hi :attendee_name, :from_name has transferred a ticket to you. Your fresh, signed QR pass is ready below.": "您好 :attendee_name，:from_name 已向您转赠了一张门票。您的全新签名二维码电子票已在下方准备好。",
     "For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.": "为保障安全，原票码及二维码截图已失效，无法再用于入场。",
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.": "我们已附上日历邀请（.ics），方便您将此活动直接保存至日历。",
-
     "Tickets reopened for :event_title": ":event_title 门票已重新开放",
     "Hi :recipient_name, good news — seats are now available again for :event_title.": "您好 :recipient_name，好消息！:event_title 现已重新释出席位。",
     "View Event & Reserve Tickets": "查看活动并预订门票",
     "Available seats are first-come, first-served, so grab yours before they sell out again.": "席位先到先得，请尽快预订以免再次售罄。",
     "You received this email because you joined the waitlist for :event_title. If the button above doesn't work, copy and paste this link into your browser:": "您收到此邮件是因为您加入了 :event_title 的候补名单。如果上方按钮无法点击，请复制以下链接到浏览器打开：",
-
     "Update from :organizer_name regarding :event_title:": "主办方 :organizer_name 关于 :event_title 的通知：",
     "View Event Details": "查看活动详情",
     "You received this update because you have a paid ticket for :event_title. Event page:": "您收到此通知是因为您持有 :event_title 的有效门票。活动页面：",
-
     "Unsupported language selection.": "不支持所选语言。",
     "Sold out — not enough tickets left in this tier.": "已售罄 — 该票种余票不足。",
     "Not enough stock remaining for add-on ':name'.": "附加商品“:name”库存不足。",
@@ -80,7 +73,6 @@
     "Reservation cancelled and tickets returned to the pool.": "预留已取消，门票已退回库存。",
     "Add a transfer reference note or upload a receipt image.": "请填写转账备注单号或上传付款凭证截图。",
     "Payment reference sent to the organizer for verification.": "付款凭证已提交给主办方核验。",
-
     "The :attribute field is required.": ":attribute 为必填项。",
     "The :attribute field must be a valid email address.": ":attribute 必须是有效的邮箱地址。",
     "The :attribute field must not exceed :max characters.": ":attribute 不能超过 :max 个字符。",
@@ -96,7 +88,6 @@
     "promo code": "优惠码",
     "access code": "访问码",
     "receipt note": "转账备注",
-
     "FREE": "免费",
     "Free": "免费",
     "FREE RSVP": "免费报名",
@@ -116,7 +107,6 @@
     "Sign Out": "退出登录",
     "Sign In": "登录",
     "Powered by :brand": "由 :brand 提供支持",
-
     "Paid & Issued": "已支付并出票",
     "Hold Active": "预留中",
     "Voided": "已作废",
@@ -132,7 +122,6 @@
     "Copy signed QR token for pass :code": "复制电子票 :code 的签名二维码令牌",
     "Edit Attendee": "编辑参会者",
     "Transfer Pass": "转赠电子票",
-
     ":name — Event Ticketing": ":name — 活动票务",
     "simple, fast": "简单、快速",
     "event ticketing.": "活动票务。",
@@ -176,7 +165,6 @@
     "View Event": "查看活动",
     "RSVP Free": "免费报名",
     "Get Tickets": "立即购票",
-
     "All events": "全部活动",
     "Verified community organizer hosting events on :name.": "在 :name 上举办活动的认证社区主办方。",
     "Visit Website": "访问网站",
@@ -186,7 +174,6 @@
     "No upcoming events right now": "目前暂无即将开始的活动",
     "Check back soon for new events hosted by :name.": "请关注 :name 即将发布的新活动。",
     "Browse All Events": "浏览全部活动",
-
     "Edit Event": "编辑活动",
     "Manage Event": "管理活动",
     "Door Scanner (:checkedIn/:issued)": "入场扫码（:checkedIn/:issued）",
@@ -254,7 +241,6 @@
     "Locking seats...": "正在锁定席位...",
     "Claim Free QR Tickets": "领取免费二维码门票",
     "Hold Tickets for 10 Minutes": "锁定席位 10 分钟",
-
     "Order :reference — :site": "订单 :reference — :site",
     "Back to :title": "返回 :title",
     "Add to Calendar (.ics)": "添加到日历 (.ics)",
@@ -324,13 +310,11 @@
     "Recipient Email": "接收人邮箱",
     "They will receive a fresh QR code and calendar invite. Your previous pass will be masked.": "对方将收到全新二维码与日历邀请，您的原电子票将被隐藏。",
     "They will receive the fresh QR pass and calendar invite.": "对方将收到全新二维码电子票与日历邀请。",
-
     "Pass :code — :title": "电子票 :code — :title",
     "This ticket's order has been voided by the organizer. This QR pass is no longer valid for entry.": "此门票所属订单已被主办方作废，该二维码电子票已失效。",
     "HMAC-SHA256 signed individual pass": "HMAC-SHA256 签名个人电子票",
     "Transfers: :used/:max": "转赠次数：:used/:max",
     "This ticket has reached the :max self-service transfer limit. Contact the organizer if you need further assistance.": "此门票已达到 :max 次自助转赠上限，如需协助请联系主办方。",
-
     "Find My Ticket — :site": "找回门票 — :site",
     "Back to Events": "返回活动列表",
     "Ticket Recovery": "门票找回",
@@ -342,5 +326,10 @@
     "Send My Ticket Links": "发送我的门票链接",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "通过银行二维码手动付款？主办方确认收款后，电子票将自动发送至您的邮箱。",
     "Add to Apple Wallet": "添加到 Apple Wallet",
-    "Add to Google Wallet": "添加到 Google Wallet"
+    "Add to Google Wallet": "添加到 Google Wallet",
+    "Download Receipt (PDF)": "下载收据（PDF）",
+    "Receipt / Tax Invoice (PDF):": "收据 / 税务发票（PDF）：",
+    "Pay with HitPay": "使用 HitPay 付款",
+    "Redirecting to HitPay...": "正在跳转至 HitPay...",
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "此活动尚未配置在线 HitPay 结账。请联系主办方或在凭据保存后重试。"
 }

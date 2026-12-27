@@ -4,7 +4,6 @@
     "Your {app_name} passes": "Tiket masuk {app_name} Anda",
     "Tickets are available again for {event_title}": "Tiket tersedia kembali untuk {event_title}",
     "Reminder: {event_title} starts soon": "Pengingat: {event_title} akan segera dimulai",
-
     "You're going to :event_title": "Anda akan menghadiri :event_title",
     "Hi :buyer_name, your order :order_reference is confirmed and your signed QR passes are ready.": "Halo :buyer_name, pesanan Anda :order_reference telah dikonfirmasi dan tiket QR bertanda tangan Anda sudah siap.",
     "When:": "Waktu:",
@@ -19,36 +18,30 @@
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar, or download it any time from your pass page.": "Kami telah melampirkan undangan kalender (.ics) pada email ini agar Anda dapat menyimpan acara langsung ke kalender, atau mengunduhnya kapan saja dari halaman tiket Anda.",
     "Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:": "Simpan email ini untuk check-in di pintu masuk. Jika tombol di atas tidak berfungsi, salin dan tempel tautan ini ke peramban Anda:",
     "Calendar invite:": "Undangan kalender:",
-
     "Reminder: :event_title starts soon": "Pengingat: :event_title akan segera dimulai",
     "Hi :attendee_name, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.": "Halo :attendee_name, kami menantikan kehadiran Anda segera! Berikut informasi yang Anda perlukan untuk check-in dengan lancar di pintu masuk.",
     "Passes (:count):": "Tiket (:count):",
     "Open Your QR Pass": "Buka Tiket QR Anda",
     "Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (.ics) if you still need to save the event.": "Tunjukkan tiket QR bertanda tangan di ponsel Anda saat di pintu masuk. Kami juga melampirkan undangan kalender (.ics) jika Anda belum menyimpan acara ini.",
     "If the button above doesn't work, copy and paste this link into your browser:": "Jika tombol di atas tidak berfungsi, salin dan tempel tautan ini ke peramban Anda:",
-
     "Your :app_name passes": "Tiket masuk :app_name Anda",
     "Here are the direct links to the confirmed paid passes associated with :email.": "Berikut tautan langsung ke tiket berbayar terkonfirmasi yang terkait dengan :email.",
     ":count ticket(s)": ":count tiket",
     "Open QR Pass": "Buka Tiket QR",
     "If you didn't request these ticket links, you can safely ignore this email.": "Jika Anda tidak meminta tautan tiket ini, Anda dapat mengabaikan email ini.",
     "Direct pass links:": "Tautan langsung tiket:",
-
     "Your pass for :event_title": "Tiket masuk Anda untuk :event_title",
     "Hi :attendee_name, :from_name has transferred a ticket to you. Your fresh, signed QR pass is ready below.": "Halo :attendee_name, :from_name telah mentransfer satu tiket kepada Anda. Tiket QR baru bertanda tangan Anda sudah siap di bawah.",
     "For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.": "Demi keamanan Anda, kode tiket dan tangkapan layar QR sebelumnya telah dicabut dan tidak lagi berlaku untuk masuk.",
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.": "Kami telah melampirkan undangan kalender (.ics) pada email ini agar Anda dapat menyimpan acara langsung ke kalender.",
-
     "Tickets reopened for :event_title": "Tiket dibuka kembali untuk :event_title",
     "Hi :recipient_name, good news — seats are now available again for :event_title.": "Halo :recipient_name, kabar baik — kursi kini tersedia kembali untuk :event_title.",
     "View Event & Reserve Tickets": "Lihat Acara & Pesan Tiket",
     "Available seats are first-come, first-served, so grab yours before they sell out again.": "Kursi tersedia dengan sistem siapa cepat dia dapat, jadi segera pesan sebelum habis kembali.",
     "You received this email because you joined the waitlist for :event_title. If the button above doesn't work, copy and paste this link into your browser:": "Anda menerima email ini karena bergabung dalam daftar tunggu untuk :event_title. Jika tombol di atas tidak berfungsi, salin dan tempel tautan ini ke peramban Anda:",
-
     "Update from :organizer_name regarding :event_title:": "Pembaruan dari :organizer_name terkait :event_title:",
     "View Event Details": "Lihat Detail Acara",
     "You received this update because you have a paid ticket for :event_title. Event page:": "Anda menerima pembaruan ini karena memiliki tiket berbayar untuk :event_title. Halaman acara:",
-
     "Unsupported language selection.": "Pilihan bahasa tidak didukung.",
     "Sold out — not enough tickets left in this tier.": "Habis terjual — sisa tiket tidak mencukupi untuk kategori ini.",
     "Not enough stock remaining for add-on ':name'.": "Stok tidak mencukupi untuk tambahan ':name'.",
@@ -80,7 +73,6 @@
     "Reservation cancelled and tickets returned to the pool.": "Reservasi dibatalkan dan tiket dikembalikan ke kuota.",
     "Add a transfer reference note or upload a receipt image.": "Tambahkan catatan referensi transfer atau unggah gambar bukti pembayaran.",
     "Payment reference sent to the organizer for verification.": "Referensi pembayaran telah dikirim kepada penyelenggara untuk verifikasi.",
-
     "The :attribute field is required.": "Kolom :attribute wajib diisi.",
     "The :attribute field must be a valid email address.": "Kolom :attribute harus berupa alamat email yang valid.",
     "The :attribute field must not exceed :max characters.": "Kolom :attribute tidak boleh melebihi :max karakter.",
@@ -96,7 +88,6 @@
     "promo code": "kode promo",
     "access code": "kode akses",
     "receipt note": "catatan bukti transfer",
-
     "FREE": "GRATIS",
     "Free": "Gratis",
     "FREE RSVP": "RSVP GRATIS",
@@ -116,7 +107,6 @@
     "Sign Out": "Keluar",
     "Sign In": "Masuk",
     "Powered by :brand": "Didukung oleh :brand",
-
     "Paid & Issued": "Dibayar & Diterbitkan",
     "Hold Active": "Reservasi Aktif",
     "Voided": "Dibatalkan",
@@ -132,7 +122,6 @@
     "Copy signed QR token for pass :code": "Salin token QR bertanda tangan untuk tiket :code",
     "Edit Attendee": "Ubah Peserta",
     "Transfer Pass": "Transfer Tiket",
-
     ":name — Event Ticketing": ":name — Penjualan Tiket Acara",
     "simple, fast": "sederhana, cepat",
     "event ticketing.": "penjualan tiket acara.",
@@ -176,7 +165,6 @@
     "View Event": "Lihat Acara",
     "RSVP Free": "RSVP Gratis",
     "Get Tickets": "Dapatkan Tiket",
-
     "All events": "Semua acara",
     "Verified community organizer hosting events on :name.": "Penyelenggara komunitas terverifikasi yang mengadakan acara di :name.",
     "Visit Website": "Kunjungi Situs Web",
@@ -186,7 +174,6 @@
     "No upcoming events right now": "Belum ada acara mendatang saat ini",
     "Check back soon for new events hosted by :name.": "Periksa kembali segera untuk acara baru dari :name.",
     "Browse All Events": "Lihat Semua Acara",
-
     "Edit Event": "Ubah Acara",
     "Manage Event": "Kelola Acara",
     "Door Scanner (:checkedIn/:issued)": "Pemindai Pintu (:checkedIn/:issued)",
@@ -254,7 +241,6 @@
     "Locking seats...": "Mengunci kursi...",
     "Claim Free QR Tickets": "Klaim Tiket QR Gratis",
     "Hold Tickets for 10 Minutes": "Tahan Tiket selama 10 Menit",
-
     "Order :reference — :site": "Pesanan :reference — :site",
     "Back to :title": "Kembali ke :title",
     "Add to Calendar (.ics)": "Tambahkan ke Kalender (.ics)",
@@ -324,13 +310,11 @@
     "Recipient Email": "Email Penerima",
     "They will receive a fresh QR code and calendar invite. Your previous pass will be masked.": "Mereka akan menerima kode QR baru dan undangan kalender. Tiket Anda sebelumnya akan disembunyikan.",
     "They will receive the fresh QR pass and calendar invite.": "Mereka akan menerima tiket QR baru dan undangan kalender.",
-
     "Pass :code — :title": "Tiket :code — :title",
     "This ticket's order has been voided by the organizer. This QR pass is no longer valid for entry.": "Pesanan tiket ini telah dibatalkan oleh penyelenggara. Tiket QR ini tidak lagi berlaku untuk masuk.",
     "HMAC-SHA256 signed individual pass": "Tiket individu bertanda tangan HMAC-SHA256",
     "Transfers: :used/:max": "Transfer: :used/:max",
     "This ticket has reached the :max self-service transfer limit. Contact the organizer if you need further assistance.": "Tiket ini telah mencapai batas :max transfer mandiri. Hubungi penyelenggara jika Anda memerlukan bantuan lebih lanjut.",
-
     "Find My Ticket — :site": "Cari Tiket Saya — :site",
     "Back to Events": "Kembali ke Acara",
     "Ticket Recovery": "Pemulihan Tiket",
@@ -342,5 +326,10 @@
     "Send My Ticket Links": "Kirim Tautan Tiket Saya",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Membayar via QR bank manual? Tiket Anda akan dikirim otomatis segera setelah penyelenggara menyetujui transfer Anda.",
     "Add to Apple Wallet": "Tambahkan ke Apple Wallet",
-    "Add to Google Wallet": "Tambahkan ke Google Wallet"
+    "Add to Google Wallet": "Tambahkan ke Google Wallet",
+    "Download Receipt (PDF)": "Unduh Kwitansi (PDF)",
+    "Receipt / Tax Invoice (PDF):": "Kwitansi / Faktur Pajak (PDF):",
+    "Pay with HitPay": "Bayar dengan HitPay",
+    "Redirecting to HitPay...": "Mengalihkan ke HitPay...",
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Checkout HitPay online belum dikonfigurasi untuk acara ini. Silakan hubungi penyelenggara atau periksa kembali setelah kredensial disimpan."
 }

@@ -58,6 +58,9 @@ interface Props {
     toyyibpayConfigured?: boolean;
     billplzCheckoutUrl?: string | null;
     billplzConfigured?: boolean;
+    hitpayCheckoutUrl?: string | null;
+    hitpayConfigured?: boolean;
+    invoiceUrl?: string | null;
     maxTransfers: number;
     brandColor?: string | null;
 }
@@ -81,6 +84,9 @@ export default function Show({
     toyyibpayConfigured = false,
     billplzCheckoutUrl = null,
     billplzConfigured = false,
+    hitpayCheckoutUrl = null,
+    hitpayConfigured = false,
+    invoiceUrl = null,
     maxTransfers,
     brandColor = null,
 }: Props) {
@@ -232,6 +238,20 @@ export default function Show({
         );
     }
 
+    function startHitpayCheckout() {
+        if (!hitpayCheckoutUrl) {
+            return;
+        }
+        setPaying(true);
+        router.post(
+            hitpayCheckoutUrl,
+            {},
+            {
+                onFinish: () => setPaying(false),
+            },
+        );
+    }
+
     function cancelHold() {
         setCancelling(true);
         router.post(
@@ -285,6 +305,12 @@ export default function Show({
                     </Link>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {order.status === 'paid' && invoiceUrl && (
+                            <ButtonAnchor href={invoiceUrl} download variant="secondary" size="sm">
+                                <Download className="h-3.5 w-3.5" />
+                                <span>{t('Download Receipt (PDF)')}</span>
+                            </ButtonAnchor>
+                        )}
                         {order.status === 'paid' && calendarUrl && (
                             <ButtonAnchor href={calendarUrl} download variant="secondary" size="sm">
                                 <CalendarPlus className="h-3.5 w-3.5" />
@@ -613,6 +639,18 @@ export default function Show({
                                     </Card>
                                 )}
 
+                                {event.payment_provider === 'hitpay' && !hitpayConfigured && (
+                                    <Card
+                                        variant="inset"
+                                        padding="sm"
+                                        className="mb-3.5 border-warning/20 text-xs text-ink-secondary"
+                                    >
+                                        {t(
+                                            'Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.',
+                                        )}
+                                    </Card>
+                                )}
+
                                 {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                     <div className="mb-3 text-xs font-medium uppercase tracking-wider text-warning-text/80">
                                         {t('Demo Sandbox Payment (fires real idempotent webhook)')}
@@ -653,6 +691,13 @@ export default function Show({
                                                 </span>
                                             </Button>
                                         )}
+
+                                    {event.payment_provider === 'hitpay' && hitpayConfigured && hitpayCheckoutUrl && (
+                                        <Button variant="primary" disabled={paying} onClick={startHitpayCheckout}>
+                                            <CreditCard className="h-4 w-4" />
+                                            <span>{paying ? t('Redirecting to HitPay...') : t('Pay with HitPay')}</span>
+                                        </Button>
+                                    )}
 
                                     {site?.sandboxEnabled && event.payment_provider === 'sandbox' && (
                                         <>

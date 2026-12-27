@@ -165,7 +165,7 @@ pub struct StoreEvent {
     pub currency: String,
     #[serde(default)]
     pub is_free: bool,
-    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "stripe"]))]
+    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "hitpay", "stripe"]))]
     pub payment_provider: String,
     #[validate(max_length(120))]
     pub payment_reference: Option<String>,
@@ -233,7 +233,7 @@ pub struct UpdateEvent {
     pub currency: String,
     #[serde(default)]
     pub is_free: bool,
-    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "stripe"]))]
+    #[validate(required, one_of(["free", "manual_qr", "sandbox", "toyyibpay", "billplz", "hitpay", "stripe"]))]
     pub payment_provider: String,
     #[validate(max_length(120))]
     pub payment_reference: Option<String>,
