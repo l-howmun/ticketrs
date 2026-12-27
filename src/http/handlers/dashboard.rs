@@ -12,13 +12,13 @@ use serde_json::json;
 use crate::actions::{analytics, check_ins as check_in_actions, orders};
 use crate::config::services::{Billplz, HitPay, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
-use crate::http::handlers::check_ins;
+use crate::http::handlers::{bulk_batch_invoices, check_ins};
 use crate::models::{
-    CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventAddon, EventAddonView, EventBroadcast,
-    EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, EventSeries, EventSeriesOccurrenceView,
-    EventSeriesView, Order, OrderAddon, OrderAddonView, OrderAnswer, OrderAnswerView, OrderStatus, PromoCode,
-    PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus, User, WaitlistEntry,
-    WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
+    BulkBatch, BulkBatchView, CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventAddon, EventAddonView,
+    EventBroadcast, EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, EventSeries,
+    EventSeriesOccurrenceView, EventSeriesView, Order, OrderAddon, OrderAddonView, OrderAnswer, OrderAnswerView,
+    OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus,
+    User, WaitlistEntry, WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
 };
 use crate::support::media;
 
@@ -170,7 +170,11 @@ pub async fn index(
     if !event_ids.is_empty() {
         for (event_id, count) in db::table("orders")
             .select(("event_id", col("*").count()))
-            .filter(col("event_id").is_in(event_ids.clone()) & col("status").eq("pending"))
+            .filter(
+                col("event_id").is_in(event_ids.clone())
+                    & col("status").eq("pending")
+                    & col("is_bulk_invoice").eq(false),
+            )
             .group_by(["event_id"])
             .get::<(i64, i64)>()
             .await?
@@ -425,7 +429,9 @@ pub async fn show(
 
     // Always surface actionable pending & refund-needed orders regardless of pagination/search.
     let pending_order_records = Order::query()
-        .filter(Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending))
+        .filter(
+            Order::event_id.eq(event.id) & Order::status.eq(OrderStatus::Pending) & Order::is_bulk_invoice.eq(false),
+        )
         .order_by(Order::created_at.desc())
         .limit(100)
         .get()
@@ -824,6 +830,42 @@ pub async fn show(
         })
         .collect();
 
+    let bulk_batch_records = BulkBatch::query()
+        .filter(BulkBatch::event_id.eq(event.id))
+        .order_by(BulkBatch::created_at.desc())
+        .order_by(BulkBatch::id.desc())
+        .get()
+        .await?;
+    let bulk_order_ids: Vec<i64> = bulk_batch_records.iter().map(|b| b.order_id).collect();
+    let bulk_order_refs: HashMap<i64, String> = if bulk_order_ids.is_empty() {
+        HashMap::new()
+    } else {
+        Order::query()
+            .filter(Order::id.is_in(bulk_order_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|o| (o.id, o.reference))
+            .collect()
+    };
+    let mut bulk_batches = Vec::with_capacity(bulk_batch_records.len());
+    for batch in bulk_batch_records {
+        let tier_name = tier_names
+            .get(&batch.ticket_tier_id)
+            .cloned()
+            .unwrap_or_else(|| "General".to_owned());
+        let order_reference = bulk_order_refs.get(&batch.order_id).cloned().unwrap_or_default();
+        let claim_url = url::to(&format!("/claim/{}", batch.claim_token));
+        let invoice_url = url::signed_route(bulk_batch_invoices::show, &batch)?;
+        bulk_batches.push(BulkBatchView::from_model(
+            batch,
+            tier_name,
+            order_reference,
+            claim_url,
+            invoice_url,
+        ));
+    }
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
@@ -831,6 +873,7 @@ pub async fn show(
             tiers => tier_rows,
             sessions,
             addons => event_addons,
+            bulkBatches => bulk_batches,
             analytics => event_analytics,
             eventSeries => event_series,
             canPublishEvents => can_publish_events,

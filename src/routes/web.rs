@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
-    account, analytics_exports, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard,
+    account, analytics_exports, attendee_exports, auth, billplz_checkouts, bulk_batch_imports, bulk_batch_invoices,
+    bulk_batch_payments, bulk_batch_voids, bulk_batches, bulk_claims, check_ins, comp_orders, dashboard,
     dashboard_ticket_transfers, dashboard_tickets, event_addons, event_broadcasts, event_cover_images,
     event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events, hitpay_checkouts,
     locales, media, order_approvals, order_calendars, order_cancellations, order_invoices, order_payments,
@@ -25,6 +26,11 @@ pub fn routes(route: &mut Router) {
     route.get("/o/{handle}", organizer_profiles::show);
     route.get("/events/{event}", events::show);
     route.get("/media/{folder}/{filename}", media::show);
+    route.get("/claim/{token}", bulk_claims::show);
+    route
+        .post("/claim/{token}", bulk_claims::store)
+        .middleware(Throttle::per_minute(15).bucket("bulk_claim"));
+    route.get("/bulk-invoices/{bulk_batch:code}", bulk_batch_invoices::show);
     route
         .post("/events/{event}/orders", orders::store)
         .middleware(Throttle::per_minute(15).bucket("reserve"));
@@ -208,6 +214,23 @@ pub fn routes(route: &mut Router) {
             order_refund_resolutions::store,
         );
         route.post("/dashboard/events/{event}/comp-orders", comp_orders::store);
+        route.post("/dashboard/events/{event}/bulk-batches", bulk_batches::store);
+        route.put(
+            "/dashboard/events/{event}/bulk-batches/{bulk_batch}",
+            bulk_batches::update,
+        );
+        route.post(
+            "/dashboard/events/{event}/bulk-batches/{bulk_batch}/mark-paid",
+            bulk_batch_payments::store,
+        );
+        route.post(
+            "/dashboard/events/{event}/bulk-batches/{bulk_batch}/void",
+            bulk_batch_voids::store,
+        );
+        route.post(
+            "/dashboard/events/{event}/bulk-batches/{bulk_batch}/import",
+            bulk_batch_imports::store,
+        );
         route
             .post("/dashboard/events/{event}/waitlist/notify", waitlists::notify)
             .middleware(Throttle::per_minute(5).bucket("waitlist_notify"));

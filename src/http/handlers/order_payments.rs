@@ -21,6 +21,7 @@ pub async fn store(
     Valid(form): Valid<SimulatePayment>,
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(ticketing.sandbox_enabled(), 403)?;
+    laravel::abort_unless(!order.is_bulk_invoice, 404)?;
 
     // Sandbox checkout must never settle events that expect manual approval or a real gateway.
     let event = Event::find_or_fail(order.event_id).await?;

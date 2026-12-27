@@ -12,6 +12,14 @@ pub async fn store(Authenticated(user): Authenticated<User>, order: Order) -> la
     let event = Event::find_or_fail(order.event_id).await?;
     user.authorize(EventPolicy::manage, &event).await?;
 
+    if order.is_bulk_invoice {
+        inertia::flash(
+            "toast",
+            "Bulk sponsor invoices must be marked paid from the Sponsor & Bulk Tickets panel.",
+        )?;
+        return Ok(redirect!(dashboard::show, &event));
+    }
+
     let provider_ref = format!("MANUAL-{}", laravel::str::ulid().to_string().to_uppercase());
     let confirmation = orders::confirm_paid(order.id, "manual_qr".to_owned(), provider_ref.clone()).await?;
 

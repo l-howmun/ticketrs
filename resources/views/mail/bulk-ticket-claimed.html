@@ -1,0 +1,27 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ __("Your pass for :event_title", event_title=event_title) }}</h1>
+    <p>{{ __("Hi :attendee_name, your ticket from :company_name is confirmed. Your signed QR pass is ready below.", attendee_name=attendee_name, company_name=company_name) }}</p>
+
+    {% call mail.panel() %}
+        <strong>{{ event_title }}</strong><br>
+        <strong>{{ __("When:") }}</strong> {{ event_date }}<br>
+        <strong>{{ __("Where:") }}</strong> {{ venue_location }}<br>
+        <strong>{{ __("Tier:") }}</strong> {{ tier_name }}<br>
+        <strong>{{ __("Sponsored by:") }}</strong> {{ company_name }}<br>
+        <strong>{{ __("Ticket Code:") }}</strong> <code>{{ ticket_code }}</code>
+    {% endcall %}
+
+    {{ mail.button(__("Open Your QR Pass"), pass_url) }}
+
+    <p>{{ __("We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.") }}</p>
+{% endblock %}
+
+{% block subcopy %}
+    {% call mail.subcopy() %}
+        {{ __("Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:") }} <a href="{{ pass_url }}">{{ pass_url }}</a><br>
+        {{ __("Calendar invite:") }} <a href="{{ calendar_url }}">{{ calendar_url }}</a>
+    {% endcall %}
+{% endblock %}

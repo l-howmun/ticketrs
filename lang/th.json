@@ -331,5 +331,20 @@
     "Receipt / Tax Invoice (PDF):": "ใบเสร็จ / ใบกำกับภาษี (PDF):",
     "Pay with HitPay": "ชำระเงินด้วย HitPay",
     "Redirecting to HitPay...": "กำลังนำทางไปยัง HitPay...",
-    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "ยังไม่ได้ตั้งค่าการชำระเงิน HitPay ออนไลน์สำหรับกิจกรรมนี้ กรุณาติดต่อผู้จัดงานหรือกลับมาตรวจสอบอีกครั้งหลังบันทึกข้อมูลแล้ว"
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "ยังไม่ได้ตั้งค่าการชำระเงิน HitPay ออนไลน์สำหรับกิจกรรมนี้ กรุณาติดต่อผู้จัดงานหรือกลับมาตรวจสอบอีกครั้งหลังบันทึกข้อมูลแล้ว",
+    "Sponsored by:": "สนับสนุนโดย:",
+    "Sponsored by :company": "สนับสนุนโดย :company",
+    "Claim your ticket": "รับบัตรของคุณ",
+    "Claim My Ticket": "รับบัตรของฉัน",
+    "Claiming seat...": "กำลังรับสิทธิ์ที่นั่ง...",
+    ":remaining of :total seats remaining": "เหลือ :remaining จาก :total ที่นั่ง",
+    "This sponsor batch has not been paid yet.": "ชุดบัตรผู้สนับสนุนนี้ยังไม่ได้ชำระเงิน",
+    "Claiming is currently paused for this sponsor batch.": "ขณะนี้ระบบหยุดรับสิทธิ์ชั่วคราวสำหรับชุดบัตรผู้สนับสนุนนี้",
+    "All seats in this sponsor batch have already been claimed.": "ที่นั่งทั้งหมดในชุดบัตรผู้สนับสนุนนี้ถูกรับสิทธิ์ครบแล้ว",
+    "This email address has already claimed a seat in this batch.": "อีเมลนี้ได้รับสิทธิ์ที่นั่งในชุดบัตรนี้ไปแล้ว",
+    "Enter your name and email address to receive your signed QR pass right away.": "กรอกชื่อและอีเมลของคุณเพื่อรับบัตร QR ที่ลงนามแล้วทันที",
+    "Each attendee email can claim one pass from this batch.": "แต่ละอีเมลผู้เข้าร่วมสามารถรับบัตรได้หนึ่งใบจากชุดบัตรนี้",
+    "Your pass is sent immediately by email with a calendar invite (.ics).": "บัตรของคุณจะถูกส่งทางอีเมลทันทีพร้อมคำเชิญปฏิทิน (.ics)",
+    "Hi :attendee_name, your ticket from :company_name is confirmed. Your signed QR pass is ready below.": "สวัสดี :attendee_name บัตรของคุณจาก :company_name ได้รับการยืนยันแล้ว บัตร QR ที่ลงนามของคุณพร้อมด้านล่าง",
+    "Seat claimed! Your signed QR pass is ready below and has been emailed to you.": "รับสิทธิ์ที่นั่งเรียบร้อยแล้ว! บัตร QR ที่ลงนามของคุณพร้อมด้านล่างและได้ส่งไปยังอีเมลของคุณแล้ว"
 }

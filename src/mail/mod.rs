@@ -5,7 +5,7 @@ use laravel::url;
 use serde::Serialize;
 
 use crate::http::handlers::{order_calendars, order_invoices, orders, ticket_calendars, ticket_passes};
-use crate::models::{Event, EventBroadcast, Order, Ticket, TicketTier, TicketTransfer, WaitlistEntry};
+use crate::models::{BulkBatch, Event, EventBroadcast, Order, Ticket, TicketTier, TicketTransfer, WaitlistEntry};
 use crate::support::calendar;
 
 #[derive(Mailable)]
@@ -94,6 +94,48 @@ impl TicketTransferredMail {
             ticket_code: ticket.code.clone(),
             attendee_name: ticket.attendee_name.clone(),
             from_name: transfer.from_name.clone(),
+            tier_name: tier.name.clone(),
+            event_date: calendar::format_event_schedule(event),
+            venue_location: calendar::format_location(&event.venue, &event.city),
+            pass_url,
+            calendar_url,
+            calendar_invite,
+        })
+    }
+}
+
+#[derive(Mailable)]
+#[mail(
+    subject = "Your pass for {event_title} ({ticket_code})",
+    view = "mail.bulk-ticket-claimed"
+)]
+pub struct BulkTicketClaimedMail {
+    pub event_title: String,
+    pub ticket_code: String,
+    pub attendee_name: String,
+    pub company_name: String,
+    pub tier_name: String,
+    pub event_date: String,
+    pub venue_location: String,
+    pub pass_url: String,
+    pub calendar_url: String,
+    #[mail(attach)]
+    pub calendar_invite: Attachment,
+}
+
+impl BulkTicketClaimedMail {
+    pub fn for_claim(ticket: &Ticket, batch: &BulkBatch, event: &Event, tier: &TicketTier) -> laravel::Result<Self> {
+        let pass_url = url::signed_route(ticket_passes::show, &ticket.code)?;
+        let calendar_url = url::signed_route(ticket_calendars::show, &ticket.code)?;
+        let ics = calendar::build_ticket_invite(event, ticket, &pass_url);
+        let filename = calendar::ticket_invite_filename(event, ticket);
+        let calendar_invite = Attachment::from_bytes(ics, filename).content_type("text/calendar");
+
+        Ok(Self {
+            event_title: event.title.clone(),
+            ticket_code: ticket.code.clone(),
+            attendee_name: ticket.attendee_name.clone(),
+            company_name: batch.company_name.clone(),
             tier_name: tier.name.clone(),
             event_date: calendar::format_event_schedule(event),
             venue_location: calendar::format_location(&event.venue, &event.city),

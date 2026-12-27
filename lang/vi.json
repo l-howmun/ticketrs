@@ -331,5 +331,20 @@
     "Receipt / Tax Invoice (PDF):": "Biên lai / Hóa đơn thuế (PDF):",
     "Pay with HitPay": "Thanh toán bằng HitPay",
     "Redirecting to HitPay...": "Đang chuyển hướng đến HitPay...",
-    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Thanh toán HitPay trực tuyến chưa được cấu hình cho sự kiện này. Vui lòng liên hệ ban tổ chức hoặc quay lại sau khi thông tin xác thực đã được lưu."
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Thanh toán HitPay trực tuyến chưa được cấu hình cho sự kiện này. Vui lòng liên hệ ban tổ chức hoặc quay lại sau khi thông tin xác thực đã được lưu.",
+    "Sponsored by:": "Tài trợ bởi:",
+    "Sponsored by :company": "Tài trợ bởi :company",
+    "Claim your ticket": "Nhận vé của bạn",
+    "Claim My Ticket": "Nhận vé của tôi",
+    "Claiming seat...": "Đang nhận chỗ...",
+    ":remaining of :total seats remaining": "Còn lại :remaining / :total chỗ",
+    "This sponsor batch has not been paid yet.": "Lô vé tài trợ này chưa được thanh toán.",
+    "Claiming is currently paused for this sponsor batch.": "Hiện đang tạm dừng nhận vé cho lô tài trợ này.",
+    "All seats in this sponsor batch have already been claimed.": "Tất cả chỗ ngồi trong lô tài trợ này đã được nhận hết.",
+    "This email address has already claimed a seat in this batch.": "Địa chỉ email này đã nhận một chỗ ngồi trong lô vé này.",
+    "Enter your name and email address to receive your signed QR pass right away.": "Nhập tên và địa chỉ email của bạn để nhận ngay vé QR đã ký.",
+    "Each attendee email can claim one pass from this batch.": "Mỗi email người tham dự chỉ có thể nhận một vé từ lô này.",
+    "Your pass is sent immediately by email with a calendar invite (.ics).": "Vé của bạn được gửi ngay qua email kèm lời mời lịch (.ics).",
+    "Hi :attendee_name, your ticket from :company_name is confirmed. Your signed QR pass is ready below.": "Xin chào :attendee_name, vé của bạn từ :company_name đã được xác nhận. Vé QR đã ký của bạn sẵn sàng bên dưới.",
+    "Seat claimed! Your signed QR pass is ready below and has been emailed to you.": "Đã nhận chỗ! Vé QR đã ký của bạn sẵn sàng bên dưới và đã được gửi qua email cho bạn."
 }

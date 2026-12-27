@@ -4,7 +4,6 @@
     "Your {app_name} passes": "Pas {app_name} anda",
     "Tickets are available again for {event_title}": "Tiket kini dibuka semula untuk {event_title}",
     "Reminder: {event_title} starts soon": "Peringatan: {event_title} akan bermula tidak lama lagi",
-
     "You're going to :event_title": "Anda akan menghadiri :event_title",
     "Hi :buyer_name, your order :order_reference is confirmed and your signed QR passes are ready.": "Hai :buyer_name, tempahan anda :order_reference telah disahkan dan pas QR bertandatangan anda sudah sedia.",
     "When:": "Masa:",
@@ -19,36 +18,30 @@
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar, or download it any time from your pass page.": "Kami telah melampirkan jemputan kalendar (.ics) pada e-mel ini supaya anda boleh menyimpan acara terus ke kalendar anda, atau memuat turunnya bila-bila masa daripada halaman pas anda.",
     "Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:": "Simpan e-mel ini untuk daftar masuk di pintu masuk. Jika butang di atas tidak berfungsi, salin dan tampal pautan ini ke dalam pelayar anda:",
     "Calendar invite:": "Jemputan kalendar:",
-
     "Reminder: :event_title starts soon": "Peringatan: :event_title akan bermula tidak lama lagi",
     "Hi :attendee_name, we're looking forward to seeing you soon! Here is everything you need for smooth check-in at the door.": "Hai :attendee_name, kami menantikan kehadiran anda tidak lama lagi! Berikut adalah maklumat untuk memudahkan daftar masuk di pintu masuk.",
     "Passes (:count):": "Pas (:count):",
     "Open Your QR Pass": "Buka Pas QR Anda",
     "Show your signed QR pass on your phone at the entrance. We've also attached a calendar invite (.ics) if you still need to save the event.": "Tunjukkan pas QR bertandatangan pada telefon anda di pintu masuk. Kami juga telah melampirkan jemputan kalendar (.ics) sekiranya anda belum menyimpan acara ini.",
     "If the button above doesn't work, copy and paste this link into your browser:": "Jika butang di atas tidak berfungsi, salin dan tampal pautan ini ke dalam pelayar anda:",
-
     "Your :app_name passes": "Pas :app_name anda",
     "Here are the direct links to the confirmed paid passes associated with :email.": "Berikut ialah pautan terus ke pas berbayar yang telah disahkan bagi :email.",
     ":count ticket(s)": ":count tiket",
     "Open QR Pass": "Buka Pas QR",
     "If you didn't request these ticket links, you can safely ignore this email.": "Jika anda tidak meminta pautan tiket ini, anda boleh mengabaikan e-mel ini.",
     "Direct pass links:": "Pautan terus pas:",
-
     "Your pass for :event_title": "Pas anda untuk :event_title",
     "Hi :attendee_name, :from_name has transferred a ticket to you. Your fresh, signed QR pass is ready below.": "Hai :attendee_name, :from_name telah memindahkan satu tiket kepada anda. Pas QR baharu bertandatangan anda sudah sedia di bawah.",
     "For your security, the previous ticket code and QR screenshot have been revoked and can no longer be used for entry.": "Untuk keselamatan anda, kod tiket dan tangkapan skrin QR sebelum ini telah dibatalkan dan tidak lagi sah untuk kemasukan.",
     "We've attached a calendar invite (.ics) to this email so you can save the event directly to your calendar.": "Kami telah melampirkan jemputan kalendar (.ics) pada e-mel ini supaya anda boleh menyimpan acara terus ke kalendar anda.",
-
     "Tickets reopened for :event_title": "Tiket dibuka semula untuk :event_title",
     "Hi :recipient_name, good news — seats are now available again for :event_title.": "Hai :recipient_name, berita baik — tempat duduk kini tersedia semula untuk :event_title.",
     "View Event & Reserve Tickets": "Lihat Acara & Tempah Tiket",
     "Available seats are first-come, first-served, so grab yours before they sell out again.": "Tempat duduk tersedia mengikut siapa cepat dia dapat, jadi dapatkan tiket anda sebelum habis dijual semula.",
     "You received this email because you joined the waitlist for :event_title. If the button above doesn't work, copy and paste this link into your browser:": "Anda menerima e-mel ini kerana anda menyertai senarai menunggu untuk :event_title. Jika butang di atas tidak berfungsi, salin dan tampal pautan ini ke dalam pelayar anda:",
-
     "Update from :organizer_name regarding :event_title:": "Kemas kini daripada :organizer_name berkenaan :event_title:",
     "View Event Details": "Lihat Butiran Acara",
     "You received this update because you have a paid ticket for :event_title. Event page:": "Anda menerima kemas kini ini kerana anda mempunyai tiket berbayar untuk :event_title. Halaman acara:",
-
     "Unsupported language selection.": "Pilihan bahasa tidak disokong.",
     "Sold out — not enough tickets left in this tier.": "Habis dijual — baki tiket tidak mencukupi untuk kategori ini.",
     "Not enough stock remaining for add-on ':name'.": "Stok tidak mencukupi untuk tambahan ':name'.",
@@ -80,7 +73,6 @@
     "Reservation cancelled and tickets returned to the pool.": "Tempahan dibatalkan dan tiket dipulangkan semula ke kuota.",
     "Add a transfer reference note or upload a receipt image.": "Masukkan nota rujukan pindahan atau muat naik imej resit.",
     "Payment reference sent to the organizer for verification.": "Rujukan pembayaran telah dihantar kepada penganjur untuk pengesahan.",
-
     "The :attribute field is required.": "Medan :attribute diperlukan.",
     "The :attribute field must be a valid email address.": "Medan :attribute mesti mengandungi alamat e-mel yang sah.",
     "The :attribute field must not exceed :max characters.": "Medan :attribute tidak boleh melebihi :max aksara.",
@@ -96,7 +88,6 @@
     "promo code": "kod promo",
     "access code": "kod akses",
     "receipt note": "nota resit",
-
     "FREE": "PERCUMA",
     "Free": "Percuma",
     "FREE RSVP": "RSVP PERCUMA",
@@ -116,7 +107,6 @@
     "Sign Out": "Log Keluar",
     "Sign In": "Log Masuk",
     "Powered by :brand": "Dikuasakan oleh :brand",
-
     "Paid & Issued": "Dibayar & Dikeluarkan",
     "Hold Active": "Simpanan Aktif",
     "Voided": "Dibatalkan",
@@ -132,7 +122,6 @@
     "Copy signed QR token for pass :code": "Salin token QR bertandatangan untuk pas :code",
     "Edit Attendee": "Sunting Peserta",
     "Transfer Pass": "Pindah Pas",
-
     ":name — Event Ticketing": ":name — Jualan Tiket Acara",
     "simple, fast": "mudah, pantas",
     "event ticketing.": "jualan tiket acara.",
@@ -176,7 +165,6 @@
     "View Event": "Lihat Acara",
     "RSVP Free": "RSVP Percuma",
     "Get Tickets": "Dapatkan Tiket",
-
     "All events": "Semua acara",
     "Verified community organizer hosting events on :name.": "Penganjur komuniti disahkan yang menganjurkan acara di :name.",
     "Visit Website": "Lawati Laman Web",
@@ -186,7 +174,6 @@
     "No upcoming events right now": "Tiada acara akan datang buat masa ini",
     "Check back soon for new events hosted by :name.": "Sila semak semula tidak lama lagi untuk acara baharu oleh :name.",
     "Browse All Events": "Lihat Semua Acara",
-
     "Edit Event": "Sunting Acara",
     "Manage Event": "Urus Acara",
     "Door Scanner (:checkedIn/:issued)": "Pengimbas Pintu (:checkedIn/:issued)",
@@ -254,7 +241,6 @@
     "Locking seats...": "Mengunci tempat duduk...",
     "Claim Free QR Tickets": "Tuntut Tiket QR Percuma",
     "Hold Tickets for 10 Minutes": "Tempah Tiket selama 10 Minit",
-
     "Order :reference — :site": "Tempahan :reference — :site",
     "Back to :title": "Kembali ke :title",
     "Add to Calendar (.ics)": "Tambah ke Kalendar (.ics)",
@@ -324,13 +310,11 @@
     "Recipient Email": "E-mel Penerima",
     "They will receive a fresh QR code and calendar invite. Your previous pass will be masked.": "Mereka akan menerima kod QR baharu dan jemputan kalendar. Pas sebelum ini akan disembunyikan.",
     "They will receive the fresh QR pass and calendar invite.": "Mereka akan menerima pas QR baharu dan jemputan kalendar.",
-
     "Pass :code — :title": "Pas :code — :title",
     "This ticket's order has been voided by the organizer. This QR pass is no longer valid for entry.": "Tempahan tiket ini telah dibatalkan oleh penganjur. Pas QR ini tidak lagi sah untuk kemasukan.",
     "HMAC-SHA256 signed individual pass": "Pas individu bertandatangan HMAC-SHA256",
     "Transfers: :used/:max": "Pindahan: :used/:max",
     "This ticket has reached the :max self-service transfer limit. Contact the organizer if you need further assistance.": "Tiket ini telah mencapai had :max pindahan layan diri. Hubungi penganjur jika anda memerlukan bantuan lanjut.",
-
     "Find My Ticket — :site": "Cari Tiket Saya — :site",
     "Back to Events": "Kembali ke Acara",
     "Ticket Recovery": "Pemulihan Tiket",
@@ -347,5 +331,20 @@
     "Receipt / Tax Invoice (PDF):": "Resit / Invois Cukai (PDF):",
     "Pay with HitPay": "Bayar dengan HitPay",
     "Redirecting to HitPay...": "Mengalihkan ke HitPay...",
-    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Daftar keluar HitPay dalam talian belum dikonfigurasikan untuk acara ini lagi. Sila hubungi penganjur atau semak semula selepas kelayakan disimpan."
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Daftar keluar HitPay dalam talian belum dikonfigurasikan untuk acara ini lagi. Sila hubungi penganjur atau semak semula selepas kelayakan disimpan.",
+    "Sponsored by:": "Ditaja oleh:",
+    "Sponsored by :company": "Ditaja oleh :company",
+    "Claim your ticket": "Tuntut tiket anda",
+    "Claim My Ticket": "Tuntut Tiket Saya",
+    "Claiming seat...": "Menuntut tempat duduk...",
+    ":remaining of :total seats remaining": ":remaining daripada :total tempat duduk berbaki",
+    "This sponsor batch has not been paid yet.": "Kelompok penaja ini belum dibayar lagi.",
+    "Claiming is currently paused for this sponsor batch.": "Tuntutan sedang dijeda buat masa ini untuk kelompok penaja ini.",
+    "All seats in this sponsor batch have already been claimed.": "Semua tempat duduk dalam kelompok penaja ini telah dituntut.",
+    "This email address has already claimed a seat in this batch.": "Alamat e-mel ini telah menuntut tempat duduk dalam kelompok ini.",
+    "Enter your name and email address to receive your signed QR pass right away.": "Masukkan nama dan alamat e-mel anda untuk menerima pas QR bertandatangan anda serta-merta.",
+    "Each attendee email can claim one pass from this batch.": "Setiap e-mel peserta boleh menuntut satu pas daripada kelompok ini.",
+    "Your pass is sent immediately by email with a calendar invite (.ics).": "Pas anda dihantar serta-merta melalui e-mel bersama jemputan kalendar (.ics).",
+    "Hi :attendee_name, your ticket from :company_name is confirmed. Your signed QR pass is ready below.": "Hai :attendee_name, tiket anda daripada :company_name telah disahkan. Pas QR bertandatangan anda sedia di bawah.",
+    "Seat claimed! Your signed QR pass is ready below and has been emailed to you.": "Tempat duduk dituntut! Pas QR bertandatangan anda sedia di bawah dan telah dihantar ke e-mel anda."
 }

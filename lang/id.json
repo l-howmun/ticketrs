@@ -331,5 +331,20 @@
     "Receipt / Tax Invoice (PDF):": "Kwitansi / Faktur Pajak (PDF):",
     "Pay with HitPay": "Bayar dengan HitPay",
     "Redirecting to HitPay...": "Mengalihkan ke HitPay...",
-    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Checkout HitPay online belum dikonfigurasi untuk acara ini. Silakan hubungi penyelenggara atau periksa kembali setelah kredensial disimpan."
+    "Online HitPay Checkout is not configured for this event yet. Please contact the organizer or check back once credentials are saved.": "Checkout HitPay online belum dikonfigurasi untuk acara ini. Silakan hubungi penyelenggara atau periksa kembali setelah kredensial disimpan.",
+    "Sponsored by:": "Disponsori oleh:",
+    "Sponsored by :company": "Disponsori oleh :company",
+    "Claim your ticket": "Klaim tiket Anda",
+    "Claim My Ticket": "Klaim Tiket Saya",
+    "Claiming seat...": "Mengklaim kursi...",
+    ":remaining of :total seats remaining": ":remaining dari :total kursi tersisa",
+    "This sponsor batch has not been paid yet.": "Batch sponsor ini belum dibayar.",
+    "Claiming is currently paused for this sponsor batch.": "Klaim sedang dijeda sementara untuk batch sponsor ini.",
+    "All seats in this sponsor batch have already been claimed.": "Semua kursi dalam batch sponsor ini sudah diklaim.",
+    "This email address has already claimed a seat in this batch.": "Alamat email ini sudah mengklaim kursi dalam batch ini.",
+    "Enter your name and email address to receive your signed QR pass right away.": "Masukkan nama dan alamat email Anda untuk langsung menerima pas QR bertanda tangan.",
+    "Each attendee email can claim one pass from this batch.": "Setiap email peserta dapat mengklaim satu pas dari batch ini.",
+    "Your pass is sent immediately by email with a calendar invite (.ics).": "Pas Anda langsung dikirim melalui email beserta undangan kalender (.ics).",
+    "Hi :attendee_name, your ticket from :company_name is confirmed. Your signed QR pass is ready below.": "Halo :attendee_name, tiket Anda dari :company_name telah dikonfirmasi. Pas QR bertanda tangan Anda siap di bawah.",
+    "Seat claimed! Your signed QR pass is ready below and has been emailed to you.": "Kursi berhasil diklaim! Pas QR bertanda tangan Anda siap di bawah dan telah dikirim ke email Anda."
 }

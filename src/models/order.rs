@@ -43,6 +43,8 @@ pub struct Order {
     pub needs_refund_ref: Option<String>,
     #[default]
     pub is_comp: bool,
+    #[default]
+    pub is_bulk_invoice: bool,
     pub receipt_note: Option<String>,
     #[serde(skip)]
     pub receipt_image_path: Option<String>,
@@ -108,6 +110,7 @@ impl OrderFactory {
             needs_refund_at: None::<Timestamp>,
             needs_refund_ref: None::<String>,
             is_comp: false,
+            is_bulk_invoice: false,
             receipt_note: None::<String>,
             receipt_image_path: None::<String>,
             payment_provider: None::<String>,
