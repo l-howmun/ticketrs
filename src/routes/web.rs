@@ -6,12 +6,13 @@ use laravel::rate_limit::Limit;
 use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, check_ins, comp_orders, dashboard,
     dashboard_ticket_transfers, dashboard_tickets, event_addons, event_broadcasts, event_cover_images,
-    event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events, locales, media,
-    order_approvals, order_calendars, order_cancellations, order_payments, order_receipts, order_refund_resolutions,
-    order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
-    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
-    ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, toyyibpay_checkouts, waitlists, wallet_passes,
-    web_manifests, webhook_deliveries, webhook_endpoints, webhook_tests,
+    event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events, hitpay_checkouts,
+    locales, media, order_approvals, order_calendars, order_cancellations, order_invoices, order_payments,
+    order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids, orders,
+    organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes, social,
+    stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers,
+    tier_unlocks, toyyibpay_checkouts, waitlists, wallet_passes, web_manifests, webhook_deliveries, webhook_endpoints,
+    webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -38,6 +39,7 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(20).bucket("tier_unlock"));
     route.get("/orders/{order}", orders::show);
     route.get("/orders/{order}/calendar.ics", order_calendars::show);
+    route.get("/orders/{order}/invoice.pdf", order_invoices::show);
     route.get("/tickets/recover", ticket_recoveries::create);
     route.post("/tickets/recover", ticket_recoveries::store).middleware(
         Throttle::per_minute(3)
@@ -60,6 +62,10 @@ pub fn routes(route: &mut Router) {
         .post("/orders/{order}/billplz-checkout", billplz_checkouts::store)
         .middleware(ValidateSignature)
         .middleware(Throttle::per_minute(10).bucket("billplz_checkout"));
+    route
+        .post("/orders/{order}/hitpay-checkout", hitpay_checkouts::store)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(10).bucket("hitpay_checkout"));
     route
         .post("/orders/{order}/cancellations", order_cancellations::store)
         .middleware(ValidateSignature)

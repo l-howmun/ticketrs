@@ -29,6 +29,14 @@ pub struct UpdateProfileInput {
     pub organizer_website: Option<String>,
     #[validate(max_length(32))]
     pub organizer_brand_color: Option<String>,
+    #[validate(max_length(160))]
+    pub billing_entity_name: Option<String>,
+    #[validate(max_length(80))]
+    pub billing_tax_id: Option<String>,
+    #[validate(max_length(500))]
+    pub billing_address: Option<String>,
+    #[validate(max_length(20))]
+    pub invoice_prefix: Option<String>,
     pub current_password: Option<Password>,
 }
 
@@ -56,6 +64,10 @@ pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<T
                 "organizerBio": user.organizer_bio,
                 "organizerWebsite": user.organizer_website,
                 "organizerBrandColor": organizer_brand_color,
+                "billingEntityName": user.billing_entity_name,
+                "billingTaxId": user.billing_tax_id,
+                "billingAddress": user.billing_address,
+                "invoicePrefix": user.invoice_prefix,
                 "isApprovedOrganizer": user.is_approved_organizer,
                 "canPublishEvents": can_publish_events,
             }),
@@ -116,6 +128,40 @@ pub async fn update_profile(
         None => None,
     };
 
+    let billing_entity_name = form
+        .billing_entity_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+
+    let billing_tax_id = form
+        .billing_tax_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+
+    let billing_address = form
+        .billing_address
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned);
+
+    let invoice_prefix = match form
+        .invoice_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        Some(raw) => match User::normalize_invoice_prefix(raw) {
+            Ok(normalized) => Some(normalized),
+            Err(message) => invalid!(invoice_prefix => message),
+        },
+        None => None,
+    };
+
     if let Some(ref handle) = organizer_handle {
         let taken = User::query()
             .filter(User::organizer_handle.eq(handle.as_str()) & User::id.ne(user.id))
@@ -156,6 +202,10 @@ pub async fn update_profile(
             organizer_bio: organizer_bio.clone(),
             organizer_website: organizer_website.clone(),
             organizer_brand_color: organizer_brand_color.clone(),
+            billing_entity_name: billing_entity_name.clone(),
+            billing_tax_id: billing_tax_id.clone(),
+            billing_address: billing_address.clone(),
+            invoice_prefix: invoice_prefix.clone(),
             email_verified_at: None::<Timestamp>,
             provider: None::<Provider>,
             provider_id: None::<String>,
@@ -179,6 +229,10 @@ pub async fn update_profile(
             organizer_bio: organizer_bio.clone(),
             organizer_website: organizer_website.clone(),
             organizer_brand_color: organizer_brand_color.clone(),
+            billing_entity_name: billing_entity_name.clone(),
+            billing_tax_id: billing_tax_id.clone(),
+            billing_address: billing_address.clone(),
+            invoice_prefix: invoice_prefix.clone(),
         })
         .await;
 

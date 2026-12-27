@@ -76,6 +76,16 @@ pub struct User {
     pub billplz_x_signature_key: Option<Encrypted<String>>,
     #[default]
     pub billplz_sandbox: bool,
+    #[serde(skip)]
+    pub hitpay_api_key: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub hitpay_webhook_salt: Option<Encrypted<String>>,
+    #[default]
+    pub hitpay_sandbox: bool,
+    pub billing_entity_name: Option<String>,
+    pub billing_tax_id: Option<String>,
+    pub billing_address: Option<String>,
+    pub invoice_prefix: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -132,6 +142,23 @@ impl User {
     pub fn normalize_brand_color(raw: &str) -> Result<String, &'static str> {
         normalize_hex_color(raw).ok_or("Brand accent color must be a 6-digit hex color like #10b981.")
     }
+
+    pub fn normalize_invoice_prefix(raw: &str) -> Result<String, &'static str> {
+        let prefix = raw.trim().to_ascii_uppercase();
+        if !(2..=12).contains(&prefix.len()) {
+            return Err("Invoice prefix must be between 2 and 12 characters.");
+        }
+        if !prefix
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            return Err("Invoice prefix may only contain letters, numbers, and hyphens.");
+        }
+        if prefix.starts_with('-') || prefix.ends_with('-') {
+            return Err("Invoice prefix must start and end with a letter or number.");
+        }
+        Ok(prefix)
+    }
 }
 
 impl From<&User> for Address {
@@ -172,6 +199,13 @@ impl UserFactory {
             billplz_collection_id: None::<String>,
             billplz_x_signature_key: None::<String>,
             billplz_sandbox: false,
+            hitpay_api_key: None::<String>,
+            hitpay_webhook_salt: None::<String>,
+            hitpay_sandbox: false,
+            billing_entity_name: None::<String>,
+            billing_tax_id: None::<String>,
+            billing_address: None::<String>,
+            invoice_prefix: None::<String>,
         })
     }
 

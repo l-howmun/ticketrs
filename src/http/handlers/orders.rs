@@ -11,14 +11,15 @@ use serde::Serialize;
 
 use crate::actions::orders::{self, ReserveError, ReserveRequest};
 use crate::actions::tickets::MAX_SELF_SERVICE_TRANSFERS;
-use crate::config::services::{AppleWallet, Billplz, GoogleWallet, Stripe, ToyyibPay};
+use crate::config::services::{AppleWallet, Billplz, GoogleWallet, HitPay, Stripe, ToyyibPay};
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{
-    billplz_checkouts, order_calendars, order_cancellations, order_payments, order_receipts, order_ticket_transfers,
-    order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts, wallet_passes,
+    billplz_checkouts, hitpay_checkouts, order_calendars, order_cancellations, order_invoices, order_payments,
+    order_receipts, order_ticket_transfers, order_tickets, stripe_checkouts, ticket_passes, toyyibpay_checkouts,
+    wallet_passes,
 };
 use crate::models::{Event, EventPolicy, Order, OrderAddon, OrderAddonView, Ticket, TicketTier, User};
-use crate::services::{billplz, stripe, toyyibpay};
+use crate::services::{billplz, hitpay, stripe, toyyibpay};
 use crate::support::media;
 
 #[derive(Serialize)]
@@ -160,6 +161,7 @@ pub async fn show(
     stripe_config: Section<Stripe>,
     toyyibpay_config: Section<ToyyibPay>,
     billplz_config: Section<Billplz>,
+    hitpay_config: Section<HitPay>,
     request: Request,
 ) -> laravel::Result<Page> {
     let apple_wallet_configured = laravel::config().section::<AppleWallet>().is_configured();
@@ -220,6 +222,11 @@ pub async fn show(
     } else {
         None
     };
+    let invoice_url = if order.is_paid() {
+        Some(url::signed_route(order_invoices::show, &order)?)
+    } else {
+        None
+    };
 
     let (stripe_checkout_url, stripe_configured) = if order.is_pending() && event.payment_provider == "stripe" {
         let configured = stripe::resolve_secret_key(&event, &stripe_config).await?.is_some();
@@ -241,6 +248,12 @@ pub async fn show(
         let configured = event.currency.eq_ignore_ascii_case("MYR")
             && billplz::resolve_credentials(&event, &billplz_config).await?.is_some();
         (Some(url::signed_route(billplz_checkouts::store, &order)?), configured)
+    } else {
+        (None, false)
+    };
+    let (hitpay_checkout_url, hitpay_configured) = if order.is_pending() && event.payment_provider == "hitpay" {
+        let configured = hitpay::resolve_credentials(&event, &hitpay_config).await?.is_some();
+        (Some(url::signed_route(hitpay_checkouts::store, &order)?), configured)
     } else {
         (None, false)
     };
@@ -335,6 +348,7 @@ pub async fn show(
             paymentUrl => payment_url,
             cancelUrl => cancel_url,
             calendarUrl => calendar_url,
+            invoiceUrl => invoice_url,
             paymentQrUrl => effective_payment_qr_url,
             receiptUploadUrl => receipt_upload_url,
             receiptImageUrl => receipt_image_url,
@@ -344,6 +358,8 @@ pub async fn show(
             toyyibpayConfigured => toyyibpay_configured,
             billplzCheckoutUrl => billplz_checkout_url,
             billplzConfigured => billplz_configured,
+            hitpayCheckoutUrl => hitpay_checkout_url,
+            hitpayConfigured => hitpay_configured,
             brandColor => brand_color,
         },
     ))

@@ -497,6 +497,7 @@ export default function Create({ defaults }: Props) {
                                             <option value="stripe">Stripe Checkout</option>
                                             <option value="toyyibpay">ToyyibPay (FPX Online Banking)</option>
                                             <option value="billplz">Billplz (FPX, Cards &amp; E-Wallets)</option>
+                                            <option value="hitpay">HitPay (PayNow, DuitNow, FPX &amp; GrabPay)</option>
                                             <option value="sandbox">Sandbox Demo</option>
                                         </Select>
                                     </Field>
@@ -532,6 +533,14 @@ export default function Create({ defaults }: Props) {
                                         checkout redirects buyers automatically for <strong>MYR</strong> events. Save
                                         your encrypted credentials in <strong>Organizer Dashboard</strong> (or set
                                         global env fallbacks).
+                                    </Banner>
+                                )}
+
+                                {data.payment_provider === 'hitpay' && (
+                                    <Banner tone="neutral" className="text-xs">
+                                        Hosted HitPay checkout supports multi-currency regional rails (PayNow, DuitNow,
+                                        FPX, GrabPay, and Cards). Save your encrypted API key and webhook salt in{' '}
+                                        <strong>Organizer Dashboard</strong> (or set global env fallbacks).
                                     </Banner>
                                 )}
 

@@ -77,6 +77,28 @@ impl Billplz {
 }
 
 #[derive(Debug, Clone, Section)]
+pub struct HitPay {
+    #[env("HITPAY_API_KEY")]
+    pub api_key: Option<String>,
+
+    #[env("HITPAY_WEBHOOK_SALT")]
+    pub webhook_salt: Option<String>,
+
+    #[env("HITPAY_SANDBOX", default = false)]
+    pub sandbox: bool,
+}
+
+impl HitPay {
+    pub fn api_key(&self) -> Option<&str> {
+        self.api_key.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+
+    pub fn webhook_salt(&self) -> Option<&str> {
+        self.webhook_salt.as_deref().map(str::trim).filter(|v| !v.is_empty())
+    }
+}
+
+#[derive(Debug, Clone, Section)]
 pub struct Smtp {
     #[env("MAIL_HOST", default = "127.0.0.1")]
     pub host: String,
