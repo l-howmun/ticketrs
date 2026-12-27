@@ -1,8 +1,12 @@
+use laravel::config::Section;
 use laravel::prelude::*;
+use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::actions::orders;
+use crate::config::ticketing::Ticketing;
 use crate::models::{Event, PromoCode, PublicTicketTierView, TicketTier};
+use crate::support::custom_domains;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -11,7 +15,13 @@ pub struct StoreTierUnlock {
     pub code: String,
 }
 
-pub async fn store(event: Event, Valid(form): Valid<StoreTierUnlock>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn store(
+    event: Event,
+    ticketing: Section<Ticketing>,
+    input: ValidRequest<StoreTierUnlock>,
+) -> laravel::Result<Json<serde_json::Value>> {
+    let (form, request) = input.into_parts();
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
     if !event.published {
         return Err(laravel::abort(404));
     }

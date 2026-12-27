@@ -19,7 +19,7 @@ use crate::http::handlers::{
 };
 use crate::models::{Event, EventPolicy, Order, OrderAddon, OrderAddonView, Ticket, TicketTier, User};
 use crate::services::{billplz, stripe, toyyibpay};
-use crate::support::media;
+use crate::support::{custom_domains, media};
 
 #[derive(Serialize)]
 struct OrderTicketView {
@@ -70,6 +70,7 @@ pub async fn store(
     input: ValidRequest<StoreOrder>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
     let result = orders::reserve(ReserveRequest {
         event_id: event.id,
         ticket_tier_id: form.ticket_tier_id,
@@ -157,6 +158,7 @@ fn format_hold_duration(seconds: i64) -> String {
 pub async fn show(
     auth: Auth<User>,
     order: Order,
+    ticketing: Section<Ticketing>,
     stripe_config: Section<Stripe>,
     toyyibpay_config: Section<ToyyibPay>,
     billplz_config: Section<Billplz>,
@@ -165,6 +167,7 @@ pub async fn show(
     let apple_wallet_configured = laravel::config().section::<AppleWallet>().is_configured();
     let google_wallet_configured = laravel::config().section::<GoogleWallet>().is_configured();
     let event = Event::find_or_fail(order.event_id).await?;
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
 
     let is_organizer = match auth.user().await? {
         Some(user) if !request.has_valid_signature() => {

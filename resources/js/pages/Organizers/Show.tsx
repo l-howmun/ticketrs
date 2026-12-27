@@ -14,6 +14,7 @@ interface OrganizerProfile {
     website: string | null;
     avatar: string | null;
     brandColor?: string | null;
+    customDomain?: string | null;
 }
 
 interface Props {
@@ -174,6 +175,7 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
     const { t, intlLocale } = useI18n();
     const site = props.site;
     const siteName = site?.name ?? 'TicketRS';
+    const isCustomDomain = Boolean(site?.customDomain);
     const initials = organizer.name
         .split(/\s+/)
         .filter(Boolean)
@@ -185,15 +187,17 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
         <AppLayout brandColor={organizer.brandColor}>
             <Head title={`${organizer.name} (@${organizer.handle}) — ${siteName}`} />
 
-            <div className="mb-6">
-                <Link
-                    href="/"
-                    className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
-                >
-                    <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                    <span>{t('All events')}</span>
-                </Link>
-            </div>
+            {!isCustomDomain && (
+                <div className="mb-6">
+                    <Link
+                        href="/"
+                        className="inline-flex items-center gap-1.5 text-sm text-ink-muted transition-colors hover:text-ink"
+                    >
+                        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                        <span>{t('All events')}</span>
+                    </Link>
+                </div>
+            )}
 
             <Card variant="hero" padding="lg" className="sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-6">
@@ -219,6 +223,11 @@ export default function Show({ organizer, events, pastEvents, stats }: Props) {
                                 <Badge tone="brand" mono>
                                     @{organizer.handle}
                                 </Badge>
+                                {organizer.customDomain && (
+                                    <Badge tone="neutral" mono>
+                                        {organizer.customDomain}
+                                    </Badge>
+                                )}
                             </div>
                             {organizer.bio ? (
                                 <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">
