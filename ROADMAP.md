@@ -2,7 +2,7 @@
 
 TicketRS is a single-binary, self-hostable open-source event ticketing and mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React + TypeScript + Tailwind v4)**, and **SQLite WAL / PostgreSQL**.
 
-This roadmap tracks shipped milestones through `v1.6` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
+This roadmap tracks shipped milestones through `v1.7` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
 
 ---
 
@@ -105,14 +105,20 @@ Multi-organizer brand identity, localized public ticketing, multi-track check-in
 
 ---
 
-## Exploring (Post-`v1.6`)
+## Shipped — `v1.7` (Custom Domains, Regional Billing, Bulk Tickets & Locales)
 
-Ideas under consideration based on community feedback:
+Custom organizer domains, HitPay regional checkout, pure-Rust PDF tax invoices, sponsor/group bulk ticket batches, and four community translation packs:
 
-- **Custom Organizer Domains:** Host-header routing so community hubs can map custom domains to `/o/{handle}` organizer profiles while preserving signed pass URLs.
-- **Additional Regional Payment Rails & Tax/Invoice PDFs:** Optional downloadable PDF receipts/tax invoices and additional regional checkout gateways alongside Stripe, ToyyibPay, Billplz, and manual QR.
-- **Sponsor / Group Bulk Ticket Purchases:** Team/company invoicing and bulk attendee CSV import or claim links for workshop cohorts.
-- **Community Translation Packs:** Expanded localized box office languages (`id`, `zh`, `th`, `vi`, etc.) via drop-in `lang/<locale>.json` contributions.
+- [x] **Community Translation Packs** ([#76](https://github.com/l-howmun/ticketrs/pull/76)): Bahasa Indonesia (`id`), Simplified Chinese (`zh`), Thai (`th`), and Vietnamese (`vi`) translation packs alongside English (`en`) and Bahasa Melayu (`ms`) with automated key and `:placeholder` parity checks.
+- [x] **Custom Organizer Domains** ([#77](https://github.com/l-howmun/ticketrs/pull/77)): Host-header routing mapping organizer custom domains to `/o/{handle}` storefronts while preserving signed pass URLs and enforcing strict tenant isolation across public, invoice, and claim endpoints.
+- [x] **HitPay Regional Checkout & PDF Tax Invoices** ([#78](https://github.com/l-howmun/ticketrs/pull/78)): Native HitPay hosted checkout and verified HMAC webhooks alongside Stripe, ToyyibPay, Billplz, and manual QR, plus organizer billing issuer profiles and pure-Rust downloadable PDF receipts / tax invoices.
+- [x] **Sponsor & Group Bulk Ticket Purchases** ([#79](https://github.com/l-howmun/ticketrs/pull/79)): Company/sponsor invoicing batches, printable invoice views with organizer billing details, attendee CSV bulk import, and self-service `/claim/{token}` claim links issuing signed QR passes with `.ics` invites.
+
+---
+
+## Exploring (Post-`v1.7`)
+
+All planned `v1.7` items have shipped. Share proposals for future milestones in GitHub Issues or Discussions while keeping our non-goals below in mind.
 
 ---
 

@@ -60,7 +60,7 @@ Most ticketing platforms either take **3.5%–10% + per-ticket fees** on every c
 | :--- | :--- | :--- | :--- |
 | **Deployment footprint** | **Single Rust binary / 1 Docker container** (embedded worker + SQLite WAL) | Managed SaaS (no self-hosting) | Multi-container stack (App + Worker + Redis + Postgres/MySQL) |
 | **Zero-oversell seat holds** | Atomic SQL lock + **Durable Workflow** auto-expiry timer | Platform-managed | App-level locks + external worker/cron |
-| **Platform fees** | **0%** — BYO Stripe Checkout, **ToyyibPay / Billplz**, and local **DuitNow / PayNow / PromptPay** QR | ~3.7%–6.6% + fixed fee per ticket (or paid SaaS plan) | 0% (BYO gateway; manual local QR varies) |
+| **Platform fees** | **0%** — BYO Stripe Checkout, **ToyyibPay / Billplz / HitPay**, and local **DuitNow / PayNow / PromptPay** QR | ~3.7%–6.6% + fixed fee per ticket (or paid SaaS plan) | 0% (BYO gateway; manual local QR varies) |
 | **Mobile door QR check-in** | Built-in web camera scanner + **zero-login 24h signed volunteer link** | Native mobile app + organizer login | Separate scanner app or organizer login |
 | **Tech stack &amp; RAM** | **Laravel Rust** + Inertia v3 + SQLite WAL (**~25–40 MB RAM**) | Closed-source SaaS | Python/Django or PHP/Laravel + Redis (**~300–800+ MB RAM**) |
 
@@ -180,13 +180,13 @@ What you can test in sandbox mode (`APP_ENV=staging`, `TICKET_ENABLE_SANDBOX_PAY
 
 * **First-Class Free Events &amp; BYO Payments:**
   * **Free / RSVP Mode:** Skips payment steps completely and issues signed QR passes immediately.
-  * **Stripe, ToyyibPay &amp; Billplz Hosted Checkout:** End-to-end hosted checkout redirects and verified callbacks (`Stripe-Signature`, ToyyibPay callback, Billplz X-Signature), with global or per-organizer encrypted keys (`laravel::crypt::Encrypted<String>`).
+  * **Stripe, ToyyibPay, Billplz &amp; HitPay Hosted Checkout:** End-to-end hosted checkout redirects and verified callbacks (`Stripe-Signature`, ToyyibPay callback, Billplz X-Signature, HitPay HMAC), with global or per-organizer encrypted keys (`laravel::crypt::Encrypted<String>`).
   * **Manual QR / Bank Transfer (DuitNow QR, PayNow, PromptPay):** Upload a payment QR image + transfer instructions; organizers approve orders in 1 tap from `/dashboard`.
   * **Automated Gateway Webhooks (custom providers):** Idempotent `POST /api/webhooks/{provider}` deduplication (`UNIQUE(provider, idempotency_key)`) with HMAC `X-Webhook-Signature` verification.
 * **Zero-Oversell Atomic Reservations &amp; Durable Workflows:** Inventory decrements execute inside `db::transaction_with_attempts` (`WHERE id = ? AND remaining >= ?`), paired with a Laravel Rust **`HoldReservation` Durable Workflow** that automatically returns unpaid seats to the pool when the hold expires.
-* **Event Lifecycle, Series, Add-Ons &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, recurring event series generation with public series date links, optional ticket add-ons/merchandise with atomic stock tracking, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
-* **Public Organizer Profiles &amp; Hub Moderation:** Branded organizer pages at `/o/{handle}` with per-organizer accent color palettes and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs.
-* **Confirmation Emails, Wallet Passes, Localization &amp; Recovery:** Automatic confirmation email with signed QR pass link + `.ics` calendar attachment, optional native Apple Wallet (`.pkpass`) &amp; Google Wallet pass downloads, localized public box office &amp; email copy (`en`, `ms`, and drop-in `lang/*.json`), automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
+* **Event Lifecycle, Series, Add-Ons, Bulk Batches &amp; Rich Social Previews:** Full event scheduling with timezone support, Draft vs. Published toggle, dynamic N ticket tiers with sales windows, secret invite-only access codes, and shared event capacity caps, recurring event series generation with public series date links, optional ticket add-ons/merchandise with atomic stock tracking, **sponsor &amp; group bulk ticket batches** with printable invoices, attendee CSV import, and self-service `/claim/{token}` claim links, event cover uploads with server-rendered OpenGraph (`og:image`, `og:title`, `og:description`) tags, and 1-click **Duplicate Event (+7 days)**.
+* **Public Organizer Profiles, Custom Domains &amp; Hub Moderation:** Branded organizer pages at `/o/{handle}` with per-organizer accent color palettes, optional **custom organizer domain** host-header routing with tenant isolation, and optional admin approval gating (`TICKET_REQUIRE_ORGANIZER_APPROVAL`) for multi-organizer community hubs.
+* **Confirmation Emails, PDF Receipts/Tax Invoices, Wallet Passes, Localization &amp; Recovery:** Automatic confirmation email with signed QR pass link, `.ics` calendar attachment, and pure-Rust **downloadable PDF receipts / tax invoices** (with optional organizer entity, tax ID, address, and invoice prefix), optional native Apple Wallet (`.pkpass`) &amp; Google Wallet pass downloads, localized public box office &amp; email copy (`en`, `ms`, `id`, `zh`, `th`, `vi`, plus drop-in `lang/*.json`), automated 24-hour pre-event reminders, per-ticket attendee editing and self-service transfers with QR rotation, and a rate-limited `/tickets/recover` *"Find my ticket"* page.
 * **Mobile-First Offline-Resilient Door Scanner + Signed Volunteer Links:** Installable PWA scanner with signed offline pass caching, multi-session / track check-in with tier admission rules, batch check-in sync, and audited undo check-in. Share a **24-hour cryptographically signed scanner URL** (`url::temporary_signed_route`) on WhatsApp so volunteers scan at the door with **zero login**. Includes rear-camera scanning, haptic vibration, audio chime, constant-time **HMAC-SHA256** (`TK1.*`) verification, atomic single-entry lock (`WHERE checked_in_at IS NULL`), and a **Name Lookup** fallback.
 * **Analytics, Webhooks, Auth &amp; Social Login:** Event and dashboard check-in/revenue analytics with formula-safe CSV exports, SSRF-hardened HMAC-SHA256 signed outbound webhooks (`order.paid`, `order.voided`, `ticket.checked_in`, `ticket.transferred`) with test pings and redelivery, email/password auth with rate limiting, **Google, GitHub, and Microsoft OAuth** (`laravel::auth::social`), `EventPolicy` ownership isolation, and white-label CSS theme tokens ([`DESIGN.md`](./DESIGN.md)).
 
@@ -199,7 +199,7 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `APP_NAME` | `TicketRS` | Brand name across headers, titles, OpenGraph, and emails |
-| `APP_LOCALE` / `APP_FALLBACK_LOCALE` | `en` / `en` | Default and fallback language for the public box office and emails (`lang/en.json`, `lang/ms.json`, plus any community `lang/<locale>.json`) |
+| `APP_LOCALE` / `APP_FALLBACK_LOCALE` | `en` / `en` | Default and fallback language for the public box office and emails (`lang/en.json`, `ms`, `id`, `zh`, `th`, `vi`, plus any community `lang/<locale>.json`) |
 | `APP_URL` | `http://localhost:8000` | Public canonical HTTPS URL (used for signed links, OAuth, and `og:image`) |
 | `DB_CONNECTION` / `DATABASE_URL` | `sqlite` (`WAL`) | Built-in SQLite WAL or PostgreSQL (`DB_CONNECTION=postgres`) |
 | `TICKET_EMBEDDED_WORKER` | `true` | Supervise `queue:work` alongside `serve` (set `false` for multi-replica or dedicated worker setups) |
@@ -218,6 +218,7 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | *(optional)* | Global Stripe Checkout fallback (organizers can also save encrypted keys in `/dashboard`) |
 | `TOYYIBPAY_SECRET_KEY` / `TOYYIBPAY_CATEGORY_CODE` / `TOYYIBPAY_SANDBOX` | *(optional)* / `false` | Global ToyyibPay hosted checkout fallback (per-organizer encrypted keys supported in `/dashboard`) |
 | `BILLPLZ_API_KEY` / `BILLPLZ_COLLECTION_ID` / `BILLPLZ_X_SIGNATURE_KEY` / `BILLPLZ_SANDBOX` | *(optional)* / `false` | Global Billplz hosted checkout fallback (per-organizer encrypted keys supported in `/dashboard`) |
+| `HITPAY_API_KEY` / `HITPAY_WEBHOOK_SALT` / `HITPAY_SANDBOX` | *(optional)* / `false` | Global HitPay hosted checkout fallback (per-organizer encrypted keys supported in `/dashboard`) |
 | `TICKET_WEBHOOK_SECRET` / `_REQUIRE_SIGNATURE` | *(optional)* / `false` | Global secret (min 32 chars) and strict `X-Webhook-Signature` HMAC enforcement for `/api/webhooks/{provider}` |
 | `MAIL_MAILER` / `MAIL_HOST` / `RESEND_API_KEY` / `MAIL_FROM_ADDRESS` | `log` | Transactional email transport (`log`, `smtp`, `resend`, `ses`) for confirmation emails, `.ics` invites, recovery, and broadcasts |
 | `FILESYSTEM_DISK` / `AWS_BUCKET` / `AWS_ENDPOINT` | `local` | Media &amp; receipt storage (`local` volume for single-container, or `s3` for S3/R2/MinIO in multi-replica deployments) |
@@ -228,9 +229,9 @@ TicketRS is configured entirely through environment variables (see [`.env.exampl
 
 ### White-Label Re-Branding &amp; Localization
 
-Set `TICKET_BRAND_COLOR="#6366f1"` (any valid `#RRGGBB` hex color) and `TICKET_SHOW_POWERED_BY=false` in `.env` to re-skin a running container immediately with zero rebuild. Organizers can also pick their own per-organizer brand accent color in `/dashboard/account`. For full static customization, override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets.
+Set `TICKET_BRAND_COLOR="#6366f1"` (any valid `#RRGGBB` hex color) and `TICKET_SHOW_POWERED_BY=false` in `.env` to re-skin a running container immediately with zero rebuild. Organizers can also pick their own per-organizer brand accent color and connect a custom domain in `/dashboard/account`. For full static customization, override the five `--color-brand*` semantic tokens in [`resources/css/app.css`](./resources/css/app.css) (documented in [`DESIGN.md`](./DESIGN.md)) and rebuild assets.
 
-TicketRS ships with English (`lang/en.json`) and Bahasa Melayu (`lang/ms.json`) translations for the public box office and transactional emails, negotiated automatically via `Accept-Language` or switched via `POST /locale` (stored in an encrypted cookie so signed pass URLs remain valid). Drop additional `lang/<locale>.json` files into `lang/` to add community languages.
+TicketRS ships with English (`lang/en.json`), Bahasa Melayu (`lang/ms.json`), Bahasa Indonesia (`lang/id.json`), Simplified Chinese (`lang/zh.json`), Thai (`lang/th.json`), and Vietnamese (`lang/vi.json`) translations for the public box office and transactional emails, negotiated automatically via `Accept-Language` or switched via `POST /locale` (stored in an encrypted cookie so signed pass URLs remain valid). Drop additional `lang/<locale>.json` files into `lang/` to add community languages.
 
 ---
 
@@ -258,7 +259,7 @@ k6 run benchmarks/flash_sale.js
 
 ## Roadmap
 
-See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.6`), post-`v1.6` ideas, and explicit non-goals.
+See [`ROADMAP.md`](./ROADMAP.md) for shipped milestones (`v0.5`–`v1.7`), post-`v1.7` ideas, and explicit non-goals.
 
 ---
 
