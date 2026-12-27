@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-27
+
+### Added
+- **Sponsor & Group Bulk Ticket Purchases ([#79](https://github.com/l-howmun/ticketrs/pull/79)):** New company/sponsor bulk ticket batches (`bulk_batches` table and `BulkBatchesPanel` on `/dashboard/events/{event}`) with invoice tracking, organizer payment/void actions, printable `/invoices/bulk/{code}` invoice pages (displaying organizer billing entity, tax ID, and address when configured), attendee CSV bulk import, and public `/claim/{token}` self-service claim links sending `BulkTicketClaimedMail` with signed QR passes and `.ics` invites.
+- **HitPay Regional Checkout & Downloadable PDF Tax Invoices ([#78](https://github.com/l-howmun/ticketrs/pull/78)):** Native HitPay hosted checkout redirects and verified HMAC webhook callbacks (`POST /api/webhooks/hitpay`) with encrypted per-organizer credentials and global `.env` fallbacks, organizer billing issuer profile fields in `/dashboard/account` (`billing_entity_name`, `billing_tax_id`, `billing_address`, `invoice_prefix`), and a pure-Rust PDF 1.4 generator serving downloadable PDF receipts / tax invoices on paid orders (`order_invoices::show`) and linked from `OrderConfirmation` emails.
+- **Custom Organizer Domains ([#77](https://github.com/l-howmun/ticketrs/pull/77)):** Optional `organizer_custom_domain` host-header routing mapping verified custom hostnames directly to `/o/{handle}` organizer storefronts while keeping signed URLs intact, enforcing strict tenant isolation across event, order, checkout, pass, waitlist, calendar, invoice, and bulk-claim endpoints, and updating production trusted-host checks.
+- **Community Translation Packs ([#76](https://github.com/l-howmun/ticketrs/pull/76)):** Added Bahasa Indonesia (`lang/id.json`), Simplified Chinese (`lang/zh.json`), Thai (`lang/th.json`), and Vietnamese (`lang/vi.json`) translation packs alongside `en` and `ms` (348 localized keys each), backed by automated key and `:placeholder` parity tests in `tests/localization.rs`.
+
+### Changed
+- Enforced custom-domain tenant scoping on paid order PDF invoices (`order_invoices::show`), bulk batch invoices (`bulk_batch_invoices::show`), and bulk claim pages/submissions (`bulk_claims::{show,store}`).
+- Populated `BulkBatches/Invoice` issuer details from organizer billing profile fields (`billing_entity_name` falling back to `event.organizer_name`, optional `billing_tax_id`, and `billing_address`).
+- Extended all 5 translation packs (`ms`, `id`, `zh`, `th`, `vi`) with full parity for HitPay checkout, PDF receipt, and sponsor bulk-claim copy (348 keys each).
+- Updated `SECURITY.md` supported version table to `1.7.x`, marked `v1.7` shipped in `ROADMAP.md` and `README.md`, and bumped pinned `deploy/` image tag examples and `deploy/setup.sh` default tag to `v1.7.0`.
+
+### Fixed
+- Widened the Stripe webhook timestamp boundary test margin in `tests/stripe_checkout.rs` from `301s` to `305s` to eliminate a 1-second wall-clock flake in CI ([#77](https://github.com/l-howmun/ticketrs/pull/77)).
+- Read HitPay configuration lazily inside `orders::show` to keep handler extractors within `clippy::too_many_arguments` limits.
+
 ## [1.6.0] - 2026-12-26
 
 ### Added
