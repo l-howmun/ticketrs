@@ -10,6 +10,13 @@ export interface AuthUser {
     can_publish_events?: boolean;
 }
 
+export interface CustomDomainConfig {
+    host: string;
+    organizerName: string;
+    organizerHandle: string;
+    brandColor: string | null;
+}
+
 export interface SiteConfig {
     name: string;
     tagline: string;
@@ -23,6 +30,7 @@ export interface SiteConfig {
     requireOrganizerApproval?: boolean;
     sandboxEnabled: boolean;
     socialProviders: string[];
+    customDomain?: CustomDomainConfig | null;
 }
 
 export interface LocaleOption {

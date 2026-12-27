@@ -1,13 +1,21 @@
 use laravel::auth::Auth;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::config::ticketing::Ticketing;
 use crate::models::{BulkBatch, Event, EventPolicy, Order, TicketTier, User};
-use crate::support::media;
+use crate::support::{custom_domains, media};
 
-pub async fn show(auth: Auth<User>, batch: BulkBatch, request: Request) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    batch: BulkBatch,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<Page> {
     let event = Event::find_or_fail(batch.event_id).await?;
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
 
     if !request.has_valid_signature() {
         match auth.user().await? {
@@ -34,6 +42,22 @@ pub async fn show(auth: Auth<User>, batch: BulkBatch, request: Request) -> larav
             .as_ref()
             .and_then(|o| media::public_url(o.payment_qr_path.as_deref()))
     });
+    let issuer_name = owner
+        .as_ref()
+        .and_then(|o| o.billing_entity_name.as_deref())
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .unwrap_or(&event.organizer_name);
+    let issuer_tax_id = owner
+        .as_ref()
+        .and_then(|o| o.billing_tax_id.as_deref())
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
+    let issuer_address = owner
+        .as_ref()
+        .and_then(|o| o.billing_address.as_deref())
+        .map(str::trim)
+        .filter(|v| !v.is_empty());
 
     Ok(inertia::render(
         "BulkBatches/Invoice",
@@ -63,8 +87,10 @@ pub async fn show(auth: Auth<User>, batch: BulkBatch, request: Request) -> larav
             paymentInstructions => payment_instructions,
             paymentQrUrl => payment_qr_url,
             issuer => json!({
-                "name": event.organizer_name,
+                "name": issuer_name,
                 "email": owner.as_ref().map(|u| u.email.as_str()),
+                "taxId": issuer_tax_id,
+                "address": issuer_address,
             }),
             brandColor => brand_color,
         },

@@ -41,6 +41,8 @@ interface Props {
     issuer: {
         name: string;
         email: string | null;
+        taxId?: string | null;
+        address?: string | null;
     };
     brandColor?: string | null;
 }
@@ -124,6 +126,14 @@ export default function Invoice({
                             </div>
                             <div className="mt-1.5 text-sm font-semibold text-ink">{issuer.name}</div>
                             {issuer.email && <div className="text-xs text-ink-muted">{issuer.email}</div>}
+                            {issuer.taxId && (
+                                <div className="mt-1 font-mono text-xs text-ink-muted">
+                                    Tax / Reg ID: {issuer.taxId}
+                                </div>
+                            )}
+                            {issuer.address && (
+                                <div className="mt-1 whitespace-pre-line text-xs text-ink-muted">{issuer.address}</div>
+                            )}
                         </div>
 
                         <div>

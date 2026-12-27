@@ -30,6 +30,7 @@
 {% block subcopy %}
     {% call mail.subcopy() %}
         {{ __("Keep this email handy for check-in at the door. If the button above doesn't work, copy and paste this link into your browser:") }} <a href="{{ pass_url }}">{{ pass_url }}</a><br>
-        {{ __("Calendar invite:") }} <a href="{{ calendar_url }}">{{ calendar_url }}</a>
+        {{ __("Calendar invite:") }} <a href="{{ calendar_url }}">{{ calendar_url }}</a><br>
+        {{ __("Receipt / Tax Invoice (PDF):") }} <a href="{{ invoice_url }}">{{ invoice_url }}</a>
     {% endcall %}
 {% endblock %}

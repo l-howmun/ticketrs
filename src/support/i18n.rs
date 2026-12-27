@@ -93,7 +93,11 @@ fn locale_sort_key(code: &str) -> (u8, &str) {
     match code {
         "en" => (0, code),
         "ms" => (1, code),
-        _ => (2, code),
+        "id" => (2, code),
+        "zh" => (3, code),
+        "th" => (4, code),
+        "vi" => (5, code),
+        _ => (6, code),
     }
 }
 
@@ -105,6 +109,8 @@ fn locale_label(code: &str) -> String {
         "zh" => "中文".to_owned(),
         "zh_cn" => "简体中文".to_owned(),
         "zh_tw" => "繁體中文".to_owned(),
+        "th" => "ไทย".to_owned(),
+        "vi" => "Tiếng Việt".to_owned(),
         "ta" => "தமிழ்".to_owned(),
         "es" => "Español".to_owned(),
         "fr" => "Français".to_owned(),

@@ -1,14 +1,16 @@
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::lang;
 use laravel::prelude::*;
 use laravel::url;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
 use crate::actions::bulk_batches::{self, ClaimError};
+use crate::config::ticketing::Ticketing;
 use crate::http::handlers::ticket_passes;
 use crate::models::{BulkBatch, Event, TicketTier, User};
-use crate::support::media;
+use crate::support::{custom_domains, media};
 
 #[laravel::input]
 #[validate(anyone)]
@@ -20,11 +22,16 @@ pub struct ClaimBulkSeat {
     pub attendee_email: String,
 }
 
-pub async fn show(Params(token): Params<String>) -> laravel::Result<Page> {
+pub async fn show(
+    Params(token): Params<String>,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<Page> {
     let Some(batch) = BulkBatch::first_where(BulkBatch::claim_token.eq(token.as_str())).await? else {
         return Err(laravel::abort(404));
     };
     let event = Event::find_or_fail(batch.event_id).await?;
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
     let tier = TicketTier::find_or_fail(batch.ticket_tier_id).await?;
     let brand_color = match event.user_id {
         Some(owner_id) => User::find(owner_id)
@@ -69,7 +76,18 @@ pub async fn show(Params(token): Params<String>) -> laravel::Result<Page> {
     ))
 }
 
-pub async fn store(Params(token): Params<String>, Valid(form): Valid<ClaimBulkSeat>) -> laravel::Result<Redirect> {
+pub async fn store(
+    Params(token): Params<String>,
+    ticketing: Section<Ticketing>,
+    input: ValidRequest<ClaimBulkSeat>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let Some(batch) = BulkBatch::first_where(BulkBatch::claim_token.eq(token.as_str())).await? else {
+        return Err(laravel::abort(404));
+    };
+    let event = Event::find_or_fail(batch.event_id).await?;
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
+
     let claimed = match bulk_batches::claim_seat(&token, form.attendee_name, form.attendee_email).await {
         Ok(claimed) => claimed,
         Err(ClaimError::NotFound) => return Err(laravel::abort(404)),

@@ -52,6 +52,7 @@ pub struct User {
     pub organizer_bio: Option<String>,
     pub organizer_website: Option<String>,
     pub organizer_brand_color: Option<String>,
+    pub organizer_custom_domain: Option<String>,
     #[default]
     pub is_approved_organizer: bool,
     #[default]
@@ -76,6 +77,16 @@ pub struct User {
     pub billplz_x_signature_key: Option<Encrypted<String>>,
     #[default]
     pub billplz_sandbox: bool,
+    #[serde(skip)]
+    pub hitpay_api_key: Option<Encrypted<String>>,
+    #[serde(skip)]
+    pub hitpay_webhook_salt: Option<Encrypted<String>>,
+    #[default]
+    pub hitpay_sandbox: bool,
+    pub billing_entity_name: Option<String>,
+    pub billing_tax_id: Option<String>,
+    pub billing_address: Option<String>,
+    pub invoice_prefix: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -132,6 +143,82 @@ impl User {
     pub fn normalize_brand_color(raw: &str) -> Result<String, &'static str> {
         normalize_hex_color(raw).ok_or("Brand accent color must be a 6-digit hex color like #10b981.")
     }
+
+    pub fn normalize_invoice_prefix(raw: &str) -> Result<String, &'static str> {
+        let prefix = raw.trim().to_ascii_uppercase();
+        if !(2..=12).contains(&prefix.len()) {
+            return Err("Invoice prefix must be between 2 and 12 characters.");
+        }
+        if !prefix
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'-')
+        {
+            return Err("Invoice prefix may only contain letters, numbers, and hyphens.");
+        }
+        if prefix.starts_with('-') || prefix.ends_with('-') {
+            return Err("Invoice prefix must start and end with a letter or number.");
+        }
+        Ok(prefix)
+    }
+
+    pub fn normalize_custom_domain(raw: &str, app_url: &str) -> Result<String, &'static str> {
+        let trimmed = raw.trim();
+        let domain = trimmed.strip_suffix('.').unwrap_or(trimmed).to_ascii_lowercase();
+
+        if domain.is_empty() {
+            return Err("Enter a valid domain name such as tickets.example.org.");
+        }
+        if !(4..=253).contains(&domain.len()) {
+            return Err("Custom domain must be between 4 and 253 characters.");
+        }
+        if domain.contains("://")
+            || domain
+                .bytes()
+                .any(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'?' | b'#' | b':' | b'@' | b'[' | b']'))
+        {
+            return Err("Enter only the hostname (no https://, path, port, or spaces).");
+        }
+        if domain.parse::<std::net::IpAddr>().is_ok() {
+            return Err("Custom domain cannot be an IP address.");
+        }
+        if domain == "localhost"
+            || domain.ends_with(".localhost")
+            || domain.ends_with(".local")
+            || domain.ends_with(".internal")
+        {
+            return Err("Local and internal hostnames cannot be used as custom domains.");
+        }
+
+        let labels: Vec<&str> = domain.split('.').collect();
+        if labels.len() < 2 {
+            return Err("Custom domain must include a valid domain and TLD (e.g. tickets.example.org).");
+        }
+        for label in &labels {
+            if label.is_empty() || label.len() > 63 {
+                return Err("Each label in the custom domain must be between 1 and 63 characters.");
+            }
+            if !label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            {
+                return Err("Custom domain may only contain lowercase letters, numbers, hyphens, and dots.");
+            }
+            if label.starts_with('-') || label.ends_with('-') {
+                return Err("Custom domain labels cannot start or end with a hyphen.");
+            }
+        }
+        let tld = labels[labels.len() - 1];
+        if tld.len() < 2 || !tld.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err("Custom domain must end with a valid top-level domain.");
+        }
+
+        let primary_host = crate::support::custom_domains::host_of_url(app_url);
+        if !primary_host.is_empty() && domain.eq_ignore_ascii_case(&primary_host) {
+            return Err("The primary hub domain cannot be assigned to an individual organizer.");
+        }
+
+        Ok(domain)
+    }
 }
 
 impl From<&User> for Address {
@@ -158,6 +245,7 @@ impl UserFactory {
             organizer_bio: None::<String>,
             organizer_website: None::<String>,
             organizer_brand_color: None::<String>,
+            organizer_custom_domain: None::<String>,
             is_approved_organizer: true,
             default_payment_provider: "manual_qr".to_owned(),
             payment_instructions: None::<String>,
@@ -172,6 +260,13 @@ impl UserFactory {
             billplz_collection_id: None::<String>,
             billplz_x_signature_key: None::<String>,
             billplz_sandbox: false,
+            hitpay_api_key: None::<String>,
+            hitpay_webhook_salt: None::<String>,
+            hitpay_sandbox: false,
+            billing_entity_name: None::<String>,
+            billing_tax_id: None::<String>,
+            billing_address: None::<String>,
+            invoice_prefix: None::<String>,
         })
     }
 

@@ -106,10 +106,15 @@ interface Props {
         hasBillplzXSignatureKey?: boolean;
         billplzSandbox?: boolean;
         hasGlobalBillplzConfig?: boolean;
+        hasHitpayApiKey?: boolean;
+        hasHitpayWebhookSalt?: boolean;
+        hitpaySandbox?: boolean;
+        hasGlobalHitpayConfig?: boolean;
         webhookBaseUrl: string;
         stripeWebhookUrl: string;
         toyyibpayWebhookUrl?: string;
         billplzWebhookUrl?: string;
+        hitpayWebhookUrl?: string;
     };
 }
 
@@ -146,6 +151,11 @@ export default function Index({
         billplz_x_signature_key: '',
         clear_billplz_x_signature_key: false,
         billplz_sandbox: Boolean(paymentSettings.billplzSandbox),
+        hitpay_api_key: '',
+        clear_hitpay_api_key: false,
+        hitpay_webhook_salt: '',
+        clear_hitpay_webhook_salt: false,
+        hitpay_sandbox: Boolean(paymentSettings.hitpaySandbox),
     });
 
     const [showStripeSettings, setShowStripeSettings] = useState(
@@ -172,6 +182,14 @@ export default function Index({
     );
     const isBillplzSelected = data.default_payment_provider === 'billplz';
     const billplzPanelVisible = isBillplzSelected || showBillplzSettings;
+
+    const [showHitpaySettings, setShowHitpaySettings] = useState(
+        paymentSettings.defaultProvider === 'hitpay' ||
+            Boolean(paymentSettings.hasHitpayApiKey) ||
+            Boolean(paymentSettings.hasHitpayWebhookSalt),
+    );
+    const isHitpaySelected = data.default_payment_provider === 'hitpay';
+    const hitpayPanelVisible = isHitpaySelected || showHitpaySettings;
 
     const qrInputRef = useRef<HTMLInputElement | null>(null);
     const qrForm = useForm<{ payment_qr: File | null }>({
@@ -209,6 +227,10 @@ export default function Index({
                     clear_billplz_api_key: false,
                     billplz_x_signature_key: '',
                     clear_billplz_x_signature_key: false,
+                    hitpay_api_key: '',
+                    clear_hitpay_api_key: false,
+                    hitpay_webhook_salt: '',
+                    clear_hitpay_webhook_salt: false,
                 })),
         });
     }
@@ -514,6 +536,7 @@ export default function Index({
                                     <option value="stripe">Stripe Checkout (Cards, FPX, GrabPay)</option>
                                     <option value="toyyibpay">ToyyibPay (FPX Online Banking)</option>
                                     <option value="billplz">Billplz (FPX, Cards &amp; E-Wallets)</option>
+                                    <option value="hitpay">HitPay (PayNow, DuitNow, FPX &amp; GrabPay)</option>
                                     <option value="sandbox">Sandbox Demo</option>
                                 </Select>
                             </Field>
@@ -932,6 +955,132 @@ export default function Index({
                                 )}
                             </div>
 
+                            <div className="space-y-3 border-t border-line pt-3.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                                        <CreditCard className="h-3.5 w-3.5 text-brand-text" />
+                                        <span>HitPay Credentials (Multi-Currency)</span>
+                                    </span>
+                                    {!isHitpaySelected && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="xs"
+                                            onClick={() => setShowHitpaySettings((open) => !open)}
+                                        >
+                                            {hitpayPanelVisible ? 'Hide' : 'Configure'}
+                                        </Button>
+                                    )}
+                                </div>
+
+                                {hitpayPanelVisible && (
+                                    <div className="space-y-3">
+                                        {!paymentSettings.hasHitpayApiKey && paymentSettings.hasGlobalHitpayConfig && (
+                                            <p className="text-[11px] text-ink-muted">
+                                                Instance-wide{' '}
+                                                <code className="font-mono text-brand-text">HITPAY_API_KEY</code>{' '}
+                                                fallback is active. Save your own credentials below to route funds to
+                                                your HitPay account.
+                                            </p>
+                                        )}
+
+                                        <Field
+                                            label="HitPay Business API Key"
+                                            hint="Encrypted at rest."
+                                            error={errors.hitpay_api_key}
+                                            labelMeta={
+                                                paymentSettings.hasHitpayApiKey ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={data.hitpay_api_key}
+                                                disabled={data.clear_hitpay_api_key}
+                                                onChange={(e) => setData('hitpay_api_key', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasHitpayApiKey
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'HitPay API key'
+                                                }
+                                            />
+                                            {paymentSettings.hasHitpayApiKey && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_hitpay_api_key}
+                                                        onChange={(e) =>
+                                                            setData('clear_hitpay_api_key', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                                    />
+                                                    <span>Clear saved HitPay API key</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <Field
+                                            label="HitPay Webhook Salt"
+                                            hint="Used to verify HMAC-SHA256 Hitpay-Signature headers."
+                                            error={errors.hitpay_webhook_salt}
+                                            labelMeta={
+                                                paymentSettings.hasHitpayWebhookSalt ? (
+                                                    <span className="inline-flex items-center gap-1 text-[11px] text-brand-text">
+                                                        <ShieldCheck className="h-3 w-3" /> Saved
+                                                    </span>
+                                                ) : null
+                                            }
+                                        >
+                                            <Input
+                                                controlSize="sm"
+                                                type="password"
+                                                autoComplete="off"
+                                                spellCheck={false}
+                                                autoCapitalize="none"
+                                                value={data.hitpay_webhook_salt}
+                                                disabled={data.clear_hitpay_webhook_salt}
+                                                onChange={(e) => setData('hitpay_webhook_salt', e.target.value)}
+                                                placeholder={
+                                                    paymentSettings.hasHitpayWebhookSalt
+                                                        ? '•••••••• (leave blank to keep)'
+                                                        : 'Webhook endpoint salt'
+                                                }
+                                            />
+                                            {paymentSettings.hasHitpayWebhookSalt && (
+                                                <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-muted">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={data.clear_hitpay_webhook_salt}
+                                                        onChange={(e) =>
+                                                            setData('clear_hitpay_webhook_salt', e.target.checked)
+                                                        }
+                                                        className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                                    />
+                                                    <span>Clear saved HitPay webhook salt</span>
+                                                </label>
+                                            )}
+                                        </Field>
+
+                                        <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-ink-secondary">
+                                            <input
+                                                type="checkbox"
+                                                checked={data.hitpay_sandbox}
+                                                onChange={(e) => setData('hitpay_sandbox', e.target.checked)}
+                                                className="h-3.5 w-3.5 rounded border-line-strong bg-surface-inset accent-brand"
+                                            />
+                                            <span>Use HitPay sandbox (api.sandbox.hit-pay.com)</span>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
                             <Card variant="inset" padding="none" className="p-2.5 font-mono text-[11px] text-ink-muted">
                                 <div className="text-ink-subtle">
                                     {isStripeSelected
@@ -940,7 +1089,9 @@ export default function Index({
                                           ? 'ToyyibPay Callback Endpoint:'
                                           : isBillplzSelected
                                             ? 'Billplz Callback Endpoint:'
-                                            : 'Webhook Endpoint:'}
+                                            : isHitpaySelected
+                                              ? 'HitPay Webhook Endpoint:'
+                                              : 'Webhook Endpoint:'}
                                 </div>
                                 <div className="mt-0.5 break-all text-brand-text">
                                     {isStripeSelected
@@ -951,13 +1102,23 @@ export default function Index({
                                           : isBillplzSelected
                                             ? (paymentSettings.billplzWebhookUrl ??
                                               `${paymentSettings.webhookBaseUrl}/billplz/checkout`)
-                                            : `${paymentSettings.webhookBaseUrl}/${data.default_payment_provider}`}
+                                            : isHitpaySelected
+                                              ? (paymentSettings.hitpayWebhookUrl ??
+                                                `${paymentSettings.webhookBaseUrl}/hitpay/checkout`)
+                                              : `${paymentSettings.webhookBaseUrl}/${data.default_payment_provider}`}
                                 </div>
                                 {isStripeSelected && (
                                     <div className="mt-1 font-sans text-[11px] text-ink-subtle">
                                         Subscribe to{' '}
                                         <code className="font-mono text-ink-muted">checkout.session.completed</code> and{' '}
                                         <code className="font-mono text-ink-muted">checkout.session.expired</code>.
+                                    </div>
+                                )}
+                                {isHitpaySelected && (
+                                    <div className="mt-1 font-sans text-[11px] text-ink-subtle">
+                                        Subscribe to{' '}
+                                        <code className="font-mono text-ink-muted">payment_request.completed</code> in
+                                        HitPay Developers &gt; Webhook Endpoints.
                                     </div>
                                 )}
                             </Card>

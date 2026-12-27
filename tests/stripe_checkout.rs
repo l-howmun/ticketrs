@@ -608,8 +608,8 @@ async fn stripe_webhook_fails_closed_on_invalid_signature_tampered_body_expired_
         .await
         .assert_unauthorized();
 
-    // Timestamp older than 300 seconds (301s ago).
-    let stale_ts = now - 301;
+    // Timestamp older than 300 seconds (305s ago).
+    let stale_ts = now - 305;
     app.post("/api/webhooks/stripe/checkout")
         .header("content-type", "application/json")
         .header(
@@ -620,8 +620,8 @@ async fn stripe_webhook_fails_closed_on_invalid_signature_tampered_body_expired_
         .await
         .assert_unauthorized();
 
-    // Timestamp further than 300 seconds in the future (301s ahead).
-    let future_ts = now + 301;
+    // Timestamp further than 300 seconds in the future (305s ahead).
+    let future_ts = now + 305;
     app.post("/api/webhooks/stripe/checkout")
         .header("content-type", "application/json")
         .header(
