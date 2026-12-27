@@ -8,9 +8,13 @@ use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
 use crate::http::handlers::events;
 use crate::models::{Event, User};
-use crate::support::media;
+use crate::support::{custom_domains, media};
 
-pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>) -> laravel::Result<Page> {
+pub async fn show(
+    Params(handle): Params<String>,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<Page> {
     let normalized = handle.trim().to_ascii_lowercase();
     let Some(organizer) = User::first_where(User::organizer_handle.eq(normalized.as_str())).await? else {
         return Err(laravel::abort(404));
@@ -19,6 +23,32 @@ pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>)
     if !organizer.can_publish_events(&ticketing) {
         return Err(laravel::abort(404));
     }
+
+    if let Some(domain_owner) = custom_domains::resolve_organizer(&request, &ticketing).await?
+        && domain_owner.id != organizer.id
+    {
+        return Err(laravel::abort(404));
+    }
+
+    let on_custom_domain = custom_domains::resolve_organizer(&request, &ticketing)
+        .await?
+        .is_some_and(|owner| owner.id == organizer.id);
+
+    render_organizer_page(organizer, &ticketing, on_custom_domain.then_some(&request)).await
+}
+
+pub async fn render_organizer_page(
+    organizer: User,
+    ticketing: &Ticketing,
+    custom_domain_request: Option<&Request>,
+) -> laravel::Result<Page> {
+    if !organizer.can_publish_events(ticketing) {
+        return Err(laravel::abort(404));
+    }
+
+    let Some(normalized) = organizer.organizer_handle.clone() else {
+        return Err(laravel::abort(404));
+    };
 
     let _ = orders::release_all_expired().await;
 
@@ -47,7 +77,10 @@ pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>)
                 organizer.name, config.app.name
             )
         });
-    let og_url = media::absolute_app_url(&format!("/o/{normalized}"));
+    let og_url = match custom_domain_request {
+        Some(request) => format!("{}/", request.origin().trim_end_matches('/')),
+        None => media::absolute_app_url(&format!("/o/{normalized}")),
+    };
 
     let mut page_head = Head::new()
         .exact_title(format!("{} (@{}) — {}", organizer.name, normalized, config.app.name))
@@ -83,6 +116,7 @@ pub async fn show(Params(handle): Params<String>, ticketing: Section<Ticketing>)
                 "website": organizer.organizer_website,
                 "avatar": organizer.avatar,
                 "brandColor": brand_color,
+                "customDomain": organizer.organizer_custom_domain,
             }),
             events => upcoming,
             pastEvents => past_cards,

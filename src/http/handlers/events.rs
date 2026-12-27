@@ -15,12 +15,12 @@ use serde_json::json;
 
 use crate::actions::orders;
 use crate::config::ticketing::Ticketing;
-use crate::http::handlers::{dashboard, waitlists};
+use crate::http::handlers::{dashboard, organizer_profiles, waitlists};
 use crate::models::{
     Event, EventAddon, EventAddonView, EventPolicy, EventQuestion, EventQuestionView, MAX_ACCESS_CODE_LEN, Order,
     PublicSeriesEvent, PublicTicketTierView, Ticket, TicketTier, User,
 };
-use crate::support::media;
+use crate::support::{custom_domains, media};
 
 const DEFAULT_MAX_PER_ORDER: i32 = 5;
 
@@ -249,7 +249,11 @@ pub struct UpdateEvent {
     pub tiers: Vec<UpdateTierInput>,
 }
 
-pub async fn index(ticketing: Section<Ticketing>) -> laravel::Result<Page> {
+pub async fn index(ticketing: Section<Ticketing>, request: Request) -> laravel::Result<Page> {
+    if let Some(organizer) = custom_domains::resolve_organizer(&request, &ticketing).await? {
+        return organizer_profiles::render_organizer_page(organizer, &ticketing, Some(&request)).await;
+    }
+
     let _ = orders::release_all_expired().await;
 
     let events = Event::query()
@@ -492,7 +496,14 @@ pub async fn store(
     Ok(redirect!(show, &event))
 }
 
-pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>) -> laravel::Result<Page> {
+pub async fn show(
+    auth: Auth<User>,
+    event: Event,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<Page> {
+    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
+
     let can_manage = match auth.user().await? {
         Some(user) => user.can(EventPolicy::manage, &event).await?,
         None => false,
@@ -594,7 +605,12 @@ pub async fn show(auth: Auth<User>, event: Event, ticketing: Section<Ticketing>)
     let cover_image_url = media::public_url(event.cover_image_path.as_deref());
     let config = laravel::config();
     let og_description = event.description.squish().limit(200);
-    let og_url = media::absolute_app_url(&format!("/events/{}", event.slug));
+    let on_custom_domain = custom_domains::resolve_organizer(&request, &ticketing).await?.is_some();
+    let og_url = if on_custom_domain {
+        format!("{}/events/{}", request.origin().trim_end_matches('/'), event.slug)
+    } else {
+        media::absolute_app_url(&format!("/events/{}", event.slug))
+    };
     let mut page_head = Head::new()
         .title(&event.title)
         .description(&og_description)

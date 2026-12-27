@@ -15,7 +15,7 @@ pub async fn apple(
     ticketing: Section<Ticketing>,
     request: Request,
 ) -> laravel::Result<impl IntoResponse> {
-    let event = authorize_ticket_wallet_request(&auth, &ticket, &request).await?;
+    let event = authorize_ticket_wallet_request(&auth, &ticket, &ticketing, &request).await?;
     if !apple_wallet.is_configured() {
         return Err(laravel::abort(404));
     }
@@ -65,7 +65,7 @@ pub async fn google(
     ticketing: Section<Ticketing>,
     request: Request,
 ) -> laravel::Result<impl IntoResponse> {
-    let event = authorize_ticket_wallet_request(&auth, &ticket, &request).await?;
+    let event = authorize_ticket_wallet_request(&auth, &ticket, &ticketing, &request).await?;
     if !google_wallet.is_configured() {
         return Err(laravel::abort(404));
     }
@@ -106,9 +106,11 @@ pub async fn google(
 async fn authorize_ticket_wallet_request(
     auth: &Auth<User>,
     ticket: &Ticket,
+    ticketing: &Ticketing,
     request: &Request,
 ) -> laravel::Result<Event> {
     let event = Event::find_or_fail(ticket.event_id).await?;
+    crate::support::custom_domains::ensure_event_matches_request_host(request, &event, ticketing).await?;
     if !request.has_valid_signature() {
         match auth.user().await? {
             Some(user) => user.authorize(EventPolicy::manage, &event).await?,

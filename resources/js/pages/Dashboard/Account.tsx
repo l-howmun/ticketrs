@@ -17,6 +17,7 @@ interface Props {
         organizerBio?: string | null;
         organizerWebsite?: string | null;
         organizerBrandColor?: string | null;
+        organizerCustomDomain?: string | null;
         billingEntityName?: string | null;
         billingTaxId?: string | null;
         billingAddress?: string | null;
@@ -24,9 +25,10 @@ interface Props {
         isApprovedOrganizer?: boolean;
         canPublishEvents?: boolean;
     };
+    primaryHost?: string;
 }
 
-export default function Account({ profile }: Props) {
+export default function Account({ profile, primaryHost = '' }: Props) {
     const { props } = usePage<SharedPageProps>();
     const siteName = props.site?.name ?? 'TicketRS';
     const siteBrandColor = normalizeHexColor(props.site?.brandColor) ?? '#10b981';
@@ -39,6 +41,7 @@ export default function Account({ profile }: Props) {
         organizer_bio: profile.organizerBio ?? '',
         organizer_website: profile.organizerWebsite ?? '',
         organizer_brand_color: profile.organizerBrandColor ?? '',
+        organizer_custom_domain: profile.organizerCustomDomain ?? '',
         billing_entity_name: profile.billingEntityName ?? '',
         billing_tax_id: profile.billingTaxId ?? '',
         billing_address: profile.billingAddress ?? '',
@@ -236,6 +239,45 @@ export default function Account({ profile }: Props) {
                                         invalid={Boolean(profileForm.errors.organizer_website)}
                                         onChange={(e) => profileForm.setData('organizer_website', e.target.value)}
                                         placeholder="https://community.example.org"
+                                    />
+                                </Field>
+
+                                <Field
+                                    id="account-organizer-custom-domain"
+                                    label="Custom Domain (Optional)"
+                                    hint={
+                                        primaryHost
+                                            ? `Point a CNAME record to ${primaryHost} and terminate TLS at your reverse proxy or CDN. Requires a public handle.`
+                                            : 'Hostname only (no https:// or path). Requires a public handle.'
+                                    }
+                                    error={profileForm.errors.organizer_custom_domain}
+                                    labelMeta={
+                                        profile.organizerCustomDomain && canPublish ? (
+                                            <a
+                                                href={`https://${profile.organizerCustomDomain}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-brand-text hover:underline"
+                                            >
+                                                <span>{profile.organizerCustomDomain}</span>
+                                                <ExternalLink aria-hidden="true" className="h-3 w-3" />
+                                            </a>
+                                        ) : null
+                                    }
+                                >
+                                    <Input
+                                        name="organizer_custom_domain"
+                                        type="text"
+                                        mono
+                                        maxLength={253}
+                                        autoCapitalize="none"
+                                        spellCheck={false}
+                                        value={profileForm.data.organizer_custom_domain}
+                                        invalid={Boolean(profileForm.errors.organizer_custom_domain)}
+                                        onChange={(e) =>
+                                            profileForm.setData('organizer_custom_domain', e.target.value.toLowerCase())
+                                        }
+                                        placeholder="tickets.community.example.org"
                                     />
                                 </Field>
 
