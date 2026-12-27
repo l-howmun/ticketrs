@@ -750,6 +750,15 @@ pub async fn void_paid_order(order_id: i64, event_id: i64, reason: Option<String
             release_promo_redemption(tx, promo_id, now_ts).await?;
         }
 
+        if order.is_bulk_invoice {
+            db::query!(
+                tx,
+                "UPDATE bulk_batches SET status = 'voided', updated_at = {now_ts} WHERE order_id = {order_id}"
+            )
+            .update()
+            .await?;
+        }
+
         Ok(VoidOutcome::Voided(Box::new(order)))
     })
     .await?;
@@ -881,7 +890,11 @@ pub async fn release_all_expired() -> laravel::Result<u64> {
     let now_ts = laravel::now().timestamp();
 
     let expired_ids: Vec<i64> = Order::query()
-        .filter(Order::status.eq(OrderStatus::Pending) & Order::hold_expires_at.le(now_ts))
+        .filter(
+            Order::status.eq(OrderStatus::Pending)
+                & Order::hold_expires_at.le(now_ts)
+                & Order::is_bulk_invoice.eq(false),
+        )
         .pluck(Order::id)
         .await?;
 
@@ -1001,11 +1014,12 @@ async fn release_hold(order_id: i64, target_status: &str) -> laravel::Result<boo
     let now_ts = laravel::now().timestamp();
 
     db::transaction_with_attempts(5, async |tx| {
+        let is_bulk = false;
         let updated = db::query!(
             tx,
             "UPDATE orders
              SET status = {target_status}, updated_at = {now_ts}
-             WHERE id = {order_id} AND status = 'pending'"
+             WHERE id = {order_id} AND status = 'pending' AND is_bulk_invoice = {is_bulk}"
         )
         .update()
         .await?;
@@ -1270,12 +1284,12 @@ async fn validate_and_normalize_answers(
     Ok(normalized)
 }
 
-fn generate_order_reference() -> String {
+pub(crate) fn generate_order_reference() -> String {
     let ulid = laravel::str::ulid().to_string().to_uppercase();
     format!("TK-{}", &ulid[ulid.len() - 8..])
 }
 
-fn generate_ticket_code() -> String {
+pub(crate) fn generate_ticket_code() -> String {
     let ulid = laravel::str::ulid().to_string().to_uppercase();
     format!("TKT-{}", &ulid[ulid.len() - 10..])
 }

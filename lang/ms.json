@@ -342,5 +342,18 @@
     "Send My Ticket Links": "Hantar Pautan Tiket Saya",
     "Paid by manual bank QR? Your passes are automatically emailed as soon as the event organizer approves your transfer.": "Membayar melalui QR bank manual? Pas anda akan dihantar secara automatik sebaik penganjur meluluskan pindahan anda.",
     "Add to Apple Wallet": "Tambah ke Apple Wallet",
-    "Add to Google Wallet": "Tambah ke Google Wallet"
+    "Add to Google Wallet": "Tambah ke Google Wallet",
+    "Sponsored by:": "Ditaja oleh:",
+    "Sponsored by :company": "Ditaja oleh :company",
+    "Claim your ticket": "Tuntut tiket anda",
+    "Claim My Ticket": "Tuntut Tiket Saya",
+    "Claiming seat...": "Menuntut tempat duduk...",
+    ":remaining of :total seats remaining": ":remaining daripada :total tempat duduk berbaki",
+    "This sponsor batch has not been paid yet.": "Kelompok penaja ini belum dibayar lagi.",
+    "Claiming is currently paused for this sponsor batch.": "Tuntutan sedang dijeda buat masa ini untuk kelompok penaja ini.",
+    "All seats in this sponsor batch have already been claimed.": "Semua tempat duduk dalam kelompok penaja ini telah dituntut.",
+    "This email address has already claimed a seat in this batch.": "Alamat e-mel ini telah menuntut tempat duduk dalam kelompok ini.",
+    "Enter your name and email address to receive your signed QR pass right away.": "Masukkan nama dan alamat e-mel anda untuk menerima pas QR bertandatangan anda serta-merta.",
+    "Each attendee email can claim one pass from this batch.": "Setiap e-mel peserta boleh menuntut satu pas daripada kelompok ini.",
+    "Your pass is sent immediately by email with a calendar invite (.ics).": "Pas anda dihantar serta-merta melalui e-mel bersama jemputan kalendar (.ics)."
 }

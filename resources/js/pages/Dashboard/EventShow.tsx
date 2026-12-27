@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
+import BulkBatchesPanel from '../../components/BulkBatchesPanel';
 import CompTicketForm from '../../components/CompTicketForm';
 import EventAddonsPanel from '../../components/EventAddonsPanel';
 import EventAnalyticsPanel from '../../components/EventAnalyticsPanel';
@@ -53,6 +54,7 @@ import {
     formatEventDate,
     formatEventSchedule,
     formatMoney,
+    type BulkBatchRecord,
     type CheckInAuditRow,
     type EventAddonRecord,
     type EventAnalytics,
@@ -128,6 +130,7 @@ interface Props {
     tiers: TicketTier[];
     sessions?: EventSessionRecord[];
     addons?: EventAddonRecord[];
+    bulkBatches?: BulkBatchRecord[];
     analytics?: EventAnalytics;
     eventSeries?: EventSeriesView | null;
     canPublishEvents?: boolean;
@@ -190,6 +193,7 @@ export default function EventShow({
     tiers,
     sessions = [],
     addons = [],
+    bulkBatches = [],
     analytics,
     eventSeries = null,
     canPublishEvents = true,
@@ -1258,6 +1262,7 @@ export default function EventShow({
                     </div>
 
                     <EventSessionsPanel event={event} tiers={tiers} sessions={sessions} locale={locale} />
+                    <BulkBatchesPanel event={event} tiers={tiers} batches={bulkBatches} locale={locale} />
                 </div>
             )}
 

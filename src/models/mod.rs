@@ -1,3 +1,4 @@
+mod bulk_batch;
 mod check_in_audit;
 mod event;
 mod event_addon;
@@ -15,6 +16,7 @@ mod user;
 mod waitlist_entry;
 mod webhook_endpoint;
 
+pub use bulk_batch::{BulkBatch, BulkBatchFactory, BulkBatchStatus, BulkBatchView};
 pub use check_in_audit::{CheckInAudit, CheckInAuditAction, CheckInAuditView};
 pub use event::{Event, EventFactory, EventPolicy};
 pub use event_addon::{EventAddon, EventAddonFactory, EventAddonView, OrderAddon, OrderAddonView};

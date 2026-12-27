@@ -346,6 +346,37 @@ export interface OrderRecord {
     workflow_run_id: string | null;
 }
 
+export type BulkBatchStatus = 'invoiced' | 'paid' | 'voided' | 'cancelled';
+
+export interface BulkBatchRecord {
+    id: number;
+    code: string;
+    event_id: number;
+    ticket_tier_id: number;
+    tier_name: string;
+    order_id: number;
+    order_reference: string;
+    company_name: string;
+    contact_name: string;
+    contact_email: string;
+    billing_tax_id: string | null;
+    billing_address: string | null;
+    purchase_order_ref: string | null;
+    notes: string | null;
+    quantity: number;
+    claimed_count: number;
+    remaining_claims: number;
+    unit_price_sen: number;
+    total_sen: number;
+    status: BulkBatchStatus;
+    due_at: string | null;
+    paid_at: string | null;
+    claims_enabled: boolean;
+    claim_url: string;
+    invoice_url: string;
+    created_at: string;
+}
+
 export interface TicketRecord {
     id: number;
     code: string;
