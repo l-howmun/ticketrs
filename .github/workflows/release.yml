@@ -302,8 +302,6 @@ jobs:
                       runner: ubuntu-latest
                     - target: aarch64-unknown-linux-gnu
                       runner: ubuntu-24.04-arm
-                    - target: aarch64-apple-darwin
-                      runner: macos-latest
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
@@ -366,8 +364,7 @@ jobs:
                   cp -R deploy/systemd "${stage_dir}/deploy/systemd"
                   cp .env.example LICENSE.md README.md "${stage_dir}/"
 
-                  # Avoid macOS AppleDouble (._*) metadata entries in release tarballs.
-                  COPYFILE_DISABLE=1 tar -czf "${out_dir}/${package}.tar.gz" -C "${RUNNER_TEMP}/stage" "${package}"
+                  tar -czf "${out_dir}/${package}.tar.gz" -C "${RUNNER_TEMP}/stage" "${package}"
 
                   tar -tzf "${out_dir}/${package}.tar.gz" | awk 'NR <= 30'
 
@@ -462,7 +459,7 @@ jobs:
 
                   ### Prebuilt Binaries
 
-                  Download the archive for your platform (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, or `aarch64-apple-darwin`), verify its checksum, and run:
+                  Download the archive for your platform (`x86_64-unknown-linux-gnu` or `aarch64-unknown-linux-gnu`), verify its checksum, and run:
 
                   > **Linux note:** Prebuilt Linux binaries target `glibc >= 2.39` (Ubuntu 24.04+, Debian 13+). On older LTS distributions, use the Docker image above.
 
