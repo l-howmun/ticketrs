@@ -92,7 +92,7 @@ docker exec ticketrs /app/ticketrs users:make-admin you@example.com
 
 ### Option B — Precompiled Release Binary
 
-Download the latest Linux or macOS archive from [GitHub Releases](https://github.com/l-howmun/ticketrs/releases) (`x86_64` and `arm64`, bundled with built frontend assets):
+Download the latest Linux archive from [GitHub Releases](https://github.com/l-howmun/ticketrs/releases) (`x86_64` and `arm64`, bundled with built frontend assets):
 
 > **Linux compatibility:** Prebuilt Linux binaries are compiled on Ubuntu 24.04 (`glibc >= 2.39`, e.g. Ubuntu 24.04+, Debian 13+). On older LTS distros (Ubuntu 22.04, Debian 12, Rocky/Alma 9), use the Docker image above instead.
 
