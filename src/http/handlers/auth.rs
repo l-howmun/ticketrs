@@ -46,15 +46,12 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
     let email = input.email.to_lowercase();
     let ip = input.request().ip_network();
 
-    let pair_limit = Limit::per_minute(10);
     let ip_limit = Limit::per_minute(25);
     let email_limit = Limit::per_minute(15);
 
-    let pair_key = format!("login:{email}|{ip}");
     let ip_key = format!("login_ip:{ip}");
     let email_key = format!("login_email:{email}");
 
-    rate_limit::check(&pair_key, pair_limit).await??;
     rate_limit::check(&ip_key, ip_limit).await??;
     rate_limit::check(&email_key, email_limit).await??;
 
@@ -63,13 +60,10 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<LoginInput>) -> laravel
         .remember(input.remember)
         .await
     {
-        rate_limit::hit(&pair_key, pair_limit).await?;
         rate_limit::hit(&ip_key, ip_limit).await?;
         rate_limit::hit(&email_key, email_limit).await?;
         return Err(error);
     }
-
-    rate_limit::clear(&pair_key).await?;
 
     inertia::flash("toast", "Welcome back! Manage your events and payouts below.")?;
 

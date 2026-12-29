@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-29
+
+### Changed
+- Upgraded framework dependency from `laravel-rust 0.5.0` to **`laravel-rust 0.7.0`** (bringing built-in 5/min IPv6 `/64` login throttling with JSON `429` responses, updated English pluralization/inflection rules, `ASSET_URL` CDN asset support, `SQS_REGION` override support, a 15-minute `workflow:recover` grace window, and PostgreSQL `inet` defaults for new `ip_address` columns).
+- Synced upstream Laravel Rust `.agents/skills/` to `v0.7.0` (including the new `ai-sdk` skill) and documented `ai-sdk` in `AGENTS.md`.
+- Bumped pinned `deploy/` image tag examples and `deploy/setup.sh` default tag to `v1.7.1`.
+
+### Security
+- Removed the redundant manual 10/min `(email, ip_network)` login pair rate-limit bucket in `src/http/handlers/auth.rs` so logins use Laravel's native 5/min IPv6 `/64` throttling while retaining cross-account per-IP (25/min) and distributed per-email (15/min) brute-force limits.
+
 ## [1.7.0] - 2026-12-27
 
 ### Added

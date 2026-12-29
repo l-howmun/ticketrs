@@ -1143,20 +1143,29 @@ async fn ipv6_rate_limits_and_network_holds_group_by_64_subnet(app: Application)
         .assert_created();
 
     let user = User::factory().create().await?;
-    for i in 1..=10 {
+    for i in 1..=5 {
         let ip = Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2222, 0, 0, 0, i);
         app.post("/login")
+            .header("accept", "application/json")
             .with_ip(ip)
             .form([("email", user.email.as_str()), ("password", "Wrong!Pass#2026")])
             .await
-            .assert_redirect();
+            .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     app.post("/login")
-        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2222, 0, 0, 0, 11))
+        .header("accept", "application/json")
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2222, 0, 0, 0, 6))
         .form([("email", user.email.as_str()), ("password", "Wrong!Pass#2026")])
         .await
         .assert_status(StatusCode::TOO_MANY_REQUESTS);
+
+    app.post("/login")
+        .header("accept", "application/json")
+        .with_ip(Ipv6Addr::new(0x2001, 0xdb8, 0x1111, 0x2223, 0, 0, 0, 1))
+        .form([("email", user.email.as_str()), ("password", "Wrong!Pass#2026")])
+        .await
+        .assert_status(StatusCode::UNPROCESSABLE_ENTITY);
 
     Ok(())
 }
