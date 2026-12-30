@@ -22,7 +22,7 @@ pub async fn store(
     batch: BulkBatch,
     Valid(form): Valid<ImportBulkAttendees>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
     laravel::abort_unless(batch.event_id == event.id, 404)?;
 
     let raw_csv = if let Some(file) = &form.csv_file {

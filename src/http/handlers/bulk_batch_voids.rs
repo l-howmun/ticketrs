@@ -19,7 +19,7 @@ pub async fn store(
     batch: BulkBatch,
     Valid(form): Valid<VoidBulkBatch>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
     laravel::abort_unless(batch.event_id == event.id, 404)?;
 
     let message = match bulk_batches::void_or_cancel(batch.id, event.id, form.reason).await {

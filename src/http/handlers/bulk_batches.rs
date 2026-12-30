@@ -52,7 +52,7 @@ pub async fn store(
     event: Event,
     Valid(form): Valid<StoreBulkBatch>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let due_at = match trimmed_opt(form.due_at.as_deref()) {
         Some(raw) => {
@@ -121,7 +121,7 @@ pub async fn update(
     mut batch: BulkBatch,
     Valid(form): Valid<UpdateBulkBatch>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
     laravel::abort_unless(batch.event_id == event.id, 404)?;
 
     let due_at = match form.due_at.as_deref() {

@@ -172,10 +172,10 @@ pub async fn show(
 
     let is_organizer = match auth.user().await? {
         Some(user) if !request.has_valid_signature() => {
-            user.authorize(EventPolicy::manage, &event).await?;
+            user.authorize(EventPolicy::manage_finance, &event).await?;
             true
         }
-        Some(user) => user.authorize(EventPolicy::manage, &event).await.is_ok(),
+        Some(user) => user.authorize(EventPolicy::manage_finance, &event).await.is_ok(),
         None if !request.has_valid_signature() => return Err(laravel::abort(403)),
         None => false,
     };

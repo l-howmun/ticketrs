@@ -30,6 +30,7 @@ import EventAddonsPanel from '../../components/EventAddonsPanel';
 import EventAnalyticsPanel from '../../components/EventAnalyticsPanel';
 import EventSeriesPanel from '../../components/EventSeriesPanel';
 import EventSessionsPanel from '../../components/EventSessionsPanel';
+import EventTeamPanel, { type EventMemberRecord } from '../../components/EventTeamPanel';
 import OrderStatusBadge from '../../components/OrderStatusBadge';
 import OrganizerWebhooksPanel from '../../components/OrganizerWebhooksPanel';
 import PromoCodesPanel from '../../components/PromoCodesPanel';
@@ -134,6 +135,13 @@ interface Props {
     bulkBatches?: BulkBatchRecord[];
     analytics?: EventAnalytics;
     eventSeries?: EventSeriesView | null;
+    members?: EventMemberRecord[];
+    permissions?: {
+        canManageEvent: boolean;
+        canManageFinance: boolean;
+        canManageTeam: boolean;
+        canDeleteEvent: boolean;
+    };
     canPublishEvents?: boolean;
     capacitySummary?: {
         maxCapacity: number | null;
@@ -197,6 +205,13 @@ export default function EventShow({
     bulkBatches = [],
     analytics,
     eventSeries = null,
+    members = [],
+    permissions = {
+        canManageEvent: true,
+        canManageFinance: true,
+        canManageTeam: true,
+        canDeleteEvent: true,
+    },
     canPublishEvents = true,
     capacitySummary,
     reminderSummary,
@@ -224,7 +239,13 @@ export default function EventShow({
     const page = usePage<SharedPageProps>();
     const { props } = page;
     const locale = props.site?.defaultLocale ?? 'en-MY';
-    const [activeTab, setActiveTab] = useState<EventTab>(() => parseEventTab(page.url));
+    const canManageEvent = permissions.canManageEvent;
+    const canManageTeam = permissions.canManageTeam;
+    const visibleTabs: EventTab[] = canManageEvent ? EVENT_TABS : ['operations', 'analytics'];
+    const [activeTab, setActiveTab] = useState<EventTab>(() => {
+        const parsed = parseEventTab(page.url);
+        return canManageEvent || parsed === 'analytics' ? parsed : 'operations';
+    });
     const tabRefs = useRef<Partial<Record<EventTab, HTMLButtonElement | null>>>({});
     const [voidingRef, setVoidingRef] = useState<string | null>(null);
     const [voidReason, setVoidReason] = useState('');
@@ -255,21 +276,21 @@ export default function EventShow({
     }
 
     function handleTabKeyDown(eventKey: KeyboardEvent<HTMLButtonElement>, currentTab: EventTab) {
-        const index = EVENT_TABS.indexOf(currentTab);
+        const index = visibleTabs.indexOf(currentTab);
         let nextIndex: number | null = null;
         if (eventKey.key === 'ArrowRight') {
-            nextIndex = (index + 1) % EVENT_TABS.length;
+            nextIndex = (index + 1) % visibleTabs.length;
         } else if (eventKey.key === 'ArrowLeft') {
-            nextIndex = (index - 1 + EVENT_TABS.length) % EVENT_TABS.length;
+            nextIndex = (index - 1 + visibleTabs.length) % visibleTabs.length;
         } else if (eventKey.key === 'Home') {
             nextIndex = 0;
         } else if (eventKey.key === 'End') {
-            nextIndex = EVENT_TABS.length - 1;
+            nextIndex = visibleTabs.length - 1;
         }
 
         if (nextIndex !== null) {
             eventKey.preventDefault();
-            const target = EVENT_TABS[nextIndex];
+            const target = visibleTabs[nextIndex];
             selectTab(target);
             tabRefs.current[target]?.focus();
         }
@@ -403,10 +424,12 @@ export default function EventShow({
                 </Link>
 
                 <div className="flex flex-wrap items-center gap-2">
-                    <ButtonLink href={`/dashboard/events/${event.slug}/edit`} variant="secondary" size="sm">
-                        <Pencil className="h-3.5 w-3.5" />
-                        <span>Edit Event</span>
-                    </ButtonLink>
+                    {canManageEvent && (
+                        <ButtonLink href={`/dashboard/events/${event.slug}/edit`} variant="secondary" size="sm">
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>Edit Event</span>
+                        </ButtonLink>
+                    )}
                     <ButtonAnchor href={links.csvExportUrl} variant="secondary" size="sm">
                         <Download className="h-3.5 w-3.5" />
                         <span>Export CSV</span>
@@ -649,7 +672,10 @@ export default function EventShow({
             <div
                 role="tablist"
                 aria-label="Event management sections"
-                className="mt-8 grid grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface p-1.5 sm:grid-cols-4"
+                className={cn(
+                    'mt-8 grid grid-cols-2 gap-1.5 rounded-2xl border border-line bg-surface p-1.5',
+                    canManageEvent && 'sm:grid-cols-4',
+                )}
             >
                 {(
                     [
@@ -686,41 +712,43 @@ export default function EventShow({
                             showZero: false,
                         },
                     ] as const
-                ).map((item) => {
-                    const Icon = item.icon;
-                    const selected = activeTab === item.id;
-                    return (
-                        <button
-                            key={item.id}
-                            ref={(node) => {
-                                tabRefs.current[item.id] = node;
-                            }}
-                            id={`event-tab-${item.id}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={selected}
-                            aria-controls={`event-panel-${item.id}`}
-                            tabIndex={selected ? 0 : -1}
-                            onClick={() => selectTab(item.id)}
-                            onKeyDown={(e) => handleTabKeyDown(e, item.id)}
-                            className={cn(
-                                'flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors',
-                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
-                                selected
-                                    ? 'bg-surface-elevated text-ink ring-1 ring-line-strong'
-                                    : 'text-ink-muted hover:text-ink',
-                            )}
-                        >
-                            <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                            <span className="truncate">{item.label}</span>
-                            {(item.showZero || item.badgeCount > 0) && (
-                                <Badge tone={item.badgeTone} mono>
-                                    {item.badgeCount}
-                                </Badge>
-                            )}
-                        </button>
-                    );
-                })}
+                )
+                    .filter((item) => visibleTabs.includes(item.id))
+                    .map((item) => {
+                        const Icon = item.icon;
+                        const selected = activeTab === item.id;
+                        return (
+                            <button
+                                key={item.id}
+                                ref={(node) => {
+                                    tabRefs.current[item.id] = node;
+                                }}
+                                id={`event-tab-${item.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                aria-controls={`event-panel-${item.id}`}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => selectTab(item.id)}
+                                onKeyDown={(e) => handleTabKeyDown(e, item.id)}
+                                className={cn(
+                                    'flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors',
+                                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/60',
+                                    selected
+                                        ? 'bg-surface-elevated text-ink ring-1 ring-line-strong'
+                                        : 'text-ink-muted hover:text-ink',
+                                )}
+                            >
+                                <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate">{item.label}</span>
+                                {(item.showZero || item.badgeCount > 0) && (
+                                    <Badge tone={item.badgeTone} mono>
+                                        {item.badgeCount}
+                                    </Badge>
+                                )}
+                            </button>
+                        );
+                    })}
             </div>
 
             {activeTab === 'operations' && (
@@ -1168,24 +1196,28 @@ export default function EventShow({
                                                                 {attendee.transfer_count}× moved
                                                             </Badge>
                                                         )}
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="xs"
-                                                            onClick={() => openEditAttendee(attendee)}
-                                                        >
-                                                            <Pencil className="h-3 w-3" />
-                                                            <span>Edit</span>
-                                                        </Button>
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="xs"
-                                                            onClick={() => openTransferAttendee(attendee)}
-                                                        >
-                                                            <ArrowRightLeft className="h-3 w-3" />
-                                                            <span>Transfer</span>
-                                                        </Button>
+                                                        {canManageEvent && (
+                                                            <>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="xs"
+                                                                    onClick={() => openEditAttendee(attendee)}
+                                                                >
+                                                                    <Pencil className="h-3 w-3" />
+                                                                    <span>Edit</span>
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="xs"
+                                                                    onClick={() => openTransferAttendee(attendee)}
+                                                                >
+                                                                    <ArrowRightLeft className="h-3 w-3" />
+                                                                    <span>Transfer</span>
+                                                                </Button>
+                                                            </>
+                                                        )}
                                                     </div>
                                                 )}
                                             </div>
@@ -1283,12 +1315,15 @@ export default function EventShow({
                         </div>
                     </div>
 
-                    <EventSessionsPanel event={event} tiers={tiers} sessions={sessions} locale={locale} />
+                    {canManageEvent && (
+                        <EventSessionsPanel event={event} tiers={tiers} sessions={sessions} locale={locale} />
+                    )}
                     <BulkBatchesPanel event={event} tiers={tiers} batches={bulkBatches} locale={locale} />
+                    {canManageTeam && <EventTeamPanel eventSlug={event.slug} members={members} />}
                 </div>
             )}
 
-            {activeTab === 'checkout' && (
+            {canManageEvent && activeTab === 'checkout' && (
                 <div role="tabpanel" id="event-panel-checkout" aria-labelledby="event-tab-checkout" className="mt-6">
                     <PromoCodesPanel event={event} tiers={tiers} promoCodes={promoCodes} locale={locale} />
 
@@ -1302,7 +1337,7 @@ export default function EventShow({
                 </div>
             )}
 
-            {activeTab === 'audience' && (
+            {canManageEvent && activeTab === 'audience' && (
                 <div role="tabpanel" id="event-panel-audience" aria-labelledby="event-tab-audience">
                     <WaitlistAndBroadcastPanel
                         event={event}
@@ -1343,12 +1378,14 @@ export default function EventShow({
                         />
                     )}
 
-                    <OrganizerWebhooksPanel
-                        event={event}
-                        endpoints={webhookEndpoints}
-                        deliveries={webhookDeliveries}
-                        locale={locale}
-                    />
+                    {canManageEvent && (
+                        <OrganizerWebhooksPanel
+                            event={event}
+                            endpoints={webhookEndpoints}
+                            deliveries={webhookDeliveries}
+                            locale={locale}
+                        />
+                    )}
                 </div>
             )}
 

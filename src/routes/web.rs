@@ -7,13 +7,13 @@ use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, bulk_batch_imports, bulk_batch_invoices,
     bulk_batch_payments, bulk_batch_voids, bulk_batches, bulk_claims, check_ins, comp_orders, confirm_passwords,
     dashboard, dashboard_ticket_transfers, dashboard_tickets, email_verifications, event_addons, event_broadcasts,
-    event_cover_images, event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events,
-    hitpay_checkouts, locales, media, order_approvals, order_calendars, order_cancellations, order_invoices,
-    order_payments, order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids,
-    orders, organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes,
-    social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers,
-    tier_unlocks, toyyibpay_checkouts, two_factor, waitlists, wallet_passes, web_manifests, webhook_deliveries,
-    webhook_endpoints, webhook_tests,
+    event_cover_images, event_duplications, event_members, event_payment_qrs, event_questions, event_series,
+    event_sessions, events, hitpay_checkouts, locales, media, order_approvals, order_calendars, order_cancellations,
+    order_invoices, order_payments, order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets,
+    order_voids, orders, organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings,
+    promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries,
+    ticket_transfers, tier_unlocks, toyyibpay_checkouts, two_factor, waitlists, wallet_passes, web_manifests,
+    webhook_deliveries, webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -190,6 +190,15 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard/events/{event}/edit", events::edit);
         route.put("/dashboard/events/{event}", events::update);
         route.delete("/dashboard/events/{event}", events::destroy);
+        route.post("/dashboard/events/{event}/members", event_members::store);
+        route.patch(
+            "/dashboard/events/{event}/members/{event_member}",
+            event_members::update,
+        );
+        route.delete(
+            "/dashboard/events/{event}/members/{event_member}",
+            event_members::destroy,
+        );
         route.post("/dashboard/events/{event}/cover-image", event_cover_images::store);
         route.delete("/dashboard/events/{event}/cover-image", event_cover_images::destroy);
         route.post("/dashboard/events/{event}/payment-qr", event_payment_qrs::store);

@@ -36,7 +36,7 @@ pub async fn show(
 
     if !request.has_valid_signature() {
         match auth.user().await? {
-            Some(user) => user.authorize(EventPolicy::manage, &event).await?,
+            Some(user) => user.authorize(EventPolicy::scan, &event).await?,
             None => return Err(laravel::abort(403)),
         }
     }

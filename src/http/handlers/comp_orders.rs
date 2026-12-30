@@ -26,7 +26,7 @@ pub async fn store(
     event: Event,
     Valid(form): Valid<StoreCompOrder>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let result = orders::issue_comp_order(CompOrderRequest {
         event_id: event.id,

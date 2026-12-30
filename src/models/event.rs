@@ -4,7 +4,8 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::{
-    EventBroadcast, EventQuestion, Order, PromoCode, Ticket, TicketTier, User, WaitlistEntry, WebhookEndpoint,
+    EventBroadcast, EventMember, EventMemberRole, EventQuestion, Order, PromoCode, Ticket, TicketTier, User,
+    WaitlistEntry, WebhookEndpoint,
 };
 
 #[model(route_key = "slug")]
@@ -125,26 +126,78 @@ pub struct EventPolicy;
 
 #[policy]
 impl EventPolicy {
-    pub fn manage(user: &User, event: &Event) -> Access {
+    pub async fn manage_team(user: &User, event: &Event) -> laravel::Result<Access> {
         if Self::owns_or_admin(user, event) {
-            Access::allow()
+            Ok(Access::allow())
         } else {
-            Access::deny("Only the event organizer can manage this event.")
+            Ok(Access::deny("Only the event owner can manage team members."))
         }
     }
 
-    pub fn scan(user: &User, event: &Event) -> Access {
+    pub async fn delete(user: &User, event: &Event) -> laravel::Result<Access> {
         if Self::owns_or_admin(user, event) {
-            Access::allow()
+            Ok(Access::allow())
         } else {
-            Access::deny("Only the organizer or a signed volunteer scanner link can check in tickets.")
+            Ok(Access::deny("Only the event owner can delete this event."))
+        }
+    }
+
+    pub async fn manage(user: &User, event: &Event) -> laravel::Result<Access> {
+        if Self::owns_or_admin(user, event)
+            || matches!(
+                Self::member_role(user, event).await?,
+                Some(role) if role.can_manage_event()
+            )
+        {
+            Ok(Access::allow())
+        } else {
+            Ok(Access::deny("Only the event organizer can manage this event."))
+        }
+    }
+
+    pub async fn manage_finance(user: &User, event: &Event) -> laravel::Result<Access> {
+        if Self::owns_or_admin(user, event)
+            || matches!(
+                Self::member_role(user, event).await?,
+                Some(role) if role.can_manage_finance()
+            )
+        {
+            Ok(Access::allow())
+        } else {
+            Ok(Access::deny(
+                "Only the organizer or finance team can access orders and invoices.",
+            ))
+        }
+    }
+
+    pub async fn scan(user: &User, event: &Event) -> laravel::Result<Access> {
+        if Self::owns_or_admin(user, event)
+            || matches!(
+                Self::member_role(user, event).await?,
+                Some(role) if role.can_scan()
+            )
+        {
+            Ok(Access::allow())
+        } else {
+            Ok(Access::deny(
+                "Only the organizer or a signed volunteer scanner link can check in tickets.",
+            ))
         }
     }
 }
 
 impl EventPolicy {
-    fn owns_or_admin(user: &User, event: &Event) -> bool {
+    pub fn owns_or_admin(user: &User, event: &Event) -> bool {
         user.is_admin || event.user_id == Some(user.id)
+    }
+
+    pub async fn member_role(user: &User, event: &Event) -> laravel::Result<Option<EventMemberRole>> {
+        let role = EventMember::query()
+            .filter(EventMember::event_id.eq(event.id) & EventMember::user_id.eq(user.id))
+            .first()
+            .await?
+            .map(|member| member.role);
+        Ok(role)
     }
 }
 
