@@ -38,7 +38,6 @@ jobs:
 
     security-tests:
         name: Security Regression Suite
-        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
         env:
             CARGO_TERM_COLOR: always

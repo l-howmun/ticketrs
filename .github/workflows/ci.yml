@@ -53,7 +53,7 @@ jobs:
               run: cargo test
 
     rust-postgres:
-        name: Rust (PostgreSQL)
+        name: Rust
         runs-on: ubuntu-latest
         services:
             postgres:
