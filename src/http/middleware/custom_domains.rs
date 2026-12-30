@@ -20,7 +20,10 @@ pub async fn trust_organizer_hosts(
         return Ok(next.run(request).await);
     }
 
-    if custom_domains::resolve_organizer(&request, &ticketing).await?.is_some() {
+    if custom_domains::resolve_domain_owner(&request, &ticketing)
+        .await?
+        .is_some()
+    {
         return Ok(next.run(request).await);
     }
 

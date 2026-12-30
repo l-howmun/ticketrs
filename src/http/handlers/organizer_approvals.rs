@@ -28,6 +28,7 @@ pub async fn store(
 
     let is_approved_organizer = form.approved;
     update!(organizer { is_approved_organizer }).await?;
+    crate::support::custom_domains::forget_domain(organizer.organizer_custom_domain.as_deref()).await;
 
     let message = if is_approved_organizer {
         format!("Approved {} to publish events.", organizer.name)

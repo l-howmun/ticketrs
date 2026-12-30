@@ -423,3 +423,65 @@ async fn production_host_trust_allows_primary_and_approved_domains_and_rejects_u
 
     Ok(())
 }
+
+#[laravel::test]
+async fn custom_domain_cache_populates_and_invalidates_on_profile_and_approval_changes(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let organizer = create!(User::factory() {
+        name: "Cache Guild".to_owned(),
+        organizer_handle: Some("cache-guild".to_owned()),
+        organizer_custom_domain: Some("old.guild.org".to_owned()),
+        is_approved_organizer: true,
+    })
+    .await?;
+
+    // Warm cache for old domain.
+    app.get("/")
+        .header("host", "old.guild.org")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Organizers/Show");
+    let old_key = app::support::custom_domains::cache_key("old.guild.org");
+    assert!(laravel::cache::has(&old_key).await?);
+
+    // Changing the domain invalidates the old entry and serves the new domain immediately.
+    app.put("/dashboard/account/profile")
+        .acting_as(&organizer)
+        .json(json!({
+            "name": organizer.name,
+            "email": organizer.email,
+            "organizer_handle": "cache-guild",
+            "organizer_custom_domain": "new.guild.org",
+        }))
+        .await
+        .assert_redirect();
+    assert!(!laravel::cache::has(&old_key).await?);
+
+    app.get("/")
+        .header("host", "old.guild.org")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Events/Index");
+    app.get("/")
+        .header("host", "new.guild.org")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Organizers/Show");
+    let new_key = app::support::custom_domains::cache_key("new.guild.org");
+    assert!(laravel::cache::has(&new_key).await?);
+
+    // Admin revoking approval invalidates the domain cache immediately.
+    app.post(format!("/dashboard/admin/organizers/{}/approval", organizer.id))
+        .acting_as(&admin)
+        .json(json!({ "approved": false }))
+        .await
+        .assert_redirect();
+    assert!(!laravel::cache::has(&new_key).await?);
+
+    Ok(())
+}
