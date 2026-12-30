@@ -75,6 +75,7 @@ pub fn configure() -> ApplicationBuilder {
             }
 
             middleware.remove::<laravel::http::middleware::TrustHosts>();
+            middleware.remove::<laravel::http::middleware::SecurityHeaders>();
             middleware.prepend(trust_organizer_hosts);
             middleware.append(web_security_headers);
 

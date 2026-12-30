@@ -178,6 +178,7 @@ interface Props {
     links: {
         signedScannerUrl: string;
         publicEventUrl: string;
+        embedUrl?: string;
         webhookUrl: string | null;
         csvExportUrl: string;
         ordersCsvUrl?: string;
@@ -1333,6 +1334,62 @@ export default function EventShow({
 
                     <div className="mt-6">
                         <RegistrationQuestionsEditor eventSlug={event.slug} questions={questions} />
+                    </div>
+
+                    <div className="mt-6">
+                        {(() => {
+                            const fallbackEmbedUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/embed/events/${event.slug}`;
+                            const embedUrl = links.embedUrl ?? fallbackEmbedUrl;
+                            const safeTitle = event.title
+                                .replace(/&/g, '&amp;')
+                                .replace(/"/g, '&quot;')
+                                .replace(/</g, '&lt;')
+                                .replace(/>/g, '&gt;');
+                            const embedSnippet = `<iframe src="${embedUrl}" title="${safeTitle}" width="100%" height="560" style="border:0;border-radius:16px" loading="lazy"></iframe>`;
+
+                            return (
+                                <Card padding="md" className="p-5">
+                                    <div className="flex flex-wrap items-start justify-between gap-3">
+                                        <div className="space-y-1">
+                                            <SectionLabel>Embed Ticket Widget</SectionLabel>
+                                            <p className="text-xs text-ink-muted">
+                                                Paste this snippet on your club website or blog to show live ticket
+                                                tiers and link directly to checkout.
+                                            </p>
+                                            {!event.published && (
+                                                <p className="text-xs text-warning-soft">
+                                                    This event is currently a draft — the widget returns 404 until
+                                                    published.
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <CopyButton
+                                                value={embedSnippet}
+                                                label="Copy Embed Code"
+                                                copiedLabel="Copied!"
+                                                ariaLabel={`Copy embed iframe snippet for ${event.title}`}
+                                                variant="secondary"
+                                                size="sm"
+                                            />
+                                            <ButtonAnchor
+                                                href={embedUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                variant="subtle"
+                                                size="sm"
+                                            >
+                                                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                                <span>Preview</span>
+                                            </ButtonAnchor>
+                                        </div>
+                                    </div>
+                                    <pre className="mt-3 overflow-x-auto rounded-xl border border-line bg-surface-inset p-3 font-mono text-[11px] leading-relaxed text-ink-secondary">
+                                        <code>{embedSnippet}</code>
+                                    </pre>
+                                </Card>
+                            );
+                        })()}
                     </div>
                 </div>
             )}

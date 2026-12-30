@@ -7,13 +7,13 @@ use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, bulk_batch_imports, bulk_batch_invoices,
     bulk_batch_payments, bulk_batch_voids, bulk_batches, bulk_claims, check_ins, comp_orders, confirm_passwords,
     dashboard, dashboard_ticket_transfers, dashboard_tickets, email_verifications, event_addons, event_broadcasts,
-    event_cover_images, event_duplications, event_members, event_payment_qrs, event_questions, event_series,
-    event_sessions, events, hitpay_checkouts, locales, media, order_approvals, order_calendars, order_cancellations,
-    order_invoices, order_payments, order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets,
-    order_voids, orders, organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings,
-    promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries,
-    ticket_transfers, tier_unlocks, toyyibpay_checkouts, two_factor, waitlists, wallet_passes, web_manifests,
-    webhook_deliveries, webhook_endpoints, webhook_tests,
+    event_cover_images, event_duplications, event_embeds, event_members, event_payment_qrs, event_questions,
+    event_series, event_sessions, events, hitpay_checkouts, locales, media, order_approvals, order_calendars,
+    order_cancellations, order_invoices, order_payments, order_receipts, order_refund_resolutions,
+    order_ticket_transfers, order_tickets, order_voids, orders, organizer_approvals, organizer_profiles, passwords,
+    payment_qr_images, payment_settings, promo_codes, social, stripe_checkouts, ticket_calendars, ticket_check_ins,
+    ticket_passes, ticket_recoveries, ticket_transfers, tier_unlocks, toyyibpay_checkouts, two_factor, waitlists,
+    wallet_passes, web_manifests, webhook_deliveries, webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -25,6 +25,7 @@ pub fn routes(route: &mut Router) {
     route.get("/manifest.webmanifest", web_manifests::show);
     route.get("/o/{handle}", organizer_profiles::show);
     route.get("/events/{event}", events::show);
+    route.get("/embed/events/{event}", event_embeds::show);
     route.get("/media/{folder}/{filename}", media::show);
     route.get("/claim/{token}", bulk_claims::show);
     route

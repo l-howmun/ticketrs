@@ -1006,6 +1006,7 @@ pub async fn show(
             links => json!({
                 "signedScannerUrl": signed_scanner_url,
                 "publicEventUrl": public_event_url,
+                "embedUrl": url::to(&format!("/embed/events/{}", event.slug)),
                 "webhookUrl": if can_manage_event { webhook_url } else { None },
                 "csvExportUrl": format!("/dashboard/events/{}/attendees.csv", event.slug),
                 "ordersCsvUrl": format!("/dashboard/events/{}/orders.csv", event.slug),
