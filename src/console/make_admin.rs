@@ -25,6 +25,7 @@ async fn make_admin(
 
     let is_admin = !revoke;
     update!(user { is_admin }).await?;
+    crate::support::custom_domains::forget_domain(user.organizer_custom_domain.as_deref()).await;
 
     if is_admin {
         console.success(format!("`{email}` is now an admin."));

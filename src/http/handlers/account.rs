@@ -87,6 +87,7 @@ pub async fn update_profile(
 ) -> laravel::Result<Redirect> {
     let email = form.email.trim().to_lowercase();
     let email_changed = email != user.email.to_lowercase();
+    let previous_domain = user.organizer_custom_domain.clone();
 
     let organizer_handle = match form
         .organizer_handle
@@ -285,6 +286,9 @@ pub async fn update_profile(
             return Err(err);
         }
     }
+
+    custom_domains::forget_domain(previous_domain.as_deref()).await;
+    custom_domains::forget_domain(organizer_custom_domain.as_deref()).await;
 
     inertia::flash("toast", "Account profile updated.")?;
 

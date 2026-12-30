@@ -27,6 +27,7 @@ async fn approve_user(
 
     let is_approved_organizer = !revoke;
     update!(user { is_approved_organizer }).await?;
+    crate::support::custom_domains::forget_domain(user.organizer_custom_domain.as_deref()).await;
 
     if is_approved_organizer {
         console.success(format!("`{email}` is now approved to publish events."));
