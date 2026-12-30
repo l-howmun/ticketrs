@@ -38,11 +38,13 @@ jobs:
 
     security-tests:
         name: Security Regression Suite
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            RUSTFLAGS: -C link-arg=-fuse-ld=mold
             APP_KEY: base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=
             DB_CONNECTION: sqlite
             DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
@@ -51,8 +53,12 @@ jobs:
 
             - uses: dtolnay/rust-toolchain@stable
 
+            - name: Install mold linker
+              run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mold
+
             - uses: Swatinem/rust-cache@v2
               with:
+                  shared-key: rust-ci
                   cache-on-failure: true
 
             - name: Ensure SQLite storage directory exists

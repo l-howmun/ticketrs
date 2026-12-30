@@ -13,8 +13,47 @@ concurrency:
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-    rust:
-        name: Rust
+    rust-sqlite:
+        name: Rust (SQLite WAL & Lint)
+        runs-on: ubuntu-latest
+        env:
+            CARGO_TERM_COLOR: always
+            CARGO_INCREMENTAL: 0
+            # Override .cargo/config.toml's shared local build-dir for rust-cache...
+            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            RUSTFLAGS: -C link-arg=-fuse-ld=mold
+            APP_KEY: base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=
+            DB_CONNECTION: sqlite
+            DATABASE_URL: sqlite://storage/app/ticketrs.sqlite?mode=rwc&journal_mode=wal&synchronous=normal&busy_timeout=5000
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: dtolnay/rust-toolchain@stable
+              with:
+                  components: rustfmt, clippy
+
+            - name: Install mold linker
+              run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mold
+
+            - name: Check formatting
+              run: cargo fmt --check
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  shared-key: rust-ci
+                  cache-on-failure: true
+
+            - name: Lint
+              run: cargo clippy --all-targets -- -D warnings
+
+            - name: Ensure SQLite storage directory exists
+              run: mkdir -p storage/app
+
+            - name: Test (SQLite WAL)
+              run: cargo test
+
+    rust-postgres:
+        name: Rust (PostgreSQL)
         runs-on: ubuntu-latest
         services:
             postgres:
@@ -34,6 +73,7 @@ jobs:
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            RUSTFLAGS: -C link-arg=-fuse-ld=mold
             APP_KEY: base64:uPSWlvNoinPzWHKYxSLysQ+9qlcea6bz99588PqO3IY=
             DB_CONNECTION: postgres
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
@@ -41,20 +81,16 @@ jobs:
             - uses: actions/checkout@v7
 
             - uses: dtolnay/rust-toolchain@stable
-              with:
-                  components: rustfmt, clippy
 
-            - name: Check formatting
-              run: cargo fmt --check
+            - name: Install mold linker
+              run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends mold
 
             - uses: Swatinem/rust-cache@v2
               with:
+                  shared-key: rust-ci
                   cache-on-failure: true
 
-            - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
-
-            - name: Test
+            - name: Test (PostgreSQL)
               run: cargo test
 
     frontend:
