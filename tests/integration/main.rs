@@ -25,6 +25,7 @@ mod ticket_emails;
 mod ticket_transfers;
 mod ticketing;
 mod tier_windows_and_capacity;
+mod two_factor_and_verification;
 mod waitlist_and_broadcasts;
 mod wallet_passes;
 mod welcome;

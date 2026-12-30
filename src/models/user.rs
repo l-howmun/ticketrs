@@ -1,5 +1,5 @@
 use laravel::auth::social::Provider;
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken, TwoFactorCredentials};
 use laravel::crypt::Encrypted;
 use laravel::hash::PasswordHash;
 use laravel::http::client::reqwest;
@@ -33,7 +33,7 @@ const RESERVED_ORGANIZER_HANDLES: &[&str] = &[
 ];
 
 #[model]
-#[derive(Authenticatable)]
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: i64,
     pub name: String,
@@ -43,6 +43,8 @@ pub struct User {
     pub password: Option<PasswordHash>,
     #[serde(skip)]
     pub remember_token: Option<RememberToken>,
+    #[serde(skip)]
+    pub two_factor: Option<Encrypted<TwoFactorCredentials>>,
     pub provider: Option<Provider>,
     pub provider_id: Option<String>,
     pub avatar: Option<String>,
@@ -237,6 +239,7 @@ impl UserFactory {
             email: fake.unique().email(),
             email_verified_at: laravel::now(),
             password: "password",
+            two_factor: None::<Encrypted<TwoFactorCredentials>>,
             provider: None::<Provider>,
             provider_id: None::<String>,
             avatar: None::<String>,

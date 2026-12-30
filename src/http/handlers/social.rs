@@ -34,7 +34,7 @@ pub async fn callback(
         ));
     };
 
-    auth.login(&user).remember(true).await?;
+    auth.login(&user).remember(true).with_two_factor().await?;
     let toast = if user.can_publish_events(&ticketing) {
         format!("Signed in as {}.", user.name)
     } else {

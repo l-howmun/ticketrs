@@ -1,4 +1,4 @@
-use laravel::auth::Auth;
+use laravel::auth::{Auth, EmailVerification};
 use laravel::config::Section;
 use laravel::db;
 use laravel::hash::Password;
@@ -79,6 +79,7 @@ pub async fn show_register(ticketing: Section<Ticketing>) -> laravel::Result<Pag
 pub async fn register(
     ticketing: Section<Ticketing>,
     auth: Auth<User>,
+    verification: EmailVerification<User>,
     Valid(form): Valid<RegisterInput>,
 ) -> laravel::Result<Redirect> {
     laravel::abort_unless(ticketing.allow_registration, 403)?;
@@ -101,11 +102,12 @@ pub async fn register(
     .await?;
 
     auth.login(&user).remember(true).await?;
+    verification.send_link(&user).await?;
 
     let toast = if user.can_publish_events(&ticketing) {
-        "Organizer account created! You're ready to host events."
+        "Organizer account created! Check your email to verify your address."
     } else {
-        "Account created! You can prepare draft events now — publishing unlocks once an admin approves your organizer account."
+        "Account created! Check your email to verify your address — publishing unlocks once an admin approves your organizer account."
     };
     inertia::flash("toast", toast)?;
 

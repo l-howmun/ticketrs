@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { Lock } from 'lucide-react';
 import type { FormEvent } from 'react';
 
-import { Button, ButtonLink, Card, Field, Input, PasswordInput } from '../../components/ui';
+import { Banner, Button, ButtonLink, Card, Field, Input, PasswordInput } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { SharedPageProps } from '../../types/ticketing';
 
@@ -38,6 +38,12 @@ export default function Login() {
                         Create events, approve manual QR transfers, export attendees, and share volunteer door-scanner
                         links.
                     </p>
+
+                    {props.status && (
+                        <Banner tone="warning" role="status" className="mt-4">
+                            {props.status}
+                        </Banner>
+                    )}
 
                     {socialProviders.length > 0 && (
                         <div className="mt-6 space-y-2.5">
