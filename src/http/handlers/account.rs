@@ -1,5 +1,5 @@
-use laravel::auth::Authenticated;
 use laravel::auth::social::Provider;
+use laravel::auth::{Authenticated, EmailVerification, MustVerifyEmail};
 use laravel::config::Section;
 use laravel::db;
 use laravel::hash::{self, Password};
@@ -61,6 +61,8 @@ pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<T
             profile => json!({
                 "name": user.name,
                 "email": user.email,
+                "emailVerified": user.has_verified_email(),
+                "twoFactorEnabled": user.has_two_factor(),
                 "hasPassword": user.password.is_some(),
                 "provider": user.provider,
                 "isAdmin": user.is_admin,
@@ -83,6 +85,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>, ticketing: Section<T
 
 pub async fn update_profile(
     Authenticated(mut user): Authenticated<User>,
+    verification: EmailVerification<User>,
     Valid(form): Valid<UpdateProfileInput>,
 ) -> laravel::Result<Redirect> {
     let email = form.email.trim().to_lowercase();
@@ -290,7 +293,15 @@ pub async fn update_profile(
     custom_domains::forget_domain(previous_domain.as_deref()).await;
     custom_domains::forget_domain(organizer_custom_domain.as_deref()).await;
 
-    inertia::flash("toast", "Account profile updated.")?;
+    if email_changed {
+        verification.send_link(&user).await?;
+        inertia::flash(
+            "toast",
+            "Account profile updated. Check your new email address to verify it.",
+        )?;
+    } else {
+        inertia::flash("toast", "Account profile updated.")?;
+    }
 
     Ok(redirect!(edit))
 }

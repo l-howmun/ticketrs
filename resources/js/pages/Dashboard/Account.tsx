@@ -1,8 +1,18 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, ExternalLink, KeyRound, Palette, RotateCcw, ShieldCheck, UserCog } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { ArrowLeft, ExternalLink, KeyRound, MailCheck, Palette, RotateCcw, ShieldCheck, UserCog } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 
-import { Badge, Button, Card, Field, Input, PasswordInput, SectionLabel, Textarea } from '../../components/ui';
+import {
+    Badge,
+    Button,
+    ButtonLink,
+    Card,
+    Field,
+    Input,
+    PasswordInput,
+    SectionLabel,
+    Textarea,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { BRAND_COLOR_PRESETS, getBrandInkColor, normalizeHexColor, type SharedPageProps } from '../../types/ticketing';
 
@@ -10,6 +20,8 @@ interface Props {
     profile: {
         name: string;
         email: string;
+        emailVerified?: boolean;
+        twoFactorEnabled?: boolean;
         hasPassword: boolean;
         provider: string | null;
         isAdmin: boolean;
@@ -33,6 +45,21 @@ export default function Account({ profile, primaryHost = '' }: Props) {
     const siteName = props.site?.name ?? 'TicketRS';
     const siteBrandColor = normalizeHexColor(props.site?.brandColor) ?? '#10b981';
     const canPublish = profile.canPublishEvents ?? true;
+    const emailVerified = profile.emailVerified ?? false;
+    const twoFactorEnabled = profile.twoFactorEnabled ?? false;
+    const [resendingVerification, setResendingVerification] = useState(false);
+
+    function resendVerification() {
+        router.post(
+            '/verify-email',
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setResendingVerification(true),
+                onFinish: () => setResendingVerification(false),
+            },
+        );
+    }
 
     const profileForm = useForm({
         name: profile.name,
@@ -482,6 +509,62 @@ export default function Account({ profile, primaryHost = '' }: Props) {
                                 </Button>
                             </div>
                         </form>
+                    </Card>
+
+                    <Card padding="md">
+                        <div className="flex items-center gap-2">
+                            <ShieldCheck aria-hidden="true" className="h-4 w-4 text-brand-text" />
+                            <SectionLabel>Security &amp; Verification</SectionLabel>
+                        </div>
+
+                        <div className="mt-4 divide-y divide-line">
+                            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-medium text-ink">Email Verification</span>
+                                        <Badge tone={emailVerified ? 'success' : 'warning'}>
+                                            <MailCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                                            {emailVerified ? 'Verified' : 'Unverified'}
+                                        </Badge>
+                                    </div>
+                                    <p className="mt-1 text-xs text-ink-muted">
+                                        {emailVerified
+                                            ? 'Your account email address is confirmed.'
+                                            : 'Verify your email address so attendees and security notices reach you.'}
+                                    </p>
+                                </div>
+                                {!emailVerified && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        size="sm"
+                                        disabled={resendingVerification}
+                                        onClick={resendVerification}
+                                    >
+                                        {resendingVerification ? 'Sending...' : 'Resend Link'}
+                                    </Button>
+                                )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+                                <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-sm font-medium text-ink">Two-Factor Authentication</span>
+                                        <Badge tone={twoFactorEnabled ? 'success' : 'neutral'}>
+                                            {twoFactorEnabled ? 'Enabled' : 'Disabled'}
+                                        </Badge>
+                                    </div>
+                                    <p className="mt-1 text-xs text-ink-muted">
+                                        {profile.hasPassword
+                                            ? 'Protect your organizer console with an authenticator app and recovery codes.'
+                                            : 'Set a password below first to confirm changes to two-factor authentication.'}
+                                    </p>
+                                </div>
+                                <ButtonLink href="/dashboard/account/two-factor" variant="secondary" size="sm">
+                                    {twoFactorEnabled ? 'Manage 2FA' : 'Set Up 2FA'}
+                                </ButtonLink>
+                            </div>
+                        </div>
                     </Card>
 
                     <Card padding="md">

@@ -1,19 +1,19 @@
-use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequirePassword};
 use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 use laravel::rate_limit::Limit;
 
 use crate::http::handlers::{
     account, analytics_exports, attendee_exports, auth, billplz_checkouts, bulk_batch_imports, bulk_batch_invoices,
-    bulk_batch_payments, bulk_batch_voids, bulk_batches, bulk_claims, check_ins, comp_orders, dashboard,
-    dashboard_ticket_transfers, dashboard_tickets, event_addons, event_broadcasts, event_cover_images,
-    event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events, hitpay_checkouts,
-    locales, media, order_approvals, order_calendars, order_cancellations, order_invoices, order_payments,
-    order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids, orders,
-    organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes, social,
-    stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers,
-    tier_unlocks, toyyibpay_checkouts, waitlists, wallet_passes, web_manifests, webhook_deliveries, webhook_endpoints,
-    webhook_tests,
+    bulk_batch_payments, bulk_batch_voids, bulk_batches, bulk_claims, check_ins, comp_orders, confirm_passwords,
+    dashboard, dashboard_ticket_transfers, dashboard_tickets, email_verifications, event_addons, event_broadcasts,
+    event_cover_images, event_duplications, event_payment_qrs, event_questions, event_series, event_sessions, events,
+    hitpay_checkouts, locales, media, order_approvals, order_calendars, order_cancellations, order_invoices,
+    order_payments, order_receipts, order_refund_resolutions, order_ticket_transfers, order_tickets, order_voids,
+    orders, organizer_approvals, organizer_profiles, passwords, payment_qr_images, payment_settings, promo_codes,
+    social, stripe_checkouts, ticket_calendars, ticket_check_ins, ticket_passes, ticket_recoveries, ticket_transfers,
+    tier_unlocks, toyyibpay_checkouts, two_factor, waitlists, wallet_passes, web_manifests, webhook_deliveries,
+    webhook_endpoints, webhook_tests,
 };
 
 pub fn routes(route: &mut Router) {
@@ -126,6 +126,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route.post("/login", auth::login);
+        route.get("/two-factor-challenge", two_factor::show_challenge);
+        route.post("/two-factor-challenge", two_factor::challenge);
         route.get("/register", auth::show_register);
         route
             .post("/register", auth::register)
@@ -149,6 +151,27 @@ pub fn routes(route: &mut Router) {
     // Authenticated organizer routes
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::logout);
+        route.get("/confirm-password", confirm_passwords::show);
+        route
+            .post("/confirm-password", confirm_passwords::store)
+            .middleware(Throttle::per_minute(5).bucket("confirm_password"));
+        route.get("/verify-email", email_verifications::notice);
+        route
+            .post("/verify-email", email_verifications::resend)
+            .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+        route
+            .get("/verify-email/{id}/{hash}", email_verifications::verify)
+            .middleware(Throttle::per_minute(6).bucket("verification-verify"));
+        route.middleware(RequirePassword::default()).group(|route| {
+            route.get("/dashboard/account/two-factor", two_factor::show);
+            route.post("/dashboard/account/two-factor", two_factor::enable);
+            route.post("/dashboard/account/two-factor/confirm", two_factor::confirm);
+            route.post(
+                "/dashboard/account/two-factor/recovery-codes",
+                two_factor::regenerate_recovery_codes,
+            );
+            route.delete("/dashboard/account/two-factor", two_factor::disable);
+        });
         route.get("/dashboard", dashboard::index);
         route
             .post(
