@@ -1169,3 +1169,70 @@ async fn ipv6_rate_limits_and_network_holds_group_by_64_subnet(app: Application)
 
     Ok(())
 }
+
+#[laravel::test]
+async fn embed_widget_allows_framing_and_enforces_publish_and_custom_domain_isolation(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = create!(User::factory() {
+        organizer_handle: Some("embed-owner".to_owned()),
+        organizer_custom_domain: Some("tickets.owner-club.example".to_owned()),
+        is_approved_organizer: true,
+    })
+    .await?;
+    let other_organizer = create!(User::factory() {
+        organizer_handle: Some("embed-other".to_owned()),
+        organizer_custom_domain: Some("tickets.other-club.example".to_owned()),
+        is_approved_organizer: true,
+    })
+    .await?;
+
+    let published = create!(Event::factory().owned_by(&owner) {
+        published: true,
+    })
+    .await?;
+    let _tier = TicketTier::factory()
+        .for_(TicketTier::event, &published)
+        .with_capacity(20)
+        .create()
+        .await?;
+    let draft = create!(Event::factory().owned_by(&owner) {
+        published: false,
+    })
+    .await?;
+
+    let embed_response = app.get(format!("/embed/events/{}", published.slug)).await;
+    embed_response.assert_ok();
+    assert_eq!(embed_response.header("x-frame-options"), None);
+    assert_eq!(embed_response.header("x-content-type-options"), Some("nosniff"));
+    assert_eq!(
+        embed_response.header("content-security-policy"),
+        Some("object-src 'none'; base-uri 'none'")
+    );
+    assert_eq!(
+        embed_response.header("referrer-policy"),
+        Some("strict-origin-when-cross-origin")
+    );
+    embed_response.assert_inertia().component("Events/Embed");
+
+    // Unpublished events never render in the public embed widget, even for the owner.
+    app.get(format!("/embed/events/{}", draft.slug))
+        .await
+        .assert_not_found();
+    app.get(format!("/embed/events/{}", draft.slug))
+        .acting_as(&owner)
+        .await
+        .assert_not_found();
+
+    // Custom-domain tenant isolation applies to embed widgets.
+    app.get(format!("/embed/events/{}", published.slug))
+        .header("host", other_organizer.organizer_custom_domain.as_deref().unwrap())
+        .await
+        .assert_not_found();
+    app.get(format!("/embed/events/{}", published.slug))
+        .header("host", owner.organizer_custom_domain.as_deref().unwrap())
+        .await
+        .assert_ok();
+
+    Ok(())
+}

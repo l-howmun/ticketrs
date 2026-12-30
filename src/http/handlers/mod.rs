@@ -25,6 +25,7 @@ pub mod event_addons;
 pub mod event_broadcasts;
 pub mod event_cover_images;
 pub mod event_duplications;
+pub mod event_embeds;
 pub mod event_members;
 pub mod event_payment_qrs;
 pub mod event_questions;
