@@ -88,6 +88,7 @@ pub struct BulkBatchView {
     pub claims_enabled: bool,
     pub claim_url: String,
     pub invoice_url: String,
+    pub invoice_pdf_url: String,
     pub created_at: String,
 }
 
@@ -98,6 +99,7 @@ impl BulkBatchView {
         order_reference: String,
         claim_url: String,
         invoice_url: String,
+        invoice_pdf_url: String,
     ) -> Self {
         let remaining_claims = batch.remaining_claims();
         Self {
@@ -126,6 +128,7 @@ impl BulkBatchView {
             claims_enabled: batch.claims_enabled,
             claim_url,
             invoice_url,
+            invoice_pdf_url,
             created_at: batch.created_at.to_string(),
         }
     }

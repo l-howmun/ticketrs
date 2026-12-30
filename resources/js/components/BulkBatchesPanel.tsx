@@ -1,5 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
-import { Building2, ExternalLink, FileSpreadsheet, Pause, Play, Plus, Ban, CheckCircle2 } from 'lucide-react';
+import { Building2, Download, ExternalLink, FileSpreadsheet, Pause, Play, Plus, Ban, CheckCircle2 } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
 import {
@@ -415,6 +415,11 @@ export default function BulkBatchesPanel({ event, tiers, batches, locale }: Prop
                                         >
                                             <ExternalLink aria-hidden="true" className="h-3 w-3" />
                                             <span>Invoice</span>
+                                        </ButtonAnchor>
+
+                                        <ButtonAnchor href={batch.invoice_pdf_url} variant="subtle" size="xs">
+                                            <Download aria-hidden="true" className="h-3 w-3" />
+                                            <span>PDF</span>
                                         </ButtonAnchor>
 
                                         {batch.status === 'invoiced' && (

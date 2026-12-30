@@ -382,6 +382,7 @@ export interface BulkBatchRecord {
     claims_enabled: boolean;
     claim_url: string;
     invoice_url: string;
+    invoice_pdf_url: string;
     created_at: string;
 }
 

@@ -543,3 +543,45 @@ async fn account_billing_profile_validates_and_persists_invoice_prefix(app: Appl
 
     Ok(())
 }
+
+#[laravel::test]
+async fn pdf_invoice_localizes_labels_and_formats_timestamp_in_event_timezone(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let event = create!(Event::factory().owned_by(&owner) {
+        title: "Simposium Sistem KL".to_owned(),
+        currency: "MYR".to_owned(),
+        timezone: "Asia/Kuala_Lumpur".to_owned(),
+        published: true,
+    })
+    .await?;
+    let tier = create!(TicketTier::factory().for_(TicketTier::event, &event) {
+        name: "Pas Umum".to_owned(),
+        price_sen: 8000_i64,
+    })
+    .await?;
+    let paid_order = create!(Order::factory() {
+        event: &event,
+        ticket_tier: &tier,
+        buyer_name: "Siti Aminah".to_owned(),
+        buyer_email: "siti@example.my".to_owned(),
+        quantity: 1_i32,
+        unit_price_sen: 8000_i64,
+        total_sen: 8000_i64,
+        status: OrderStatus::Paid,
+        paid_at: Some(laravel::now().timestamp()),
+    })
+    .await?;
+
+    let signed_url = url::signed_route(order_invoices::show, &paid_order)?;
+    let res = app.get(&signed_url).header("accept-language", "ms-MY,ms;q=0.9").await;
+    res.assert_ok();
+    assert_eq!(res.header("content-type"), Some("application/pdf"));
+
+    let body = String::from_utf8_lossy(res.bytes());
+    assert!(body.contains("RESIT RASMI"));
+    assert!(body.contains("DIBAYAR"));
+    assert!(body.contains("JUMLAH DIBAYAR"));
+    assert!(body.contains("Asia/Kuala_Lumpur"));
+
+    Ok(())
+}
