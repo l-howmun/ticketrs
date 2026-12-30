@@ -173,6 +173,13 @@ pub struct StoreEvent {
     pub payment_instructions: Option<String>,
     #[validate(min_value(1), max_value(1000000))]
     pub max_capacity: Option<i32>,
+    #[validate(max_length(32))]
+    pub tax_label: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(0), max_value(5000))]
+    pub tax_rate_bps: i32,
+    #[serde(default)]
+    pub tax_inclusive: bool,
     #[serde(default = "default_true")]
     pub send_reminders: bool,
     pub published: Option<bool>,
@@ -184,6 +191,23 @@ pub struct StoreEvent {
 
 fn default_true() -> bool {
     true
+}
+
+fn normalize_tax_settings(
+    is_free: bool,
+    raw_label: Option<&str>,
+    raw_rate_bps: i32,
+    raw_inclusive: bool,
+) -> (Option<String>, i32, bool) {
+    if is_free || raw_rate_bps <= 0 {
+        return (None, 0, false);
+    }
+    let label = raw_label
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| "Tax".to_owned());
+    (Some(label), raw_rate_bps.clamp(0, 5000), raw_inclusive)
 }
 
 #[laravel::input]
@@ -241,6 +265,13 @@ pub struct UpdateEvent {
     pub payment_instructions: Option<String>,
     #[validate(min_value(1), max_value(1000000))]
     pub max_capacity: Option<i32>,
+    #[validate(max_length(32))]
+    pub tax_label: Option<String>,
+    #[serde(default)]
+    #[validate(min_value(0), max_value(5000))]
+    pub tax_rate_bps: i32,
+    #[serde(default)]
+    pub tax_inclusive: bool,
     #[serde(default = "default_true")]
     pub send_reminders: bool,
     #[serde(default)]
@@ -418,6 +449,13 @@ pub async fn store(
         None => None,
     };
 
+    let (tax_label, tax_rate_bps, tax_inclusive) = normalize_tax_settings(
+        form.is_free,
+        form.tax_label.as_deref(),
+        form.tax_rate_bps,
+        form.tax_inclusive,
+    );
+
     let event_result = db::transaction(async |_tx| {
         let event = create!(Event {
             user_id: Some(user.id),
@@ -446,6 +484,9 @@ pub async fn store(
             cover_image_path: cover_image_path.clone(),
             payment_qr_path: payment_qr_path.clone(),
             max_capacity: form.max_capacity,
+            tax_label: tax_label.clone(),
+            tax_rate_bps,
+            tax_inclusive,
             send_reminders: form.send_reminders,
             published,
         })
@@ -887,6 +928,13 @@ pub async fn update(
             return Err(errors.into());
         }
 
+        let (tax_label, tax_rate_bps, tax_inclusive) = normalize_tax_settings(
+            form.is_free,
+            form.tax_label.as_deref(),
+            form.tax_rate_bps,
+            form.tax_inclusive,
+        );
+
         update!(event {
             title: form.title.clone(),
             description: form.description.clone(),
@@ -902,6 +950,9 @@ pub async fn update(
             payment_reference: payment_reference.clone(),
             payment_instructions: payment_instructions.clone(),
             max_capacity: form.max_capacity,
+            tax_label: tax_label.clone(),
+            tax_rate_bps,
+            tax_inclusive,
             send_reminders: form.send_reminders,
             published: form.published,
         })

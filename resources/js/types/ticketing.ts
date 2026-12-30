@@ -96,6 +96,9 @@ export interface EventRecord {
     payment_reference: string | null;
     payment_instructions: string | null;
     max_capacity?: number | null;
+    tax_label?: string | null;
+    tax_rate_bps?: number;
+    tax_inclusive?: boolean;
     send_reminders?: boolean;
     published: boolean;
 }
@@ -341,6 +344,7 @@ export interface OrderRecord {
     promo_code: string | null;
     discount_sen: number;
     addons_total_sen?: number;
+    tax_sen?: number;
     total_sen: number;
     status: OrderStatus;
     hold_expires_at: string;
@@ -375,6 +379,7 @@ export interface BulkBatchRecord {
     claimed_count: number;
     remaining_claims: number;
     unit_price_sen: number;
+    tax_sen?: number;
     total_sen: number;
     status: BulkBatchStatus;
     due_at: string | null;
@@ -838,4 +843,34 @@ export function formatEventSchedule(
     }
 
     return `${startFormatted} – ${formatEventDate(endsAt, locale, timezone)}`;
+}
+
+export function computeTaxSen(
+    taxableSen: number,
+    rateBps: number,
+    inclusive: boolean,
+): { taxSen: number; totalSen: number } {
+    if (taxableSen <= 0 || rateBps <= 0) {
+        return { taxSen: 0, totalSen: Math.max(0, taxableSen) };
+    }
+    if (inclusive) {
+        const denom = 10_000 + rateBps;
+        const taxSen = Math.floor((taxableSen * rateBps + Math.floor(denom / 2)) / denom);
+        return { taxSen, totalSen: taxableSen };
+    }
+    const taxSen = Math.floor((taxableSen * rateBps + 5_000) / 10_000);
+    return { taxSen, totalSen: taxableSen + taxSen };
+}
+
+export function formatTaxPct(rateBps: number): string {
+    const clamped = Math.max(0, Math.round(rateBps));
+    const whole = Math.floor(clamped / 100);
+    const frac = clamped % 100;
+    if (frac === 0) {
+        return String(whole);
+    }
+    if (frac % 10 === 0) {
+        return `${whole}.${frac / 10}`;
+    }
+    return `${whole}.${String(frac).padStart(2, '0')}`;
 }

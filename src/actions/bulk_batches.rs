@@ -123,7 +123,7 @@ pub async fn create_batch(req: CreateBulkBatchRequest) -> Result<BulkBatch, Bulk
     if unit_price_sen < 0 {
         return Err(BulkBatchError::InvalidPrice);
     }
-    let total_sen = unit_price_sen
+    let subtotal_sen = unit_price_sen
         .checked_mul(i64::from(req.quantity))
         .ok_or(BulkBatchError::InvalidPrice)?;
 
@@ -140,6 +140,11 @@ pub async fn create_batch(req: CreateBulkBatchRequest) -> Result<BulkBatch, Bulk
             .await?;
 
         let current_event = Event::find_or_fail(req.event_id).await?;
+        let (tax_sen, total_sen) = if current_event.is_free {
+            (0_i64, subtotal_sen)
+        } else {
+            orders::compute_tax_sen(subtotal_sen, current_event.tax_rate_bps, current_event.tax_inclusive)
+        };
         if let Some(max_capacity) = current_event.max_capacity {
             let allocated = db::query!(
                 tx,
@@ -175,6 +180,7 @@ pub async fn create_batch(req: CreateBulkBatchRequest) -> Result<BulkBatch, Bulk
             buyer_email: req.contact_email.clone(),
             quantity: req.quantity,
             unit_price_sen,
+            tax_sen,
             total_sen,
             status: OrderStatus::Pending,
             hold_expires_at,
@@ -198,6 +204,7 @@ pub async fn create_batch(req: CreateBulkBatchRequest) -> Result<BulkBatch, Bulk
             quantity: req.quantity,
             claimed_count: 0_i32,
             unit_price_sen,
+            tax_sen,
             total_sen,
             status: BulkBatchStatus::Invoiced,
             due_at: req.due_at,

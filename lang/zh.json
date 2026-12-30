@@ -455,5 +455,7 @@
     "Sync :count": "同步 :count",
     "Refresh offline pass cache": "刷新离线票券缓存",
     "Refresh": "刷新",
-    "Install App": "安装应用"
+    "Install App": "安装应用",
+    ":label (:rate%)": ":label（:rate%）",
+    ":label (:rate%, included)": ":label（:rate%，已含）"
 }

@@ -33,9 +33,11 @@ import { Badge, Banner, Button, ButtonLink, Card, cn, Field, Input, SectionLabel
 import AppLayout from '../../layouts/AppLayout';
 import { useI18n } from '../../lib/i18n';
 import {
+    computeTaxSen,
     formatEventDate,
     formatEventSchedule,
     formatMoney,
+    formatTaxPct,
     type EventAddonRecord,
     type EventQuestion,
     type EventRecord,
@@ -227,7 +229,10 @@ export default function Show({
     );
     const appliedDiscountSen = previewMatchesSelection && promoPreview ? promoPreview.discount_sen : 0;
     const appliedPromoCode = previewMatchesSelection && promoPreview ? promoPreview.code : null;
-    const totalSen = Math.max(0, subtotalSen - appliedDiscountSen) + addonsTotalSen;
+    const preTaxTotalSen = Math.max(0, subtotalSen - appliedDiscountSen) + addonsTotalSen;
+    const { taxSen, totalSen } = event.is_free
+        ? { taxSen: 0, totalSen: 0 }
+        : computeTaxSen(preTaxTotalSen, event.tax_rate_bps ?? 0, Boolean(event.tax_inclusive));
 
     const previewPromo = useCallback(
         async (rawCode: string, tierId: number, qty: number, accessCodeOverride?: string) => {
@@ -1251,6 +1256,24 @@ export default function Show({
                                             <span>{t('Add-Ons')}</span>
                                             <span className="font-mono tabular-nums">
                                                 {formatMoney(addonsTotalSen, event.currency, locale, t('FREE'))}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {taxSen > 0 && (
+                                        <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
+                                            <span>
+                                                {event.tax_inclusive
+                                                    ? t(':label (:rate%, included)', {
+                                                          label: event.tax_label || 'Tax',
+                                                          rate: formatTaxPct(event.tax_rate_bps ?? 0),
+                                                      })
+                                                    : t(':label (:rate%)', {
+                                                          label: event.tax_label || 'Tax',
+                                                          rate: formatTaxPct(event.tax_rate_bps ?? 0),
+                                                      })}
+                                            </span>
+                                            <span className="font-mono tabular-nums">
+                                                {formatMoney(taxSen, event.currency, locale, t('FREE'))}
                                             </span>
                                         </div>
                                     )}

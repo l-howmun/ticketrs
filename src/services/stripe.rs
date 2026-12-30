@@ -161,33 +161,41 @@ pub async fn create_checkout_session(
     signed_order_url: &str,
 ) -> Result<CheckoutSession, CheckoutError> {
     let currency = event.currency.to_lowercase();
-    let (unit_amount, quantity, product_name) = if order.discount_sen > 0 || order.addons_total_sen > 0 {
-        let mut suffix = Vec::new();
-        if order.addons_total_sen > 0 {
-            suffix.push("+ Add-ons".to_owned());
-        }
-        if order.discount_sen > 0 {
-            let promo_label = order.promo_code.as_deref().unwrap_or("DISCOUNT");
-            suffix.push(format!("Promo: {promo_label}"));
-        }
-        (
-            order.total_sen.to_string(),
-            "1".to_owned(),
-            format!(
-                "{} — {} × {} ({})",
-                event.title,
-                tier.name,
-                order.quantity,
-                suffix.join(", ")
-            ),
-        )
-    } else {
-        (
-            order.unit_price_sen.to_string(),
-            order.quantity.to_string(),
-            format!("{} — {}", event.title, tier.name),
-        )
-    };
+    let (unit_amount, quantity, product_name) =
+        if order.discount_sen > 0 || order.addons_total_sen > 0 || order.tax_sen > 0 {
+            let mut suffix = Vec::new();
+            if order.addons_total_sen > 0 {
+                suffix.push("+ Add-ons".to_owned());
+            }
+            if order.discount_sen > 0 {
+                let promo_label = order.promo_code.as_deref().unwrap_or("DISCOUNT");
+                suffix.push(format!("Promo: {promo_label}"));
+            }
+            if order.tax_sen > 0 && !event.tax_inclusive {
+                suffix.push(format!("+ {}", event.effective_tax_label()));
+            }
+            (
+                order.total_sen.to_string(),
+                "1".to_owned(),
+                if suffix.is_empty() {
+                    format!("{} — {} × {}", event.title, tier.name, order.quantity)
+                } else {
+                    format!(
+                        "{} — {} × {} ({})",
+                        event.title,
+                        tier.name,
+                        order.quantity,
+                        suffix.join(", ")
+                    )
+                },
+            )
+        } else {
+            (
+                order.unit_price_sen.to_string(),
+                order.quantity.to_string(),
+                format!("{} — {}", event.title, tier.name),
+            )
+        };
     let idempotency_key = format!("ticketrs-checkout-{}", order.reference);
     let now_secs = laravel::now().timestamp().as_second();
     let hold_remaining = (order.hold_expires_at.as_second() - now_secs).max(0);

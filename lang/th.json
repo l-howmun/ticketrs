@@ -455,5 +455,7 @@
     "Sync :count": "ซิงก์ :count",
     "Refresh offline pass cache": "รีเฟรชแคชบัตรออฟไลน์",
     "Refresh": "รีเฟรช",
-    "Install App": "ติดตั้งแอป"
+    "Install App": "ติดตั้งแอป",
+    ":label (:rate%)": ":label (:rate%)",
+    ":label (:rate%, included)": ":label (:rate%, รวมแล้ว)"
 }

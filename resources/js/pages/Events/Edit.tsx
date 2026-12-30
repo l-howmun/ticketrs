@@ -112,6 +112,10 @@ export default function Edit({
         payment_reference: event.payment_reference ?? '',
         payment_instructions: event.payment_instructions ?? '',
         max_capacity: event.max_capacity != null ? String(event.max_capacity) : '',
+        tax_label: event.tax_label ?? '',
+        tax_rate_pct:
+            event.tax_rate_bps && event.tax_rate_bps > 0 ? String(Number((event.tax_rate_bps / 100).toFixed(2))) : '',
+        tax_inclusive: Boolean(event.tax_inclusive),
         send_reminders: event.send_reminders ?? true,
         published: event.published,
         cover_image: null,

@@ -231,6 +231,32 @@ pub fn render_order_invoice(
         y += 12.0;
     }
 
+    // Tax line item
+    if order.tax_sen > 0 {
+        let rate_pct = Event::format_tax_rate_pct(event.tax_rate_bps);
+        let label = if event.tax_inclusive {
+            lang::get!(
+                ":label (:rate%, included)",
+                label = event.effective_tax_label(),
+                rate = rate_pct
+            )
+        } else {
+            lang::get!(":label (:rate%)", label = event.effective_tax_label(), rate = rate_pct)
+        };
+        doc.draw_text(&label, MARGIN_X, y, PdfFont::Regular, 9.5, INK_MUTED);
+        doc.draw_text_right(
+            &format_amount(order.tax_sen, &event.currency),
+            CONTENT_RIGHT,
+            y,
+            PdfFont::Mono,
+            9.5,
+            INK_DARK,
+        );
+        y += 18.0;
+        doc.draw_line(MARGIN_X, CONTENT_RIGHT, y, BORDER_LIGHT, 0.5);
+        y += 12.0;
+    }
+
     // Totals summary box
     y += 10.0;
     draw_total_box(
@@ -475,15 +501,41 @@ pub fn render_bulk_batch_invoice(
     y = draw_line_items_header(&mut doc, y);
 
     let tier_desc = format!("{} - {}", event.title, tier.name);
+    let batch_subtotal_sen = batch.unit_price_sen * i64::from(batch.quantity);
     y = draw_line_item(
         &mut doc,
         y,
         &tier_desc,
         batch.quantity,
         batch.unit_price_sen,
-        batch.total_sen,
+        batch_subtotal_sen,
         &event.currency,
     );
+
+    if batch.tax_sen > 0 {
+        let rate_pct = Event::format_tax_rate_pct(event.tax_rate_bps);
+        let label = if event.tax_inclusive {
+            lang::get!(
+                ":label (:rate%, included)",
+                label = event.effective_tax_label(),
+                rate = rate_pct
+            )
+        } else {
+            lang::get!(":label (:rate%)", label = event.effective_tax_label(), rate = rate_pct)
+        };
+        doc.draw_text(&label, MARGIN_X, y, PdfFont::Regular, 9.5, INK_MUTED);
+        doc.draw_text_right(
+            &format_amount(batch.tax_sen, &event.currency),
+            CONTENT_RIGHT,
+            y,
+            PdfFont::Mono,
+            9.5,
+            INK_DARK,
+        );
+        y += 18.0;
+        doc.draw_line(MARGIN_X, CONTENT_RIGHT, y, BORDER_LIGHT, 0.5);
+        y += 12.0;
+    }
 
     y += 10.0;
     let total_label = if batch.status == BulkBatchStatus::Paid {

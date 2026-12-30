@@ -119,6 +119,7 @@ pub async fn show(
                 "quantity": batch.quantity,
                 "claimed_count": batch.claimed_count,
                 "unit_price_sen": batch.unit_price_sen,
+                "tax_sen": batch.tax_sen,
                 "total_sen": batch.total_sen,
                 "due_at": batch.due_at.map(|ts| ts.to_string()),
                 "paid_at": batch.paid_at.map(|ts| ts.to_string()),

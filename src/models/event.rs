@@ -37,6 +37,11 @@ pub struct Event {
     pub cover_image_path: Option<String>,
     pub payment_qr_path: Option<String>,
     pub max_capacity: Option<i32>,
+    pub tax_label: Option<String>,
+    #[default]
+    pub tax_rate_bps: i32,
+    #[default]
+    pub tax_inclusive: bool,
     #[default]
     pub send_reminders: bool,
     #[default]
@@ -118,6 +123,27 @@ impl Event {
         match self.shared_remaining(tiers) {
             Some(shared) => sum.min(shared),
             None => sum,
+        }
+    }
+
+    pub fn effective_tax_label(&self) -> &str {
+        self.tax_label
+            .as_deref()
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+            .unwrap_or("Tax")
+    }
+
+    pub fn format_tax_rate_pct(rate_bps: i32) -> String {
+        let clamped = rate_bps.max(0);
+        let whole = clamped / 100;
+        let frac = clamped % 100;
+        if frac == 0 {
+            whole.to_string()
+        } else if frac % 10 == 0 {
+            format!("{whole}.{}", frac / 10)
+        } else {
+            format!("{whole}.{frac:02}")
         }
     }
 }
@@ -229,6 +255,9 @@ impl EventFactory {
             cover_image_path: None::<String>,
             payment_qr_path: None::<String>,
             max_capacity: None::<i32>,
+            tax_label: None::<String>,
+            tax_rate_bps: 0_i32,
+            tax_inclusive: false,
             send_reminders: true,
             published: true,
         })

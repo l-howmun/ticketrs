@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test';
 
 import {
+    computeTaxSen,
     formatEventSchedule,
     formatMoney,
+    formatTaxPct,
     getBrandInkColor,
     getTimezoneOptions,
     isZeroDecimalCurrency,
@@ -60,5 +62,23 @@ describe('timezone and schedule helpers', () => {
         );
         expect(multiDay).toContain('31 Dec');
         expect(formatEventSchedule('invalid-date')).toBe('invalid-date');
+    });
+});
+
+describe('tax helpers', () => {
+    it('matches backend exclusive, inclusive, zero, and rounding tax math', () => {
+        expect(computeTaxSen(0, 800, false)).toEqual({ taxSen: 0, totalSen: 0 });
+        expect(computeTaxSen(10000, 0, false)).toEqual({ taxSen: 0, totalSen: 10000 });
+        expect(computeTaxSen(10000, 800, false)).toEqual({ taxSen: 800, totalSen: 10800 });
+        expect(computeTaxSen(1000, 625, false)).toEqual({ taxSen: 63, totalSen: 1063 });
+        expect(computeTaxSen(10800, 800, true)).toEqual({ taxSen: 800, totalSen: 10800 });
+        expect(computeTaxSen(10000, 600, true)).toEqual({ taxSen: 566, totalSen: 10000 });
+    });
+
+    it('formats basis-point tax rates cleanly', () => {
+        expect(formatTaxPct(800)).toBe('8');
+        expect(formatTaxPct(650)).toBe('6.5');
+        expect(formatTaxPct(625)).toBe('6.25');
+        expect(formatTaxPct(0)).toBe('0');
     });
 });

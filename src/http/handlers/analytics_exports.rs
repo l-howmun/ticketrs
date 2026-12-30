@@ -47,9 +47,12 @@ pub async fn orders(Authenticated(user): Authenticated<User>, event: Event) -> l
         }
     }
 
-    let mut csv = String::from(
-        "reference,created_at,paid_at,status,buyer_name,buyer_email,tier,quantity,promo_code,gross_ticket_sen,discount_sen,addons_sen,total_sen,total_formatted,currency,payment_provider,payment_ref,addons\n",
-    );
+    let include_tax = event.tax_rate_bps > 0 || order_rows.iter().any(|o| o.tax_sen > 0);
+    let mut csv = String::from(if include_tax {
+        "reference,created_at,paid_at,status,buyer_name,buyer_email,tier,quantity,promo_code,gross_ticket_sen,discount_sen,addons_sen,tax_sen,total_sen,total_formatted,currency,payment_provider,payment_ref,addons\n"
+    } else {
+        "reference,created_at,paid_at,status,buyer_name,buyer_email,tier,quantity,promo_code,gross_ticket_sen,discount_sen,addons_sen,total_sen,total_formatted,currency,payment_provider,payment_ref,addons\n"
+    });
 
     for order in order_rows {
         let status = match order.status {
@@ -69,7 +72,7 @@ pub async fn orders(Authenticated(user): Authenticated<User>, event: Event) -> l
             .map(|items| items.join("; "))
             .unwrap_or_default();
 
-        let cells = [
+        let mut cells = vec![
             escape_csv(&order.reference),
             escape_csv(&order.created_at.to_string()),
             escape_csv(&order.paid_at.map(|ts| ts.to_string()).unwrap_or_default()),
@@ -82,13 +85,18 @@ pub async fn orders(Authenticated(user): Authenticated<User>, event: Event) -> l
             gross_ticket_sen.to_string(),
             order.discount_sen.to_string(),
             order.addons_total_sen.to_string(),
+        ];
+        if include_tax {
+            cells.push(order.tax_sen.to_string());
+        }
+        cells.extend([
             order.total_sen.to_string(),
             escape_csv(&format_minor_units(order.total_sen, &event.currency)),
             escape_csv(&event.currency),
             escape_csv(order.payment_provider.as_deref().unwrap_or("")),
             escape_csv(order.payment_ref.as_deref().unwrap_or("")),
             escape_csv(&addons_summary),
-        ];
+        ]);
         csv.push_str(&cells.join(","));
         csv.push('\n');
     }

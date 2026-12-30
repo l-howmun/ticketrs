@@ -455,5 +455,7 @@
     "Sync :count": "Segerak :count",
     "Refresh offline pass cache": "Muat semula cache pas luar talian",
     "Refresh": "Muat Semula",
-    "Install App": "Pasang Apl"
+    "Install App": "Pasang Apl",
+    ":label (:rate%)": ":label (:rate%)",
+    ":label (:rate%, included)": ":label (:rate%, termasuk)"
 }
