@@ -1,29 +1,14 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import jsQR from 'jsqr';
-import {
-    AlertTriangle,
-    ArrowLeft,
-    Camera,
-    CameraOff,
-    CheckCircle2,
-    CloudUpload,
-    Download,
-    Layers,
-    MapPin,
-    QrCode,
-    RefreshCw,
-    RotateCcw,
-    Search,
-    Shield,
-    ShieldAlert,
-    Users,
-    Wifi,
-    WifiOff,
-    X,
-} from 'lucide-react';
+import { Camera, CameraOff, Layers, MapPin, QrCode, Shield, Users } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 
-import { Badge, Banner, Button, ButtonLink, Card, cn, ConfirmDialog, Field, Input, Select } from '../../components/ui';
+import { ScannerHistoryPanel } from '../../components/scanner/ScannerHistoryPanel';
+import { ScannerLookupPanel } from '../../components/scanner/ScannerLookupPanel';
+import { ScannerResultBanner } from '../../components/scanner/ScannerResultBanner';
+import { ScannerStatusBar } from '../../components/scanner/ScannerStatusBar';
+import { Badge, Button, Card, cn, ConfirmDialog, Field, Input, Select } from '../../components/ui';
+import { useI18n } from '../../lib/i18n';
 import {
     loadCachedManifest,
     loadPendingScans,
@@ -103,6 +88,8 @@ export default function Scanner({
     stats,
 }: Props) {
     const page = usePage<SharedPageProps>();
+    const i18n = useI18n();
+    const { t, locale } = i18n;
     const effectiveBrandColor = brandColor ?? page.props.site?.brandColor ?? null;
     const [tab, setTab] = useState<'camera' | 'lookup'>('camera');
     const [activeSessionId, setActiveSessionId] = useState<number | null>(() => {
@@ -291,7 +278,11 @@ export default function Scanner({
                 });
 
                 if (!response.ok) {
-                    setNetworkError(`Sync paused (HTTP ${response.status}). Offline scans remain safely queued.`);
+                    setNetworkError(
+                        t('Sync paused (HTTP :status). Offline scans remain safely queued.', {
+                            status: response.status,
+                        }),
+                    );
                     break;
                 }
 
@@ -308,7 +299,7 @@ export default function Scanner({
                     const source = batchById.get(res.client_id);
                     const message =
                         res.outcome === 'already_checked_in'
-                            ? `Already checked in on another device (${res.checked_in_at}).`
+                            ? t('Already checked in on another device (:time).', { time: res.checked_in_at })
                             : res.reason;
                     newConflicts.push({
                         client_id: res.client_id,
@@ -321,7 +312,7 @@ export default function Scanner({
                             source?.attendee_name ??
                             (res.outcome === 'already_checked_in' || res.outcome === 'wrong_tier'
                                 ? res.attendee_name
-                                : 'Unknown Attendee'),
+                                : t('Unknown Attendee')),
                         outcome: res.outcome,
                         message,
                         session_name: source?.session_name ?? null,
@@ -346,20 +337,22 @@ export default function Scanner({
 
             if (totalAdmitted > 0 || totalAlready > 0 || totalRejected > 0) {
                 const parts: string[] = [];
-                if (totalAdmitted > 0) parts.push(`${totalAdmitted} admitted`);
-                if (totalAlready > 0) parts.push(`${totalAlready} already scanned`);
-                if (totalRejected > 0) parts.push(`${totalRejected} rejected`);
-                setSyncNotice(`Synced offline queue: ${parts.join(', ')}.`);
+                if (totalAdmitted > 0) parts.push(t(':count admitted', { count: totalAdmitted }));
+                if (totalAlready > 0) parts.push(t(':count already scanned', { count: totalAlready }));
+                if (totalRejected > 0) parts.push(t(':count rejected', { count: totalRejected }));
+                setSyncNotice(t('Synced offline queue: :summary.', { summary: parts.join(', ') }));
                 await refreshManifest();
                 router.reload({ only: ['attendees', 'stats', 'sessions'] });
             }
         } catch {
-            setNetworkError('Connection lost during sync. Offline scans remain queued and will retry automatically.');
+            setNetworkError(
+                t('Connection lost during sync. Offline scans remain queued and will retry automatically.'),
+            );
         } finally {
             syncingRef.current = false;
             setSyncing(false);
         }
-    }, [event.id, persistConflicts, persistQueue, refreshManifest, syncUrl]);
+    }, [event.id, persistConflicts, persistQueue, refreshManifest, syncUrl, t]);
 
     useEffect(() => {
         const handleOnline = () => {
@@ -538,18 +531,18 @@ export default function Scanner({
             } catch {
                 if (manifestRef.current) {
                     await handleOfflineCheckIn(trimmed);
-                    setNetworkError('Network unavailable — verified against cached passes and queued for sync.');
+                    setNetworkError(t('Network unavailable — verified against cached passes and queued for sync.'));
                 } else {
                     playFeedback(false);
                     setNetworkError(
-                        'Network error while verifying ticket, and no offline pass cache is downloaded yet.',
+                        t('Network error while verifying ticket, and no offline pass cache is downloaded yet.'),
                     );
                 }
             } finally {
                 setSubmitting(false);
             }
         },
-        [checkInUrl, event.id, handleOfflineCheckIn, playFeedback],
+        [checkInUrl, event.id, handleOfflineCheckIn, playFeedback, t],
     );
 
     const handleCancelQueued = useCallback(
@@ -560,7 +553,7 @@ export default function Scanner({
             persistQueue(next);
             setUndoNotice({
                 tone: 'info',
-                message: `Removed queued offline check-in for ${code}.`,
+                message: t('Removed queued offline check-in for :code.', { code }),
             });
             setLastResult((prev) =>
                 prev &&
@@ -572,7 +565,7 @@ export default function Scanner({
                     : prev,
             );
         },
-        [persistQueue],
+        [persistQueue, t],
     );
 
     const confirmUndoCheckIn = useCallback(async () => {
@@ -657,8 +650,15 @@ export default function Scanner({
                 setUndoNotice({
                     tone: 'info',
                     message: json.session_name
-                        ? `Check-in reversed for ${json.attendee_name} (${json.code}) in ${json.session_name}.`
-                        : `Check-in reversed for ${json.attendee_name} (${json.code}).`,
+                        ? t('Check-in reversed for :name (:code) in :session.', {
+                              name: json.attendee_name,
+                              code: json.code,
+                              session: json.session_name,
+                          })
+                        : t('Check-in reversed for :name (:code).', {
+                              name: json.attendee_name,
+                              code: json.code,
+                          }),
                 });
                 router.reload({ only: ['attendees', 'stats', 'sessions'] });
             } else {
@@ -672,14 +672,14 @@ export default function Scanner({
         } catch {
             setUndoNotice({
                 tone: 'danger',
-                message: 'Could not reverse check-in while offline. Reconnect and try again.',
+                message: t('Could not reverse check-in while offline. Reconnect and try again.'),
             });
             setUndoTarget(null);
             setUndoReason('');
         } finally {
             setUndoSubmitting(false);
         }
-    }, [event.id, undoReason, undoTarget, undoUrl]);
+    }, [event.id, t, undoReason, undoTarget, undoUrl]);
 
     const stopCamera = useCallback(() => {
         if (streamRef.current) {
@@ -705,7 +705,7 @@ export default function Scanner({
             setCameraActive(true);
         } catch {
             setCameraError(
-                'Camera requires HTTPS on mobile browsers. Use the Attendee Lookup tab or paste a TK1 token below.',
+                t('Camera requires HTTPS on mobile browsers. Use the Attendee Lookup tab or paste a TK1 token below.'),
             );
         }
     }
@@ -840,7 +840,7 @@ export default function Scanner({
                 const effectiveCheckedIn = sessionKey ? (a.session_check_ins?.[sessionKey] ?? null) : a.checked_in_at;
                 const ineligible_reason =
                     activeSession?.allowed_tier_id != null && a.tier_id !== activeSession.allowed_tier_id
-                        ? `Requires ${activeSession.allowed_tier_name ?? 'restricted tier'}`
+                        ? t('Requires :tier', { tier: activeSession.allowed_tier_name ?? t('restricted tier') })
                         : null;
                 return {
                     ...a,
@@ -860,7 +860,7 @@ export default function Scanner({
                 a.attendee_email.toLowerCase().includes(q) ||
                 a.code.toLowerCase().includes(q),
         );
-    }, [activeSession, mergedAttendees, pendingScans, remoteAttendees, searchQuery]);
+    }, [activeSession, mergedAttendees, pendingScans, remoteAttendees, searchQuery, t]);
 
     function handleStationChange(rawValue: string) {
         const nextId = rawValue ? Number.parseInt(rawValue, 10) : null;
@@ -883,15 +883,22 @@ export default function Scanner({
         setTab(nextTab);
     }
 
-    function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') {
+    function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
             return;
         }
-        event.preventDefault();
+        e.preventDefault();
         const nextTab: 'camera' | 'lookup' =
-            event.key === 'Home' ? 'camera' : event.key === 'End' ? 'lookup' : tab === 'camera' ? 'lookup' : 'camera';
+            e.key === 'Home' ? 'camera' : e.key === 'End' ? 'lookup' : tab === 'camera' ? 'lookup' : 'camera';
         selectTab(nextTab);
         (nextTab === 'camera' ? cameraTabRef : lookupTabRef).current?.focus();
+    }
+
+    function handleLocaleChange(nextLocale: string) {
+        if (!nextLocale || nextLocale === locale) {
+            return;
+        }
+        router.post('/locale', { locale: nextLocale }, { preserveScroll: true });
     }
 
     async function handleInstallApp() {
@@ -911,106 +918,35 @@ export default function Scanner({
 
     return (
         <div className="flex min-h-[100dvh] flex-col bg-canvas text-ink">
-            <Head title={`Door Scanner · ${event.title}`} />
+            <Head title={t('Door Scanner · :title', { title: event.title })} />
 
-            <header className="sticky top-0 z-20 border-b border-line bg-canvas/95 px-4 py-3 backdrop-blur-md">
-                <div className="mx-auto flex max-w-xl items-center justify-between gap-2">
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            {!isSignedVolunteer && (
-                                <ButtonLink
-                                    href={`/dashboard/events/${event.slug}`}
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label="Back to event"
-                                >
-                                    <ArrowLeft className="h-4 w-4" />
-                                </ButtonLink>
-                            )}
-                            <span className="truncate text-sm font-semibold text-ink">{event.title}</span>
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-ink-muted">
-                            {activeSession
-                                ? `Session: ${activeSession.name}`
-                                : isSignedVolunteer
-                                  ? 'Volunteer Signed Scanner Pass'
-                                  : 'Organizer Mobile Scanner'}
-                        </div>
-                    </div>
-
-                    <Badge tone="brand" size="md" mono className="shrink-0 font-semibold">
-                        {effectiveCheckedIn}/{baseIssued} ({pct}%)
-                    </Badge>
-                </div>
-
-                <div className="mx-auto mt-2.5 flex max-w-xl flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={isOnline ? 'success' : 'warning'} size="sm">
-                            {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                            <span>{isOnline ? 'Online' : 'Offline Mode'}</span>
-                        </Badge>
-                        {manifest ? (
-                            <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
-                                Cached {manifest.tickets.length} passes
-                                {manifest.truncated ? ' (partial)' : ''} · {formatShortTime(manifest.generated_at)}
-                            </span>
-                        ) : (
-                            <span className="text-[11px] text-ink-subtle">Offline cache not ready</span>
-                        )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                        {pendingScans.length > 0 && (
-                            <Button
-                                type="button"
-                                variant="brand-outline"
-                                size="xs"
-                                disabled={!isOnline || syncing}
-                                onClick={() => void syncPendingScans()}
-                                className="min-h-8 font-mono tabular-nums"
-                            >
-                                <CloudUpload className={cn('h-3.5 w-3.5', syncing && 'motion-safe:animate-pulse')} />
-                                <span>{syncing ? 'Syncing...' : `Sync ${pendingScans.length}`}</span>
-                            </Button>
-                        )}
-                        {isOnline && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="xs"
-                                disabled={manifestSyncing}
-                                onClick={() => void refreshManifest()}
-                                aria-label="Refresh offline pass cache"
-                                className="min-h-8"
-                            >
-                                <RefreshCw
-                                    className={cn('h-3.5 w-3.5', manifestSyncing && 'motion-safe:animate-spin')}
-                                />
-                                <span className="sr-only sm:not-sr-only">Refresh</span>
-                            </Button>
-                        )}
-                        {installPrompt && (
-                            <Button
-                                type="button"
-                                variant="subtle"
-                                size="xs"
-                                onClick={() => void handleInstallApp()}
-                                className="min-h-8"
-                            >
-                                <Download className="h-3.5 w-3.5" />
-                                <span>Install App</span>
-                            </Button>
-                        )}
-                    </div>
-                </div>
-            </header>
+            <ScannerStatusBar
+                eventSlug={event.slug}
+                eventTitle={event.title}
+                activeSession={activeSession}
+                isSignedVolunteer={isSignedVolunteer}
+                effectiveCheckedIn={effectiveCheckedIn}
+                baseIssued={baseIssued}
+                pct={pct}
+                isOnline={isOnline}
+                manifest={manifest}
+                manifestSyncing={manifestSyncing}
+                pendingCount={pendingScans.length}
+                syncing={syncing}
+                canInstallApp={installPrompt !== null}
+                i18n={i18n}
+                onSyncPending={() => void syncPendingScans()}
+                onRefreshManifest={() => void refreshManifest()}
+                onInstallApp={() => void handleInstallApp()}
+                onLocaleChange={handleLocaleChange}
+            />
 
             <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4">
                 {availableSessions.length > 0 && (
                     <Card padding="none" className="space-y-2 p-3.5">
                         <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                             <Layers aria-hidden="true" className="h-4 w-4 text-brand-text" />
-                            <label htmlFor="scanner-session-select">Check-In Station</label>
+                            <label htmlFor="scanner-session-select">{t('Check-In Station')}</label>
                         </div>
                         <Select
                             id="scanner-session-select"
@@ -1020,12 +956,17 @@ export default function Scanner({
                             className="min-h-11 text-xs"
                         >
                             <option value="">
-                                Main Entrance ({stats.checkedIn}/{stats.issued})
+                                {t('Main Entrance (:checked/:issued)', {
+                                    checked: stats.checkedIn,
+                                    issued: stats.issued,
+                                })}
                             </option>
                             {availableSessions.map((session) => (
                                 <option key={session.id} value={String(session.id)}>
                                     {session.name} ({session.checked_in_count}/{session.eligible_count})
-                                    {session.allowed_tier_name ? ` · ${session.allowed_tier_name} only` : ''}
+                                    {session.allowed_tier_name
+                                        ? ` · ${t(':tier only', { tier: session.allowed_tier_name })}`
+                                        : ''}
                                 </option>
                             ))}
                         </Select>
@@ -1040,7 +981,7 @@ export default function Scanner({
                                 {activeSession.allowed_tier_name && (
                                     <Badge tone="info" size="sm">
                                         <Shield className="h-3 w-3" />
-                                        <span>{activeSession.allowed_tier_name} only</span>
+                                        <span>{t(':tier only', { tier: activeSession.allowed_tier_name })}</span>
                                     </Badge>
                                 )}
                             </div>
@@ -1050,7 +991,7 @@ export default function Scanner({
 
                 <div
                     role="tablist"
-                    aria-label="Scanner check-in mode"
+                    aria-label={t('Scanner check-in mode')}
                     className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-surface p-1"
                 >
                     <button
@@ -1069,7 +1010,7 @@ export default function Scanner({
                         )}
                     >
                         <QrCode aria-hidden="true" className="h-4 w-4" />
-                        <span>QR Camera</span>
+                        <span>{t('QR Camera')}</span>
                     </button>
                     <button
                         ref={lookupTabRef}
@@ -1087,97 +1028,27 @@ export default function Scanner({
                         )}
                     >
                         <Users aria-hidden="true" className="h-4 w-4" />
-                        <span className="tabular-nums">Name Lookup ({lookupCount})</span>
+                        <span className="tabular-nums">{t('Name Lookup (:count)', { count: lookupCount })}</span>
                     </button>
                 </div>
 
-                {networkError && (
-                    <Banner
-                        tone="warning"
-                        role="status"
-                        className="flex items-start justify-between gap-3 p-3.5 text-xs"
-                    >
-                        <div className="flex items-start gap-2">
-                            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                            <span>{networkError}</span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setNetworkError(null)}
-                            aria-label="Dismiss network notice"
-                            className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    </Banner>
-                )}
-
-                {syncNotice && (
-                    <Banner
-                        tone="success"
-                        role="status"
-                        className="flex items-start justify-between gap-3 p-3.5 text-xs"
-                    >
-                        <div className="flex items-start gap-2">
-                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-text" />
-                            <span>{syncNotice}</span>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setSyncNotice(null)}
-                            aria-label="Dismiss sync notice"
-                            className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    </Banner>
-                )}
-
-                {syncConflicts.length > 0 && (
-                    <Banner tone="warning" role="alert" className="space-y-2 p-3.5">
-                        <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-warning-text">
-                                <AlertTriangle className="h-4 w-4 shrink-0 text-warning" />
-                                <span className="tabular-nums">Offline Sync Conflicts ({syncConflicts.length})</span>
-                            </div>
-                            <Button type="button" variant="ghost" size="xs" onClick={() => persistConflicts([])}>
-                                Dismiss
-                            </Button>
-                        </div>
-                        <ul className="space-y-1 text-xs text-ink-secondary">
-                            {syncConflicts.map((conflict) => (
-                                <li key={conflict.client_id} className="rounded-lg bg-surface-inset/70 px-2.5 py-1.5">
-                                    <span className="font-semibold text-ink">{conflict.attendee_name}</span>{' '}
-                                    <span className="font-mono text-[11px] text-ink-muted">({conflict.code})</span>
-                                    {conflict.session_name ? ` · ${conflict.session_name}` : ''} — {conflict.message}
-                                </li>
-                            ))}
-                        </ul>
-                    </Banner>
-                )}
-
-                {undoNotice && (
-                    <Banner
-                        tone={undoNotice.tone === 'danger' ? 'danger' : 'neutral'}
-                        role={undoNotice.tone === 'danger' ? 'alert' : 'status'}
-                        className="flex items-start justify-between gap-3 p-3.5 text-xs"
-                    >
-                        <span>{undoNotice.message}</span>
-                        <button
-                            type="button"
-                            onClick={() => setUndoNotice(null)}
-                            aria-label="Dismiss undo notice"
-                            className="shrink-0 rounded-lg p-1 text-ink-muted hover:text-ink"
-                        >
-                            <X className="h-3.5 w-3.5" />
-                        </button>
-                    </Banner>
-                )}
+                <ScannerHistoryPanel
+                    networkError={networkError}
+                    syncNotice={syncNotice}
+                    syncConflicts={syncConflicts}
+                    undoNotice={undoNotice}
+                    t={t}
+                    onDismissNetworkError={() => setNetworkError(null)}
+                    onDismissSyncNotice={() => setSyncNotice(null)}
+                    onDismissConflicts={() => persistConflicts([])}
+                    onDismissUndoNotice={() => setUndoNotice(null)}
+                />
 
                 {lastResult && (
-                    <ScanResultBanner
+                    <ScannerResultBanner
                         result={lastResult}
                         isOnline={isOnline}
+                        t={t}
                         onUndo={
                             lastResult.outcome === 'admitted' || lastResult.outcome === 'already_checked_in'
                                 ? () => {
@@ -1224,8 +1095,9 @@ export default function Scanner({
                                 <div className="flex aspect-[4/3] flex-col items-center justify-center p-6 text-center">
                                     <Camera className="h-10 w-10 text-ink-subtle" />
                                     <p className="mt-3 max-w-xs text-xs text-ink-muted">
-                                        Point your phone&apos;s rear camera at an attendee&apos;s QR ticket for instant
-                                        check-in — works seamlessly offline once passes are cached.
+                                        {t(
+                                            "Point your phone's rear camera at an attendee's QR ticket for instant check-in — works seamlessly offline once passes are cached.",
+                                        )}
                                     </p>
                                     <Button
                                         variant="primary"
@@ -1234,7 +1106,7 @@ export default function Scanner({
                                         className="mt-5 min-h-11 rounded-2xl px-6"
                                     >
                                         <Camera className="h-4 w-4" />
-                                        <span>Start Rear Camera</span>
+                                        <span>{t('Start Rear Camera')}</span>
                                     </Button>
                                 </div>
                             )}
@@ -1243,7 +1115,7 @@ export default function Scanner({
                         {cameraActive && (
                             <Button variant="danger" size="md" onClick={stopCamera} className="min-h-11 rounded-2xl">
                                 <CameraOff className="h-4 w-4" />
-                                <span>Pause Camera</span>
+                                <span>{t('Pause Camera')}</span>
                             </Button>
                         )}
 
@@ -1251,7 +1123,7 @@ export default function Scanner({
 
                         <form onSubmit={handleManualSubmit} className="flex gap-2">
                             <label htmlFor="scanner-manual-payload" className="sr-only">
-                                Ticket token or code
+                                {t('Ticket token or code')}
                             </label>
                             <Input
                                 id="scanner-manual-payload"
@@ -1263,7 +1135,7 @@ export default function Scanner({
                                 enterKeyHint="go"
                                 value={manualPayload}
                                 onChange={(e) => setManualPayload(e.target.value)}
-                                placeholder="Paste TK1... token or TKT-... code"
+                                placeholder={t('Paste TK1... token or TKT-... code')}
                                 className="min-h-11 flex-1 text-xs"
                             />
                             <Button
@@ -1273,151 +1145,33 @@ export default function Scanner({
                                 disabled={submitting || !manualPayload.trim()}
                                 className="min-h-11"
                             >
-                                {submitting ? '...' : 'Verify'}
+                                {submitting ? '...' : t('Verify')}
                             </Button>
                         </form>
                     </div>
                 ) : (
-                    <div role="tabpanel" aria-labelledby="scanner-tab-lookup" className="space-y-3">
-                        <search>
-                            <label htmlFor="scanner-attendee-search" className="sr-only">
-                                Search attendees
-                            </label>
-                            <div className="relative">
-                                <Search
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-ink-subtle"
-                                />
-                                <Input
-                                    id="scanner-attendee-search"
-                                    name="q"
-                                    type="search"
-                                    enterKeyHint="search"
-                                    spellCheck={false}
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Search attendee name, email, or ticket code..."
-                                    className="min-h-11 pl-10"
-                                />
-                            </div>
-                        </search>
-
-                        {!manifest && hasMoreAttendees && !searchQuery.trim() && (
-                            <p className="text-[11px] text-ink-subtle">
-                                Showing latest {attendees.length} of {totalAttendees} tickets. Type a name, email, or
-                                code to search all attendees.
-                            </p>
-                        )}
-                        {manifest?.truncated && !isOnline && (
-                            <p className="text-[11px] text-warning-soft">
-                                Offline cache holds the first {manifest.tickets.length} of {manifest.total_tickets}{' '}
-                                tickets. Reconnect to search remaining attendees.
-                            </p>
-                        )}
-                        {remoteLoading && <p className="text-[11px] text-ink-muted">Searching all attendees...</p>}
-                        {!remoteLoading &&
-                            remoteAttendees !== null &&
-                            remoteTotal !== null &&
-                            remoteTotal > remoteAttendees.length && (
-                                <p className="text-[11px] text-ink-subtle">
-                                    Showing top {remoteAttendees.length} of {remoteTotal} matches — refine your search.
-                                </p>
-                            )}
-
-                        <div className="space-y-2">
-                            {filteredAttendees.length === 0 ? (
-                                <p className="py-12 text-center text-xs text-ink-subtle">
-                                    No matching attendees found.
-                                </p>
-                            ) : (
-                                filteredAttendees.map((attendee) => (
-                                    <Card
-                                        key={attendee.code}
-                                        padding="none"
-                                        className="flex flex-wrap items-center justify-between gap-3 p-3.5"
-                                    >
-                                        <div className="min-w-0 flex-1">
-                                            <div className="truncate text-sm font-semibold text-ink">
-                                                {attendee.attendee_name}
-                                            </div>
-                                            <div className="truncate font-mono text-[11px] text-ink-muted">
-                                                {attendee.code} · {attendee.tier_name}
-                                            </div>
-                                        </div>
-
-                                        <div className="flex shrink-0 items-center gap-2">
-                                            {attendee.is_voided ? (
-                                                <Badge tone="danger" size="md">
-                                                    <ShieldAlert className="h-3.5 w-3.5" />
-                                                    Voided
-                                                </Badge>
-                                            ) : attendee.ineligible_reason ? (
-                                                <Badge tone="danger" size="md">
-                                                    <ShieldAlert className="h-3.5 w-3.5" />
-                                                    <span>{attendee.ineligible_reason}</span>
-                                                </Badge>
-                                            ) : attendee.pending_offline ? (
-                                                <>
-                                                    <Badge tone="warning" size="md">
-                                                        <CloudUpload className="h-3.5 w-3.5" />
-                                                        Queued
-                                                    </Badge>
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        onClick={() =>
-                                                            handleCancelQueued(attendee.code, activeSession?.id ?? null)
-                                                        }
-                                                        className="min-h-11 rounded-xl px-3"
-                                                    >
-                                                        Cancel Queued
-                                                    </Button>
-                                                </>
-                                            ) : attendee.checked_in_at ? (
-                                                <>
-                                                    <Badge tone="success" size="md">
-                                                        <CheckCircle2 className="h-3.5 w-3.5" />
-                                                        Admitted
-                                                    </Badge>
-                                                    {isOnline && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="sm"
-                                                            onClick={() => {
-                                                                setUndoReason('');
-                                                                setUndoTarget({
-                                                                    code: attendee.code,
-                                                                    attendeeName: attendee.attendee_name,
-                                                                    sessionId: activeSession?.id ?? null,
-                                                                    sessionName: activeSession?.name ?? null,
-                                                                });
-                                                            }}
-                                                            className="min-h-11 rounded-xl px-3"
-                                                        >
-                                                            <RotateCcw className="h-3.5 w-3.5" />
-                                                            <span>Undo</span>
-                                                        </Button>
-                                                    )}
-                                                </>
-                                            ) : (
-                                                <Button
-                                                    variant="primary"
-                                                    size="sm"
-                                                    disabled={submitting}
-                                                    onClick={() => void submitPayload(attendee.code)}
-                                                    className="min-h-11 rounded-xl px-4"
-                                                >
-                                                    Check In
-                                                </Button>
-                                            )}
-                                        </div>
-                                    </Card>
-                                ))
-                            )}
-                        </div>
-                    </div>
+                    <ScannerLookupPanel
+                        searchQuery={searchQuery}
+                        onSearchQueryChange={setSearchQuery}
+                        attendeesCount={attendees.length}
+                        totalAttendees={totalAttendees}
+                        hasMoreAttendees={hasMoreAttendees}
+                        manifest={manifest}
+                        isOnline={isOnline}
+                        remoteLoading={remoteLoading}
+                        remoteCount={remoteAttendees ? remoteAttendees.length : null}
+                        remoteTotal={remoteTotal}
+                        filteredAttendees={filteredAttendees}
+                        activeSession={activeSession}
+                        submitting={submitting}
+                        t={t}
+                        onCheckIn={(code) => void submitPayload(code)}
+                        onCancelQueued={handleCancelQueued}
+                        onRequestUndo={(target) => {
+                            setUndoReason('');
+                            setUndoTarget(target);
+                        }}
+                    />
                 )}
             </main>
 
@@ -1430,136 +1184,46 @@ export default function Scanner({
                     }
                 }}
                 onConfirm={() => void confirmUndoCheckIn()}
-                title={undoTarget?.sessionName ? `Undo ${undoTarget.sessionName} check-in?` : 'Undo check-in?'}
+                title={
+                    undoTarget?.sessionName
+                        ? t('Undo :session check-in?', { session: undoTarget.sessionName })
+                        : t('Undo check-in?')
+                }
                 description={
                     undoTarget
                         ? undoTarget.sessionName
-                            ? `This resets ${undoTarget.sessionName} check-in for ${undoTarget.attendeeName} (${undoTarget.code}). Main entrance check-in is unaffected.`
-                            : `This resets check-in for ${undoTarget.attendeeName} (${undoTarget.code}) so the pass can be scanned again. The reversal is recorded in the audit log.`
+                            ? t(
+                                  'This resets :session check-in for :name (:code). Main entrance check-in is unaffected.',
+                                  {
+                                      session: undoTarget.sessionName,
+                                      name: undoTarget.attendeeName,
+                                      code: undoTarget.code,
+                                  },
+                              )
+                            : t(
+                                  'This resets check-in for :name (:code) so the pass can be scanned again. The reversal is recorded in the audit log.',
+                                  {
+                                      name: undoTarget.attendeeName,
+                                      code: undoTarget.code,
+                                  },
+                              )
                         : ''
                 }
-                confirmLabel="Undo Check-In"
+                confirmLabel={t('Undo Check-In')}
+                cancelLabel={t('Cancel')}
                 processing={undoSubmitting}
             >
-                <Field label="Reason (optional)" hint="Recorded in the event check-in audit log.">
+                <Field label={t('Reason (optional)')} hint={t('Recorded in the event check-in audit log.')}>
                     <Input
                         name="undo_reason"
                         type="text"
                         maxLength={255}
                         value={undoReason}
                         onChange={(e) => setUndoReason(e.target.value)}
-                        placeholder="e.g. Scanned wrong ticket in line"
+                        placeholder={t('e.g. Scanned wrong ticket in line')}
                     />
                 </Field>
             </ConfirmDialog>
         </div>
     );
-}
-
-function ScanResultBanner({
-    result,
-    isOnline,
-    onUndo,
-}: {
-    result: CheckInResponse;
-    isOnline: boolean;
-    onUndo?: () => void;
-}) {
-    if (result.outcome === 'admitted') {
-        const showUndo = onUndo && (result.offline || isOnline);
-        return (
-            <Banner tone="success" emphasis="strong" role="status" className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                        <CheckCircle2 className="h-7 w-7 shrink-0 text-brand-text" />
-                        <div>
-                            <div className="text-base font-bold text-success-text">
-                                {result.offline ? 'ADMITTED · OFFLINE QUEUED' : 'ADMITTED'}
-                                {result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
-                            </div>
-                            <div className="text-sm font-medium text-ink">
-                                {result.attendee_name} · {result.tier_name}
-                            </div>
-                            <div className="font-mono text-xs text-success-text/80">{result.code}</div>
-                        </div>
-                    </div>
-                    {showUndo && (
-                        <Button type="button" variant="subtle" size="sm" onClick={onUndo} className="min-h-11 shrink-0">
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>{result.offline ? 'Cancel Queued' : 'Undo'}</span>
-                        </Button>
-                    )}
-                </div>
-            </Banner>
-        );
-    }
-
-    if (result.outcome === 'already_checked_in') {
-        const showUndo = onUndo && !result.offline && isOnline;
-        return (
-            <Banner tone="warning" emphasis="strong" role="alert" className="p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                        <AlertTriangle className="h-7 w-7 shrink-0 text-warning" />
-                        <div>
-                            <div className="text-base font-bold text-warning-text">
-                                ALREADY SCANNED{result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
-                            </div>
-                            <div className="text-sm font-medium text-ink">
-                                {result.attendee_name} ({result.tier_name})
-                            </div>
-                            <div className="font-mono text-xs text-warning-text/80">{result.code}</div>
-                        </div>
-                    </div>
-                    {showUndo && (
-                        <Button type="button" variant="subtle" size="sm" onClick={onUndo} className="min-h-11 shrink-0">
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>Undo</span>
-                        </Button>
-                    )}
-                </div>
-            </Banner>
-        );
-    }
-
-    if (result.outcome === 'wrong_tier') {
-        return (
-            <Banner tone="danger" emphasis="strong" role="alert" className="p-4">
-                <div className="flex items-start gap-3">
-                    <ShieldAlert className="h-7 w-7 shrink-0 text-danger" />
-                    <div>
-                        <div className="text-base font-bold text-danger-text">
-                            DENIED · WRONG TIER{result.session_name ? ` · ${result.session_name.toUpperCase()}` : ''}
-                        </div>
-                        <div className="text-sm font-medium text-ink">
-                            {result.attendee_name} ({result.tier_name})
-                        </div>
-                        <div className="text-xs text-danger-text/90">{result.reason}</div>
-                    </div>
-                </div>
-            </Banner>
-        );
-    }
-
-    return (
-        <Banner tone="danger" emphasis="strong" role="alert" className="p-4">
-            <div className="flex items-start gap-3">
-                <ShieldAlert className="h-7 w-7 shrink-0 text-danger" />
-                <div>
-                    <div className="text-base font-bold text-danger-text">
-                        DENIED · {result.outcome.replaceAll('_', ' ').toUpperCase()}
-                    </div>
-                    <div className="text-xs text-danger-text/90">{result.reason}</div>
-                </div>
-            </div>
-        </Banner>
-    );
-}
-
-function formatShortTime(iso: string): string {
-    const parsed = new Date(iso);
-    if (Number.isNaN(parsed.getTime())) {
-        return iso;
-    }
-    return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
