@@ -43,8 +43,9 @@ pub fn render_order_invoice(
     tier: &TicketTier,
     addons: &[OrderAddon],
     owner: Option<&User>,
+    font_path: Option<&str>,
 ) -> Vec<u8> {
-    let mut doc = PdfDocument::new_a4();
+    let mut doc = PdfDocument::new_a4_with_configured_fonts(font_path);
 
     let has_tax_id = owner
         .and_then(|u| u.billing_tax_id.as_deref())
@@ -284,8 +285,9 @@ pub fn render_bulk_batch_invoice(
     tier: &TicketTier,
     owner: Option<&User>,
     payment_instructions: Option<&str>,
+    font_path: Option<&str>,
 ) -> Vec<u8> {
-    let mut doc = PdfDocument::new_a4();
+    let mut doc = PdfDocument::new_a4_with_configured_fonts(font_path);
     let issuer = resolve_issuer(event, owner);
 
     let (status_label, status_banner_color, total_color) = match batch.status {

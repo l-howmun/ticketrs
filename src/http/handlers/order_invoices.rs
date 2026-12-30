@@ -39,7 +39,14 @@ pub async fn show(
         None => None,
     };
 
-    let pdf_bytes = invoice_pdf::render_order_invoice(&order, &event, &tier, &addons, owner.as_ref());
+    let pdf_bytes = invoice_pdf::render_order_invoice(
+        &order,
+        &event,
+        &tier,
+        &addons,
+        owner.as_ref(),
+        ticketing.pdf_font_path.as_deref(),
+    );
     let filename = invoice_pdf::invoice_filename(&order, owner.as_ref());
     let disposition = format!("attachment; filename=\"{filename}\"");
 

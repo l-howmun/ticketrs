@@ -151,6 +151,7 @@ pub async fn pdf(
         &ctx.tier,
         ctx.owner.as_ref(),
         ctx.payment_instructions.as_deref(),
+        ticketing.pdf_font_path.as_deref(),
     );
     let filename = invoice_pdf::bulk_invoice_filename(&batch);
     let disposition = format!("attachment; filename=\"{filename}\"");

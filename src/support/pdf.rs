@@ -4,8 +4,9 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use miniz_oxide::deflate::compress_to_vec_zlib;
+use skrifa::instance::{LocationRef, Size};
+use skrifa::{FontRef, MetadataProvider};
 use subsetter::GlyphRemapper;
-use ttf_parser::Face;
 
 pub const A4_WIDTH: f32 = 595.28;
 pub const A4_HEIGHT: f32 = 841.89;
@@ -79,20 +80,29 @@ struct FontSource {
 
 impl FontSource {
     fn from_bytes(bytes: Vec<u8>) -> Option<Self> {
-        let face = Face::parse(&bytes, 0).ok()?;
-        // Ensure subsetter can handle this font cleanly before registering it.
+        let font = FontRef::from_index(&bytes, 0).ok()?;
         let mut probe = GlyphRemapper::new();
-        if let Some(gid) = face.glyph_index(' ') {
-            probe.remap(gid.0);
+        if let Some(gid) = font.charmap().map(' ')
+            && let Ok(gid_u16) = u16::try_from(gid.to_u32())
+        {
+            probe.remap(gid_u16);
         }
         subsetter::subset(&bytes, 0, &probe).ok()?;
 
-        let bbox = face.global_bounding_box();
-        let units_per_em = f32::from(face.units_per_em().max(1));
-        let ascent = face.ascender();
-        let descent = face.descender();
-        let cap_height = face.capital_height().unwrap_or(ascent);
-        let bbox = [bbox.x_min, bbox.y_min, bbox.x_max, bbox.y_max];
+        let metrics = font.metrics(Size::unscaled(), LocationRef::default());
+        let units_per_em = f32::from(metrics.units_per_em.max(1));
+        let ascent = metrics.ascent.round() as i16;
+        let descent = metrics.descent.round() as i16;
+        let cap_height = metrics.cap_height.map_or(ascent, |v| v.round() as i16);
+        let bbox = metrics.bounds.map_or([0, descent, 1000, ascent], |b| {
+            [
+                b.x_min.round() as i16,
+                b.y_min.round() as i16,
+                b.x_max.round() as i16,
+                b.y_max.round() as i16,
+            ]
+        });
+
         Some(Self {
             bytes: Arc::new(bytes),
             units_per_em,
@@ -104,13 +114,17 @@ impl FontSource {
     }
 
     fn glyph_for(&self, ch: char) -> Option<(u16, f32)> {
-        let face = Face::parse(&self.bytes, 0).ok()?;
-        let gid = face.glyph_index(ch)?;
-        if gid.0 == 0 {
+        let font = FontRef::from_index(&self.bytes, 0).ok()?;
+        let gid = font.charmap().map(ch)?;
+        let gid_u16 = u16::try_from(gid.to_u32()).ok()?;
+        if gid_u16 == 0 {
             return None;
         }
-        let advance = face.glyph_hor_advance(gid).map_or(self.units_per_em * 0.6, f32::from);
-        Some((gid.0, advance / self.units_per_em))
+        let advance = font
+            .glyph_metrics(Size::unscaled(), LocationRef::default())
+            .advance_width(gid)
+            .unwrap_or(self.units_per_em * 0.6);
+        Some((gid_u16, advance / self.units_per_em))
     }
 
     fn pdf_width(&self, advance_ratio: f32) -> u16 {
@@ -166,7 +180,11 @@ impl Default for PdfDocument {
 
 impl PdfDocument {
     pub fn new_a4() -> Self {
-        Self::with_fonts(system_unicode_fonts())
+        Self::new_a4_with_configured_fonts(None)
+    }
+
+    pub fn new_a4_with_configured_fonts(configured_paths: Option<&str>) -> Self {
+        Self::with_fonts(system_unicode_fonts(configured_paths))
     }
 
     pub fn new_a4_with_font_paths<P: AsRef<Path>>(paths: &[P]) -> Self {
@@ -551,12 +569,9 @@ fn build_to_unicode_cmap(map: &BTreeMap<u16, char>) -> String {
     out
 }
 
-fn system_unicode_fonts() -> Arc<[FontSource]> {
+fn system_unicode_fonts(configured_paths: Option<&str>) -> Arc<[FontSource]> {
     static CACHE: OnceLock<Arc<[FontSource]>> = OnceLock::new();
-    let configured = std::env::var("TICKET_PDF_FONT_PATH").ok();
-    if let Some(raw) = configured.as_deref()
-        && !raw.trim().is_empty()
-    {
+    if let Some(raw) = configured_paths.map(str::trim).filter(|s| !s.is_empty()) {
         let mut paths: Vec<String> = raw
             .split(':')
             .map(str::trim)
