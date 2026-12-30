@@ -127,6 +127,21 @@ pub fn format_event_schedule(event: &Event) -> String {
     format!("{start_str} ({display_tz})")
 }
 
+pub fn format_timestamp_in_timezone(ts: Timestamp, timezone: &str) -> String {
+    let tz_name = if timezone.trim().is_empty() {
+        "UTC"
+    } else {
+        timezone.trim()
+    };
+
+    let (local, display_tz) = match ts.in_tz(tz_name) {
+        Ok(zoned) => (zoned, tz_name),
+        Err(_) => (ts.in_tz("UTC").expect("UTC timezone is always valid"), "UTC"),
+    };
+
+    format!("{} ({display_tz})", local.format("%Y-%m-%d %H:%M"))
+}
+
 pub fn is_zero_decimal_currency(currency: &str) -> bool {
     matches!(currency.trim().to_ascii_uppercase().as_str(), "JPY" | "KRW" | "VND")
 }

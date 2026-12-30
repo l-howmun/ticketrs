@@ -857,12 +857,14 @@ pub async fn show(
         let order_reference = bulk_order_refs.get(&batch.order_id).cloned().unwrap_or_default();
         let claim_url = url::to(&format!("/claim/{}", batch.claim_token));
         let invoice_url = url::signed_route(bulk_batch_invoices::show, &batch)?;
+        let invoice_pdf_url = url::signed_route(bulk_batch_invoices::pdf, &batch)?;
         bulk_batches.push(BulkBatchView::from_model(
             batch,
             tier_name,
             order_reference,
             claim_url,
             invoice_url,
+            invoice_pdf_url,
         ));
     }
 

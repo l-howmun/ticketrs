@@ -459,7 +459,40 @@ async fn invoice_auth_cross_tenant_guards_and_void_cancel_restore_seats(app: App
         .assert_inertia()
         .component("BulkBatches/Invoice");
     let signed_invoice = url::signed_route(bulk_batch_invoices::show, &batch_1)?;
-    app.get(&signed_invoice).await.assert_ok();
+    app.get(&signed_invoice)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .has("invoicePdfUrl");
+
+    // Bulk invoice PDF download enforces the same dual auth and returns PDF 1.4.
+    app.get(format!("/bulk-invoices/{}/invoice.pdf", batch_1.code))
+        .await
+        .assert_status(403);
+    app.get(format!("/bulk-invoices/{}/invoice.pdf", batch_1.code))
+        .acting_as(&stranger)
+        .await
+        .assert_status(403);
+    let pdf_owner_res = app
+        .get(format!("/bulk-invoices/{}/invoice.pdf", batch_1.code))
+        .acting_as(&owner)
+        .await;
+    pdf_owner_res.assert_ok();
+    assert_eq!(pdf_owner_res.header("content-type"), Some("application/pdf"));
+    assert_eq!(pdf_owner_res.header("x-content-type-options"), Some("nosniff"));
+    let pdf_disp = pdf_owner_res.header("content-disposition").unwrap_or_default();
+    assert!(pdf_disp.contains(&format!("{}.pdf", batch_1.code)));
+    let pdf_bytes = pdf_owner_res.bytes();
+    assert!(pdf_bytes.starts_with(b"%PDF-1.4\n"));
+    assert!(pdf_bytes.ends_with(b"%%EOF\n"));
+    let pdf_text = String::from_utf8_lossy(pdf_bytes);
+    assert!(pdf_text.contains("COMPANY INVOICE"));
+    assert!(pdf_text.contains("Unpaid Co"));
+    assert!(pdf_text.contains(&batch_1.code));
+    assert!(pdf_text.contains("TOTAL DUE"));
+
+    let signed_pdf = url::signed_route(bulk_batch_invoices::pdf, &batch_1)?;
+    app.get(&signed_pdf).await.assert_ok();
 
     // Cross-tenant update/mark-paid/import/void -> 403.
     app.put(format!(

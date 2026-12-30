@@ -1,7 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Printer } from 'lucide-react';
+import { Download, Printer } from 'lucide-react';
 
-import { Badge, Button, Card } from '../../components/ui';
+import { Badge, Button, ButtonAnchor, Card } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import {
     formatEventDate,
@@ -38,6 +38,7 @@ interface Props {
     paymentRef: string | null;
     paymentInstructions: string | null;
     paymentQrUrl: string | null;
+    invoicePdfUrl: string;
     issuer: {
         name: string;
         email: string | null;
@@ -68,6 +69,7 @@ export default function Invoice({
     paymentRef,
     paymentInstructions,
     paymentQrUrl,
+    invoicePdfUrl,
     issuer,
     brandColor = null,
 }: Props) {
@@ -81,9 +83,13 @@ export default function Invoice({
 
             <div className="mx-auto max-w-3xl">
                 <div className="print-hide mb-4 flex items-center justify-end gap-2">
-                    <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
+                    <ButtonAnchor href={invoicePdfUrl} variant="secondary" size="sm">
+                        <Download aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Download PDF</span>
+                    </ButtonAnchor>
+                    <Button type="button" variant="subtle" size="sm" onClick={() => window.print()}>
                         <Printer aria-hidden="true" className="h-3.5 w-3.5" />
-                        <span>Print / Save PDF</span>
+                        <span>Print</span>
                     </Button>
                 </div>
 

@@ -1,21 +1,33 @@
 use laravel::auth::Auth;
 use laravel::config::Section;
+use laravel::http::header;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::url;
 use serde_json::json;
 
 use crate::config::ticketing::Ticketing;
 use crate::models::{BulkBatch, Event, EventPolicy, Order, TicketTier, User};
+use crate::services::invoice_pdf;
 use crate::support::{custom_domains, media};
 
-pub async fn show(
+struct InvoiceContext {
+    event: Event,
+    tier: TicketTier,
+    order: Order,
+    owner: Option<User>,
+    payment_instructions: Option<String>,
+    payment_qr_url: Option<String>,
+}
+
+async fn load_authorized_context(
     auth: Auth<User>,
-    batch: BulkBatch,
-    ticketing: Section<Ticketing>,
-    request: Request,
-) -> laravel::Result<Page> {
+    batch: &BulkBatch,
+    ticketing: &Ticketing,
+    request: &Request,
+) -> laravel::Result<InvoiceContext> {
     let event = Event::find_or_fail(batch.event_id).await?;
-    custom_domains::ensure_event_matches_request_host(&request, &event, &ticketing).await?;
+    custom_domains::ensure_event_matches_request_host(request, &event, ticketing).await?;
 
     if !request.has_valid_signature() {
         match auth.user().await? {
@@ -30,7 +42,6 @@ pub async fn show(
         Some(owner_id) => User::find(owner_id).await?,
         None => None,
     };
-    let brand_color = owner.as_ref().and_then(User::normalized_brand_color);
     let payment_instructions = event
         .payment_instructions
         .as_deref()
@@ -42,22 +53,55 @@ pub async fn show(
             .as_ref()
             .and_then(|o| media::public_url(o.payment_qr_path.as_deref()))
     });
-    let issuer_name = owner
+
+    Ok(InvoiceContext {
+        event,
+        tier,
+        order,
+        owner,
+        payment_instructions,
+        payment_qr_url,
+    })
+}
+
+pub async fn show(
+    auth: Auth<User>,
+    batch: BulkBatch,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<Page> {
+    let ctx = load_authorized_context(auth, &batch, &ticketing, &request).await?;
+    let brand_color = ctx.owner.as_ref().and_then(User::normalized_brand_color);
+    let issuer_name = ctx
+        .owner
         .as_ref()
         .and_then(|o| o.billing_entity_name.as_deref())
         .map(str::trim)
         .filter(|v| !v.is_empty())
-        .unwrap_or(&event.organizer_name);
-    let issuer_tax_id = owner
+        .unwrap_or(&ctx.event.organizer_name);
+    let issuer_tax_id = ctx
+        .owner
         .as_ref()
         .and_then(|o| o.billing_tax_id.as_deref())
         .map(str::trim)
         .filter(|v| !v.is_empty());
-    let issuer_address = owner
+    let issuer_address = ctx
+        .owner
         .as_ref()
         .and_then(|o| o.billing_address.as_deref())
         .map(str::trim)
         .filter(|v| !v.is_empty());
+    let issuer = json!({
+        "name": issuer_name,
+        "email": ctx.owner.as_ref().map(|u| u.email.as_str()),
+        "taxId": issuer_tax_id,
+        "address": issuer_address,
+    });
+    let invoice_pdf_url = if request.has_valid_signature() {
+        url::signed_route(pdf, &batch)?
+    } else {
+        route!(pdf, &batch)?
+    };
 
     Ok(inertia::render(
         "BulkBatches/Invoice",
@@ -80,19 +124,45 @@ pub async fn show(
                 "paid_at": batch.paid_at.map(|ts| ts.to_string()),
                 "created_at": batch.created_at.to_string(),
             }),
-            event,
-            tier,
-            orderReference => order.reference,
-            paymentRef => order.payment_ref,
-            paymentInstructions => payment_instructions,
-            paymentQrUrl => payment_qr_url,
-            issuer => json!({
-                "name": issuer_name,
-                "email": owner.as_ref().map(|u| u.email.as_str()),
-                "taxId": issuer_tax_id,
-                "address": issuer_address,
-            }),
+            event => ctx.event,
+            tier => ctx.tier,
+            orderReference => ctx.order.reference,
+            paymentRef => ctx.order.payment_ref,
+            paymentInstructions => ctx.payment_instructions,
+            paymentQrUrl => ctx.payment_qr_url,
+            invoicePdfUrl => invoice_pdf_url,
+            issuer,
             brandColor => brand_color,
         },
+    ))
+}
+
+pub async fn pdf(
+    auth: Auth<User>,
+    batch: BulkBatch,
+    ticketing: Section<Ticketing>,
+    request: Request,
+) -> laravel::Result<impl IntoResponse> {
+    let ctx = load_authorized_context(auth, &batch, &ticketing, &request).await?;
+    let pdf_bytes = invoice_pdf::render_bulk_batch_invoice(
+        &batch,
+        &ctx.order,
+        &ctx.event,
+        &ctx.tier,
+        ctx.owner.as_ref(),
+        ctx.payment_instructions.as_deref(),
+        ticketing.pdf_font_path.as_deref(),
+    );
+    let filename = invoice_pdf::bulk_invoice_filename(&batch);
+    let disposition = format!("attachment; filename=\"{filename}\"");
+
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/pdf".to_owned()),
+            (header::CONTENT_DISPOSITION, disposition),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            (header::CACHE_CONTROL, "private, no-store".to_owned()),
+        ],
+        pdf_bytes,
     ))
 }

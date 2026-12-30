@@ -21,7 +21,7 @@ RUN cargo build --release
 # Stage 3: Minimal non-root production runtime
 FROM debian:trixie-slim AS runtime
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates curl fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system ticketrs \
     && useradd --system --gid ticketrs --home-dir /app --shell /usr/sbin/nologin ticketrs

@@ -31,6 +31,7 @@ pub fn routes(route: &mut Router) {
         .post("/claim/{token}", bulk_claims::store)
         .middleware(Throttle::per_minute(15).bucket("bulk_claim"));
     route.get("/bulk-invoices/{bulk_batch:code}", bulk_batch_invoices::show);
+    route.get("/bulk-invoices/{bulk_batch:code}/invoice.pdf", bulk_batch_invoices::pdf);
     route
         .post("/events/{event}/orders", orders::store)
         .middleware(Throttle::per_minute(15).bucket("reserve"));

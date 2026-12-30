@@ -25,6 +25,10 @@ pub struct Ticketing {
     #[env("TICKET_SHOW_POWERED_BY", default = true)]
     pub show_powered_by: bool,
 
+    /// Colon-separated TrueType font path(s) used for Unicode PDF receipts and invoices.
+    #[env("TICKET_PDF_FONT_PATH")]
+    pub pdf_font_path: Option<String>,
+
     #[env("TICKET_ALLOW_REGISTRATION", default = true)]
     pub allow_registration: bool,
 
