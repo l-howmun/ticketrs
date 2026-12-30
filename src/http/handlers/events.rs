@@ -723,6 +723,7 @@ pub async fn edit(
     let cover_image_url = media::public_url(event.cover_image_path.as_deref());
     let payment_qr_url = media::public_url(event.payment_qr_path.as_deref());
     let can_publish_events = user.can_publish_events(&ticketing);
+    let can_delete_event = user.can(EventPolicy::delete, &event).await?;
 
     Ok(inertia::render(
         "Events/Edit",
@@ -730,6 +731,7 @@ pub async fn edit(
             event,
             tiers => tier_rows,
             canPublishEvents => can_publish_events,
+            canDeleteEvent => can_delete_event,
             schedule => json!({
                 "startsAtLocal": starts_at_local,
                 "endsAtLocal": ends_at_local,
@@ -995,7 +997,7 @@ pub async fn update(
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::delete, &event).await?;
 
     let event_id = event.id;
     let title = event.title.clone();

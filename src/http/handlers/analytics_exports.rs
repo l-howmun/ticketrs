@@ -9,7 +9,7 @@ use crate::models::{Event, EventPolicy, Order, OrderAddon, OrderStatus, TicketTi
 use crate::support::csv::{escape_csv, format_minor_units, safe_csv_filename_stem};
 
 pub async fn orders(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<impl IntoResponse> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let tiers: HashMap<i64, String> = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))
@@ -98,7 +98,7 @@ pub async fn orders(Authenticated(user): Authenticated<User>, event: Event) -> l
 }
 
 pub async fn check_ins(Authenticated(user): Authenticated<User>, event: Event) -> laravel::Result<impl IntoResponse> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let report = analytics::for_event(&event).await?;
     let mut csv = String::from("bucket_start_utc,local_time,timezone,arrivals,cumulative_arrivals,cumulative_pct\n");

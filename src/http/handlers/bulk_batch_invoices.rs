@@ -31,7 +31,7 @@ async fn load_authorized_context(
 
     if !request.has_valid_signature() {
         match auth.user().await? {
-            Some(user) => user.authorize(EventPolicy::manage, &event).await?,
+            Some(user) => user.authorize(EventPolicy::manage_finance, &event).await?,
             None => return Err(laravel::abort(403)),
         }
     }

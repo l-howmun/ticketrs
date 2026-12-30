@@ -8,7 +8,7 @@ use crate::models::{Event, EventPolicy, Order, User};
 
 pub async fn store(Authenticated(user): Authenticated<User>, order: Order) -> laravel::Result<Redirect> {
     let event = Event::find_or_fail(order.event_id).await?;
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let resolved = orders::mark_refund_resolved(order.id, event.id).await?;
     let message = if resolved {

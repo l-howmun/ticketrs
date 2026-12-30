@@ -23,7 +23,7 @@ pub async fn destroy(
     ticket: Ticket,
     Valid(form): Valid<UndoTicketCheckInInput>,
 ) -> laravel::Result<Redirect> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::scan, &event).await?;
 
     if ticket.event_id != event.id {
         return Err(laravel::abort(404));

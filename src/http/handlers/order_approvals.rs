@@ -10,7 +10,7 @@ use crate::workflows::{PaymentSignal, payment_token};
 
 pub async fn store(Authenticated(user): Authenticated<User>, order: Order) -> laravel::Result<Redirect> {
     let event = Event::find_or_fail(order.event_id).await?;
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     if order.is_bulk_invoice {
         inertia::flash(

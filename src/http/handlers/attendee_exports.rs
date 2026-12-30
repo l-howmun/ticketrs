@@ -22,7 +22,7 @@ pub async fn show(
     event: Event,
     Query(query): Query<AttendeeExportQuery>,
 ) -> laravel::Result<impl IntoResponse> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let tiers = TicketTier::query()
         .filter(TicketTier::event_id.eq(event.id))

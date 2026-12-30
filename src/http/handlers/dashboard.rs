@@ -15,10 +15,11 @@ use crate::config::ticketing::Ticketing;
 use crate::http::handlers::{bulk_batch_invoices, check_ins};
 use crate::models::{
     BulkBatch, BulkBatchView, CheckInAudit, CheckInAuditAction, CheckInAuditView, Event, EventAddon, EventAddonView,
-    EventBroadcast, EventBroadcastView, EventPolicy, EventQuestion, EventQuestionView, EventSeries,
-    EventSeriesOccurrenceView, EventSeriesView, Order, OrderAddon, OrderAddonView, OrderAnswer, OrderAnswerView,
-    OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, TicketTransfer, TicketTransferView, TierSalesStatus,
-    User, WaitlistEntry, WaitlistEntryView, WebhookDelivery, WebhookDeliveryView, WebhookEndpoint, WebhookEndpointView,
+    EventBroadcast, EventBroadcastView, EventMember, EventMemberRole, EventMemberView, EventPolicy, EventQuestion,
+    EventQuestionView, EventSeries, EventSeriesOccurrenceView, EventSeriesView, Order, OrderAddon, OrderAddonView,
+    OrderAnswer, OrderAnswerView, OrderStatus, PromoCode, PromoCodeView, Ticket, TicketTier, TicketTransfer,
+    TicketTransferView, TierSalesStatus, User, WaitlistEntry, WaitlistEntryView, WebhookDelivery, WebhookDeliveryView,
+    WebhookEndpoint, WebhookEndpointView,
 };
 use crate::support::media;
 
@@ -89,6 +90,7 @@ struct OrganizerEventRow {
     pending_orders: u64,
     needs_refund_orders: u64,
     revenue_sen: i64,
+    member_role: String,
 }
 
 #[derive(Serialize)]
@@ -145,6 +147,7 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     let _ = orders::release_all_expired().await;
 
+    let mut member_roles: HashMap<i64, EventMemberRole> = HashMap::new();
     let events = if user.is_admin {
         Event::query()
             .with(Event::ticket_tiers)
@@ -152,8 +155,22 @@ pub async fn index(
             .get()
             .await?
     } else {
+        let memberships = EventMember::query()
+            .filter(EventMember::user_id.eq(user.id))
+            .get()
+            .await?;
+        let mut shared_ids = Vec::with_capacity(memberships.len());
+        for membership in memberships {
+            member_roles.insert(membership.event_id, membership.role);
+            shared_ids.push(membership.event_id);
+        }
+        let filter = if shared_ids.is_empty() {
+            Event::user_id.eq(Some(user.id))
+        } else {
+            Event::user_id.eq(Some(user.id)) | Event::id.is_in(shared_ids)
+        };
         Event::query()
-            .filter(Event::user_id.eq(Some(user.id)))
+            .filter(filter)
             .with(Event::ticket_tiers)
             .order_by(Event::created_at.desc())
             .get()
@@ -239,11 +256,33 @@ pub async fn index(
         let total_capacity = event.all_effective_capacity(&event.ticket_tiers);
         let total_remaining = event.all_effective_remaining(&event.ticket_tiers);
 
+        let member_role = if EventPolicy::owns_or_admin(&user, &event) {
+            "owner"
+        } else {
+            member_roles
+                .get(&event.id)
+                .map(|role| role.as_str())
+                .unwrap_or("checkin")
+        };
+        let can_view_finance = member_role != "checkin";
+
         let tickets_issued = issued_by_event.get(&event.id).copied().unwrap_or(0);
         let tickets_checked_in = checked_in_by_event.get(&event.id).copied().unwrap_or(0);
-        let pending_orders = pending_by_event.get(&event.id).copied().unwrap_or(0);
-        let needs_refund_orders = refunds_by_event.get(&event.id).copied().unwrap_or(0);
-        let revenue_sen = revenue_by_event.get(&event.id).copied().unwrap_or(0);
+        let pending_orders = if can_view_finance {
+            pending_by_event.get(&event.id).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        let needs_refund_orders = if can_view_finance {
+            refunds_by_event.get(&event.id).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        let revenue_sen = if can_view_finance {
+            revenue_by_event.get(&event.id).copied().unwrap_or(0)
+        } else {
+            0
+        };
 
         grand_revenue_sen += revenue_sen;
         if revenue_sen > 0 {
@@ -273,6 +312,7 @@ pub async fn index(
             pending_orders,
             needs_refund_orders,
             revenue_sen,
+            member_role: member_role.to_owned(),
         });
     }
 
@@ -386,7 +426,10 @@ pub async fn show(
     ticketing: Section<Ticketing>,
     Query(query): Query<EventDashboardQuery>,
 ) -> laravel::Result<Page> {
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
+    let can_manage_event = user.can(EventPolicy::manage, &event).await?;
+    let can_manage_team = user.can(EventPolicy::manage_team, &event).await?;
+    let can_delete_event = user.can(EventPolicy::delete, &event).await?;
     let _ = orders::release_all_expired().await;
 
     let orders_q = trimmed_opt(query.orders_q.as_deref());
@@ -868,6 +911,43 @@ pub async fn show(
         ));
     }
 
+    let members: Vec<EventMemberView> = if can_manage_team {
+        let member_records = EventMember::query()
+            .filter(EventMember::event_id.eq(event.id))
+            .order_by(EventMember::created_at.asc())
+            .order_by(EventMember::id.asc())
+            .get()
+            .await?;
+        let user_ids: Vec<i64> = member_records.iter().map(|m| m.user_id).collect();
+        let users_by_id: HashMap<i64, User> = if user_ids.is_empty() {
+            HashMap::new()
+        } else {
+            User::query()
+                .filter(User::id.is_in(user_ids))
+                .get()
+                .await?
+                .into_iter()
+                .map(|u| (u.id, u))
+                .collect()
+        };
+        member_records
+            .into_iter()
+            .filter_map(|member| {
+                let account = users_by_id.get(&member.user_id)?;
+                Some(EventMemberView {
+                    id: member.id,
+                    user_id: member.user_id,
+                    name: account.name.clone(),
+                    email: account.email.clone(),
+                    role: member.role,
+                    created_at: member.created_at.to_string(),
+                })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     Ok(inertia::render(
         "Dashboard/EventShow",
         props! {
@@ -878,6 +958,13 @@ pub async fn show(
             bulkBatches => bulk_batches,
             analytics => event_analytics,
             eventSeries => event_series,
+            members,
+            permissions => json!({
+                "canManageEvent": can_manage_event,
+                "canManageFinance": true,
+                "canManageTeam": can_manage_team,
+                "canDeleteEvent": can_delete_event,
+            }),
             canPublishEvents => can_publish_events,
             capacitySummary => json!({
                 "maxCapacity": event.max_capacity,
@@ -889,8 +976,8 @@ pub async fn show(
                 "sentCount": reminders_sent_count,
                 "pendingCount": reminders_pending_count,
             }),
-            webhookEndpoints => webhook_endpoints,
-            webhookDeliveries => webhook_deliveries,
+            webhookEndpoints => if can_manage_event { webhook_endpoints } else { Vec::new() },
+            webhookDeliveries => if can_manage_event { webhook_deliveries } else { Vec::new() },
             questions,
             promoCodes => promo_codes,
             pendingOrders => pending_orders,
@@ -918,7 +1005,7 @@ pub async fn show(
             links => json!({
                 "signedScannerUrl": signed_scanner_url,
                 "publicEventUrl": public_event_url,
-                "webhookUrl": webhook_url,
+                "webhookUrl": if can_manage_event { webhook_url } else { None },
                 "csvExportUrl": format!("/dashboard/events/{}/attendees.csv", event.slug),
                 "ordersCsvUrl": format!("/dashboard/events/{}/orders.csv", event.slug),
                 "checkInsCsvUrl": format!("/dashboard/events/{}/check-ins.csv", event.slug),

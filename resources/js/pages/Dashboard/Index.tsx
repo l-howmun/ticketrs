@@ -56,6 +56,7 @@ interface OrganizerEventRow {
     pending_orders: number;
     needs_refund_orders: number;
     revenue_sen: number;
+    member_role?: 'owner' | 'manager' | 'finance' | 'checkin';
 }
 
 interface CurrencyRevenue {
@@ -409,105 +410,133 @@ export default function Index({
                         />
                     ) : (
                         <div className="space-y-3">
-                            {events.map((event) => (
-                                <Card key={event.id} interactive padding="md" className="p-5">
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div>
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                <Link
-                                                    href={`/dashboard/events/${event.slug}`}
-                                                    className="text-base font-semibold text-ink transition-colors hover:text-brand-text"
-                                                >
-                                                    {event.title}
-                                                </Link>
-                                                {!event.published && <Badge tone="warning">Draft</Badge>}
-                                                <Badge tone={event.is_free ? 'info' : 'brand'}>
-                                                    {event.is_free ? 'Free RSVP' : event.payment_provider}
-                                                </Badge>
-                                                {event.pending_orders > 0 && (
-                                                    <Badge tone="warning" mono>
-                                                        {event.pending_orders} pending
+                            {events.map((event) => {
+                                const memberRole = event.member_role ?? 'owner';
+                                const isCheckinOnly = memberRole === 'checkin';
+                                const canManageEvent = memberRole === 'owner' || memberRole === 'manager';
+                                const roleLabel =
+                                    memberRole === 'manager'
+                                        ? 'Manager'
+                                        : memberRole === 'finance'
+                                          ? 'Finance'
+                                          : 'Check-in Staff';
+                                return (
+                                    <Card key={event.id} interactive padding="md" className="p-5">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <Link
+                                                        href={
+                                                            isCheckinOnly
+                                                                ? `/events/${event.slug}/scanner`
+                                                                : `/dashboard/events/${event.slug}`
+                                                        }
+                                                        className="text-base font-semibold text-ink transition-colors hover:text-brand-text"
+                                                    >
+                                                        {event.title}
+                                                    </Link>
+                                                    {memberRole !== 'owner' && (
+                                                        <Badge tone={memberRole === 'manager' ? 'brand' : 'info'}>
+                                                            {roleLabel}
+                                                        </Badge>
+                                                    )}
+                                                    {!event.published && <Badge tone="warning">Draft</Badge>}
+                                                    <Badge tone={event.is_free ? 'info' : 'brand'}>
+                                                        {event.is_free ? 'Free RSVP' : event.payment_provider}
                                                     </Badge>
-                                                )}
-                                                {event.needs_refund_orders > 0 && (
-                                                    <Badge tone="danger" mono>
-                                                        {event.needs_refund_orders} refund needed
-                                                    </Badge>
-                                                )}
+                                                    {event.pending_orders > 0 && (
+                                                        <Badge tone="warning" mono>
+                                                            {event.pending_orders} pending
+                                                        </Badge>
+                                                    )}
+                                                    {event.needs_refund_orders > 0 && (
+                                                        <Badge tone="danger" mono>
+                                                            {event.needs_refund_orders} refund needed
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                                <p className="mt-1 text-xs text-ink-muted">
+                                                    {formatEventSchedule(
+                                                        event.starts_at,
+                                                        event.ends_at,
+                                                        event.timezone,
+                                                        defaultLocale,
+                                                    )}{' '}
+                                                    · {event.venue}, {event.city}
+                                                </p>
                                             </div>
-                                            <p className="mt-1 text-xs text-ink-muted">
-                                                {formatEventSchedule(
-                                                    event.starts_at,
-                                                    event.ends_at,
-                                                    event.timezone,
-                                                    defaultLocale,
-                                                )}{' '}
-                                                · {event.venue}, {event.city}
-                                            </p>
+
+                                            {!isCheckinOnly && (
+                                                <div className="text-right font-mono text-sm font-semibold text-ink tabular-nums">
+                                                    {event.is_free
+                                                        ? `${event.tickets_issued} RSVPs`
+                                                        : formatMoney(event.revenue_sen, event.currency, defaultLocale)}
+                                                </div>
+                                            )}
                                         </div>
 
-                                        <div className="text-right font-mono text-sm font-semibold text-ink tabular-nums">
-                                            {event.is_free
-                                                ? `${event.tickets_issued} RSVPs`
-                                                : formatMoney(event.revenue_sen, event.currency, defaultLocale)}
-                                        </div>
-                                    </div>
+                                        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-3.5 text-xs">
+                                            <span className="font-mono text-ink-muted tabular-nums">
+                                                Issued:{' '}
+                                                <strong className="text-ink-secondary">{event.tickets_issued}</strong> ·
+                                                Checked in:{' '}
+                                                <strong className="text-brand-text">{event.tickets_checked_in}</strong>{' '}
+                                                · Left: {event.total_remaining}/{event.total_capacity}
+                                            </span>
 
-                                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/80 pt-3.5 text-xs">
-                                        <span className="font-mono text-ink-muted tabular-nums">
-                                            Issued:{' '}
-                                            <strong className="text-ink-secondary">{event.tickets_issued}</strong> ·
-                                            Checked in:{' '}
-                                            <strong className="text-brand-text">{event.tickets_checked_in}</strong> ·
-                                            Left: {event.total_remaining}/{event.total_capacity}
-                                        </span>
-
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <ButtonLink
-                                                href={`/dashboard/events/${event.slug}`}
-                                                variant="secondary"
-                                                size="sm"
-                                                className="font-semibold"
-                                            >
-                                                <SlidersHorizontal className="h-3.5 w-3.5" />
-                                                <span>Manage</span>
-                                            </ButtonLink>
-                                            <ButtonLink
-                                                href={`/dashboard/events/${event.slug}/edit`}
-                                                variant="subtle"
-                                                size="sm"
-                                            >
-                                                <Pencil className="h-3.5 w-3.5" />
-                                                <span>Edit Event</span>
-                                            </ButtonLink>
-                                            <ButtonLink
-                                                href={`/events/${event.slug}/scanner`}
-                                                variant="brand-outline"
-                                                size="sm"
-                                            >
-                                                <QrCode className="h-3.5 w-3.5" />
-                                                <span>Scanner</span>
-                                            </ButtonLink>
-                                            <Button
-                                                variant="subtle"
-                                                size="sm"
-                                                onClick={() => duplicateEvent(event.slug)}
-                                            >
-                                                <Copy className="h-3.5 w-3.5" />
-                                                <span>Duplicate</span>
-                                            </Button>
-                                            <ButtonLink
-                                                href={`/events/${event.slug}`}
-                                                aria-label={`View public page for ${event.title}`}
-                                                variant="subtle"
-                                                size="icon"
-                                            >
-                                                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
-                                            </ButtonLink>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {!isCheckinOnly && (
+                                                    <ButtonLink
+                                                        href={`/dashboard/events/${event.slug}`}
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        className="font-semibold"
+                                                    >
+                                                        <SlidersHorizontal className="h-3.5 w-3.5" />
+                                                        <span>Manage</span>
+                                                    </ButtonLink>
+                                                )}
+                                                {canManageEvent && (
+                                                    <ButtonLink
+                                                        href={`/dashboard/events/${event.slug}/edit`}
+                                                        variant="subtle"
+                                                        size="sm"
+                                                    >
+                                                        <Pencil className="h-3.5 w-3.5" />
+                                                        <span>Edit Event</span>
+                                                    </ButtonLink>
+                                                )}
+                                                <ButtonLink
+                                                    href={`/events/${event.slug}/scanner`}
+                                                    variant={isCheckinOnly ? 'secondary' : 'brand-outline'}
+                                                    size="sm"
+                                                >
+                                                    <QrCode className="h-3.5 w-3.5" />
+                                                    <span>{isCheckinOnly ? 'Open Door Scanner' : 'Scanner'}</span>
+                                                </ButtonLink>
+                                                {canManageEvent && (
+                                                    <Button
+                                                        variant="subtle"
+                                                        size="sm"
+                                                        onClick={() => duplicateEvent(event.slug)}
+                                                    >
+                                                        <Copy className="h-3.5 w-3.5" />
+                                                        <span>Duplicate</span>
+                                                    </Button>
+                                                )}
+                                                <ButtonLink
+                                                    href={`/events/${event.slug}`}
+                                                    aria-label={`View public page for ${event.title}`}
+                                                    variant="subtle"
+                                                    size="icon"
+                                                >
+                                                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                                </ButtonLink>
+                                            </div>
                                         </div>
-                                    </div>
-                                </Card>
-                            ))}
+                                    </Card>
+                                );
+                            })}
                         </div>
                     )}
                 </section>

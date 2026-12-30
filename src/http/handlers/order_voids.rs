@@ -19,7 +19,7 @@ pub async fn store(
     Valid(form): Valid<VoidOrderInput>,
 ) -> laravel::Result<Redirect> {
     let event = Event::find_or_fail(order.event_id).await?;
-    user.authorize(EventPolicy::manage, &event).await?;
+    user.authorize(EventPolicy::manage_finance, &event).await?;
 
     let message = match orders::void_paid_order(order.id, event.id, form.void_reason).await? {
         VoidOutcome::Voided(voided) => format!(

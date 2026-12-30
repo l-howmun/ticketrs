@@ -4,6 +4,7 @@ mod auth_and_organizer;
 mod custom_organizer_domains;
 mod embedded_worker;
 mod event_lifecycle;
+mod event_members;
 mod event_series;
 mod hitpay_and_invoices;
 mod hold_workflow;

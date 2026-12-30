@@ -28,6 +28,7 @@ interface Props {
     event: EventRecord;
     tiers: EditTierRow[];
     canPublishEvents?: boolean;
+    canDeleteEvent?: boolean;
     schedule: {
         startsAtLocal: string;
         endsAtLocal: string | null;
@@ -52,7 +53,15 @@ function formatMajorPrice(priceSen: number, currency: string): string {
     return Number.isInteger(major) ? String(major) : major.toFixed(2);
 }
 
-export default function Edit({ event, tiers, canPublishEvents = true, schedule, activity, media }: Props) {
+export default function Edit({
+    event,
+    tiers,
+    canPublishEvents = true,
+    canDeleteEvent = true,
+    schedule,
+    activity,
+    media,
+}: Props) {
     const { props } = usePage<SharedPageProps>();
     const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -382,72 +391,74 @@ export default function Edit({ event, tiers, canPublishEvents = true, schedule, 
                     />
                 </Card>
 
-                <Card padding="md" className="mt-6 border-danger/30">
-                    <div className="flex items-center gap-2">
-                        <AlertTriangle className="h-4 w-4 text-danger-soft" />
-                        <SectionLabel className="text-danger-soft">Danger Zone — Delete Event</SectionLabel>
-                    </div>
-
-                    {deleteError && (
-                        <Banner tone="danger" role="alert" className="mt-4">
-                            {deleteError}
-                        </Banner>
-                    )}
-
-                    {hasActivity ? (
-                        <div className="mt-4 space-y-3">
-                            <Banner tone="warning">
-                                This event already has{' '}
-                                <span className="font-mono tabular-nums">{activity.ordersCount}</span> order(s) and{' '}
-                                <span className="font-mono tabular-nums">{activity.ticketsCount}</span> issued
-                                ticket(s). To protect attendee records, deletion is disabled — switch the event to{' '}
-                                <strong>Draft (Unpublished)</strong> above instead.
-                            </Banner>
-                            <div className="flex justify-end">
-                                <Button variant="danger" size="sm" disabled>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    <span>Delete Event</span>
-                                </Button>
-                            </div>
+                {canDeleteEvent && (
+                    <Card padding="md" className="mt-6 border-danger/30">
+                        <div className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-danger-soft" />
+                            <SectionLabel className="text-danger-soft">Danger Zone — Delete Event</SectionLabel>
                         </div>
-                    ) : (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-                            <p className="max-w-md text-xs leading-relaxed text-ink-muted">
-                                This event has no orders or issued tickets yet. Permanently deleting it removes the
-                                event and all of its ticket tiers immediately.
-                            </p>
 
-                            {confirmingDelete ? (
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        disabled={deleteForm.processing}
-                                        onClick={() => setConfirmingDelete(false)}
-                                    >
-                                        Cancel
-                                    </Button>
-                                    <Button
-                                        variant="danger"
-                                        size="sm"
-                                        disabled={deleteForm.processing}
-                                        onClick={handleDelete}
-                                    >
+                        {deleteError && (
+                            <Banner tone="danger" role="alert" className="mt-4">
+                                {deleteError}
+                            </Banner>
+                        )}
+
+                        {hasActivity ? (
+                            <div className="mt-4 space-y-3">
+                                <Banner tone="warning">
+                                    This event already has{' '}
+                                    <span className="font-mono tabular-nums">{activity.ordersCount}</span> order(s) and{' '}
+                                    <span className="font-mono tabular-nums">{activity.ticketsCount}</span> issued
+                                    ticket(s). To protect attendee records, deletion is disabled — switch the event to{' '}
+                                    <strong>Draft (Unpublished)</strong> above instead.
+                                </Banner>
+                                <div className="flex justify-end">
+                                    <Button variant="danger" size="sm" disabled>
                                         <Trash2 className="h-3.5 w-3.5" />
-                                        <span>
-                                            {deleteForm.processing ? 'Deleting...' : 'Confirm Permanent Delete'}
-                                        </span>
+                                        <span>Delete Event</span>
                                     </Button>
                                 </div>
-                            ) : (
-                                <Button variant="danger" size="sm" onClick={() => setConfirmingDelete(true)}>
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    <span>Delete Event</span>
-                                </Button>
-                            )}
-                        </div>
-                    )}
-                </Card>
+                            </div>
+                        ) : (
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
+                                <p className="max-w-md text-xs leading-relaxed text-ink-muted">
+                                    This event has no orders or issued tickets yet. Permanently deleting it removes the
+                                    event and all of its ticket tiers immediately.
+                                </p>
+
+                                {confirmingDelete ? (
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={deleteForm.processing}
+                                            onClick={() => setConfirmingDelete(false)}
+                                        >
+                                            Cancel
+                                        </Button>
+                                        <Button
+                                            variant="danger"
+                                            size="sm"
+                                            disabled={deleteForm.processing}
+                                            onClick={handleDelete}
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                            <span>
+                                                {deleteForm.processing ? 'Deleting...' : 'Confirm Permanent Delete'}
+                                            </span>
+                                        </Button>
+                                    </div>
+                                ) : (
+                                    <Button variant="danger" size="sm" onClick={() => setConfirmingDelete(true)}>
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        <span>Delete Event</span>
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </Card>
+                )}
             </div>
         </AppLayout>
     );
