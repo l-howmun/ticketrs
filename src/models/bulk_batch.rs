@@ -32,6 +32,8 @@ pub struct BulkBatch {
     #[default]
     pub claimed_count: i32,
     pub unit_price_sen: i64,
+    #[default]
+    pub tax_sen: i64,
     pub total_sen: i64,
     #[default]
     pub status: BulkBatchStatus,
@@ -81,6 +83,7 @@ pub struct BulkBatchView {
     pub claimed_count: i32,
     pub remaining_claims: i32,
     pub unit_price_sen: i64,
+    pub tax_sen: i64,
     pub total_sen: i64,
     pub status: BulkBatchStatus,
     pub due_at: Option<String>,
@@ -121,6 +124,7 @@ impl BulkBatchView {
             claimed_count: batch.claimed_count,
             remaining_claims,
             unit_price_sen: batch.unit_price_sen,
+            tax_sen: batch.tax_sen,
             total_sen: batch.total_sen,
             status: batch.status,
             due_at: batch.due_at.map(|ts| ts.to_string()),
@@ -158,6 +162,7 @@ impl BulkBatchFactory {
             quantity: 10_i32,
             claimed_count: 0_i32,
             unit_price_sen: 5000_i64,
+            tax_sen: 0_i64,
             total_sen: 50000_i64,
             status: BulkBatchStatus::Invoiced,
             due_at: None::<Timestamp>,

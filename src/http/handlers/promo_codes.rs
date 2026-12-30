@@ -275,7 +275,12 @@ pub async fn preview(
 
     match orders::validate_promo_code(event.id, tier.id, &code, subtotal_sen, now_ts).await? {
         Ok((promo, discount_sen)) => {
-            let final_total_sen = (subtotal_sen - discount_sen).max(0);
+            let pre_tax_total_sen = (subtotal_sen - discount_sen).max(0);
+            let (tax_sen, final_total_sen) = if event.is_free {
+                (0_i64, 0_i64)
+            } else {
+                orders::compute_tax_sen(pre_tax_total_sen, event.tax_rate_bps, event.tax_inclusive)
+            };
             let message = match promo.discount_type {
                 PromoDiscountType::Comp => "100% complimentary promo code applied.".to_owned(),
                 PromoDiscountType::Percentage => format!("{}% discount applied.", promo.discount_value),
@@ -291,19 +296,28 @@ pub async fn preview(
                 "discount_type": promo.discount_type,
                 "discount_sen": discount_sen,
                 "subtotal_sen": subtotal_sen,
+                "tax_sen": tax_sen,
                 "final_total_sen": final_total_sen,
                 "message": message,
             })))
         }
-        Err(err) => Ok(Json(json!({
-            "valid": false,
-            "code": code,
-            "discount_type": null,
-            "discount_sen": 0,
-            "subtotal_sen": subtotal_sen,
-            "final_total_sen": subtotal_sen,
-            "message": err.message(),
-        }))),
+        Err(err) => {
+            let (tax_sen, final_total_sen) = if event.is_free {
+                (0_i64, 0_i64)
+            } else {
+                orders::compute_tax_sen(subtotal_sen, event.tax_rate_bps, event.tax_inclusive)
+            };
+            Ok(Json(json!({
+                "valid": false,
+                "code": code,
+                "discount_type": null,
+                "discount_sen": 0,
+                "subtotal_sen": subtotal_sen,
+                "tax_sen": tax_sen,
+                "final_total_sen": final_total_sen,
+                "message": err.message(),
+            })))
+        }
     }
 }
 

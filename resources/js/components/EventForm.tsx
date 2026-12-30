@@ -62,6 +62,9 @@ export interface EventFormValues {
     payment_reference: string;
     payment_instructions: string;
     max_capacity: string;
+    tax_label: string;
+    tax_rate_pct: string;
+    tax_inclusive: boolean;
     send_reminders: boolean;
     published: boolean;
     cover_image: File | null;
@@ -75,6 +78,11 @@ export function makeEventTierKey(): string {
 
 export function buildEventPayload(values: EventFormValues, includeIds: boolean): Record<string, unknown> {
     const parsedMaxCapacity = Number.parseInt(values.max_capacity.trim(), 10);
+    const parsedTaxRatePct = Number.parseFloat(values.tax_rate_pct.trim());
+    const taxRateBps =
+        values.is_free || Number.isNaN(parsedTaxRatePct) || parsedTaxRatePct <= 0
+            ? 0
+            : Math.min(5000, Math.round(parsedTaxRatePct * 100));
     const payload: Record<string, unknown> = {
         title: values.title,
         description: values.description,
@@ -90,6 +98,9 @@ export function buildEventPayload(values: EventFormValues, includeIds: boolean):
         payment_reference: values.is_free ? null : values.payment_reference || null,
         payment_instructions: values.is_free ? null : values.payment_instructions || null,
         max_capacity: values.max_capacity.trim() && !Number.isNaN(parsedMaxCapacity) ? parsedMaxCapacity : null,
+        tax_label: taxRateBps > 0 ? values.tax_label.trim() || null : null,
+        tax_rate_bps: taxRateBps,
+        tax_inclusive: taxRateBps > 0 ? values.tax_inclusive : false,
         send_reminders: values.send_reminders,
         published: values.published,
         tiers: values.tiers.map((tier) => {
@@ -630,6 +641,50 @@ export default function EventForm({
                             </div>
                         </Field>
                     )}
+
+                    <div className="space-y-4 border-t border-line pt-4">
+                        <SectionLabel>Tax / SST (Optional)</SectionLabel>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            <Field label="Tax Label" hint="e.g. SST, GST, VAT" error={errors.tax_label}>
+                                <Input
+                                    type="text"
+                                    maxLength={32}
+                                    value={data.tax_label}
+                                    invalid={Boolean(errors.tax_label)}
+                                    onChange={(e) => setField('tax_label', e.target.value)}
+                                    placeholder="SST"
+                                />
+                            </Field>
+
+                            <Field
+                                label="Tax Rate (%)"
+                                hint="0 to 50% (leave blank for none)"
+                                error={errors.tax_rate_bps}
+                            >
+                                <Input
+                                    type="number"
+                                    mono
+                                    step="0.01"
+                                    min="0"
+                                    max="50"
+                                    value={data.tax_rate_pct}
+                                    invalid={Boolean(errors.tax_rate_bps)}
+                                    onChange={(e) => setField('tax_rate_pct', e.target.value)}
+                                    placeholder="8"
+                                />
+                            </Field>
+
+                            <Field label="Pricing Mode">
+                                <Select
+                                    value={data.tax_inclusive ? 'inclusive' : 'exclusive'}
+                                    onChange={(e) => setField('tax_inclusive', e.target.value === 'inclusive')}
+                                >
+                                    <option value="exclusive">Exclusive (added at checkout)</option>
+                                    <option value="inclusive">Inclusive (included in price)</option>
+                                </Select>
+                            </Field>
+                        </div>
+                    </div>
                 </div>
             )}
 

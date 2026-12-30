@@ -180,6 +180,9 @@ pub async fn generate_occurrences(
                 cover_image_path: cover_copy.clone(),
                 payment_qr_path: qr_copy.clone(),
                 max_capacity: anchor.max_capacity,
+                tax_label: anchor.tax_label.clone(),
+                tax_rate_bps: anchor.tax_rate_bps,
+                tax_inclusive: anchor.tax_inclusive,
                 send_reminders: anchor.send_reminders,
                 published: publish,
             })

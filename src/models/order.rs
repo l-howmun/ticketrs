@@ -32,6 +32,8 @@ pub struct Order {
     pub discount_sen: i64,
     #[default]
     pub addons_total_sen: i64,
+    #[default]
+    pub tax_sen: i64,
     pub total_sen: i64,
     #[default]
     pub status: OrderStatus,
@@ -101,6 +103,7 @@ impl OrderFactory {
             promo_code: None::<String>,
             discount_sen: 0_i64,
             addons_total_sen: 0_i64,
+            tax_sen: 0_i64,
             total_sen: 3500_i64,
             status: OrderStatus::Pending,
             hold_expires_at: laravel::now().plus(10.minutes()).timestamp(),

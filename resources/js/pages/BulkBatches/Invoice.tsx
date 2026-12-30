@@ -7,6 +7,7 @@ import {
     formatEventDate,
     formatEventSchedule,
     formatMoney,
+    formatTaxPct,
     type BulkBatchStatus,
     type EventRecord,
     type SharedPageProps,
@@ -27,6 +28,7 @@ interface Props {
         quantity: number;
         claimed_count: number;
         unit_price_sen: number;
+        tax_sen?: number;
         total_sen: number;
         due_at: string | null;
         paid_at: string | null;
@@ -199,14 +201,31 @@ export default function Invoice({
                                         {formatMoney(batch.unit_price_sen, event.currency, locale, 'FREE')}
                                     </td>
                                     <td className="px-4 py-3 text-right font-mono font-semibold text-ink tabular-nums">
-                                        {formatMoney(batch.total_sen, event.currency, locale, 'FREE')}
+                                        {formatMoney(
+                                            batch.unit_price_sen * batch.quantity,
+                                            event.currency,
+                                            locale,
+                                            'FREE',
+                                        )}
                                     </td>
                                 </tr>
                             </tbody>
                             <tfoot className="bg-surface-inset">
+                                {(batch.tax_sen ?? 0) > 0 && (
+                                    <tr className="border-b border-line/60 text-xs text-ink-muted">
+                                        <td colSpan={3} className="px-4 py-2 text-right">
+                                            {event.tax_inclusive
+                                                ? `${event.tax_label || 'Tax'} (${formatTaxPct(event.tax_rate_bps ?? 0)}%, included)`
+                                                : `${event.tax_label || 'Tax'} (${formatTaxPct(event.tax_rate_bps ?? 0)}%)`}
+                                        </td>
+                                        <td className="px-4 py-2 text-right font-mono tabular-nums text-ink">
+                                            {formatMoney(batch.tax_sen ?? 0, event.currency, locale, 'FREE')}
+                                        </td>
+                                    </tr>
+                                )}
                                 <tr>
                                     <td colSpan={3} className="px-4 py-3 text-right text-sm font-semibold text-ink">
-                                        Total Due
+                                        {batch.status === 'paid' ? 'Total Paid' : 'Total Due'}
                                     </td>
                                     <td className="px-4 py-3 text-right font-mono text-base font-bold text-brand-text tabular-nums">
                                         {formatMoney(batch.total_sen, event.currency, locale, 'FREE')}

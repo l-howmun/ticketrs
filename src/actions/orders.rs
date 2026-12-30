@@ -296,7 +296,12 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
         None => (None, 0_i64),
     };
 
-    let total_sen = (subtotal_sen - discount_sen).max(0) + addons_total_sen;
+    let pre_tax_total_sen = (subtotal_sen - discount_sen).max(0) + addons_total_sen;
+    let (tax_sen, total_sen) = if event.is_free {
+        (0_i64, 0_i64)
+    } else {
+        compute_tax_sen(pre_tax_total_sen, event.tax_rate_bps, event.tax_inclusive)
+    };
 
     if total_sen > 0 {
         let active_holds = Order::query().filter(
@@ -483,6 +488,7 @@ pub async fn reserve(req: ReserveRequest) -> Result<Order, ReserveError> {
             promo_code: promo_code_snapshot.clone(),
             discount_sen,
             addons_total_sen,
+            tax_sen,
             total_sen,
             status: OrderStatus::Pending,
             hold_expires_at,
@@ -831,6 +837,7 @@ pub async fn issue_comp_order(req: CompOrderRequest) -> Result<Order, CompOrderE
             buyer_email: req.attendee_email.clone(),
             quantity: req.quantity,
             unit_price_sen: 0_i64,
+            tax_sen: 0_i64,
             total_sen: 0_i64,
             status: OrderStatus::Paid,
             hold_expires_at: now_ts,
@@ -1282,6 +1289,22 @@ async fn validate_and_normalize_answers(
     }
 
     Ok(normalized)
+}
+
+pub fn compute_tax_sen(taxable_sen: i64, rate_bps: i32, inclusive: bool) -> (i64, i64) {
+    if taxable_sen <= 0 || rate_bps <= 0 {
+        return (0_i64, taxable_sen.max(0));
+    }
+    let taxable = i128::from(taxable_sen);
+    let rate = i128::from(rate_bps);
+    if inclusive {
+        let denom = 10_000_i128 + rate;
+        let tax = ((taxable * rate + denom / 2) / denom) as i64;
+        (tax, taxable_sen)
+    } else {
+        let tax = ((taxable * rate + 5_000) / 10_000) as i64;
+        (tax, taxable_sen.saturating_add(tax))
+    }
 }
 
 pub(crate) fn generate_order_reference() -> String {

@@ -6,6 +6,7 @@ mod embedded_worker;
 mod event_lifecycle;
 mod event_members;
 mod event_series;
+mod event_tax;
 mod hitpay_and_invoices;
 mod hold_workflow;
 mod local_payment_gateways;

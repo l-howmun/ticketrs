@@ -455,5 +455,7 @@
     "Sync :count": "Đồng bộ :count",
     "Refresh offline pass cache": "Làm mới bộ nhớ đệm vé ngoại tuyến",
     "Refresh": "Làm mới",
-    "Install App": "Cài đặt ứng dụng"
+    "Install App": "Cài đặt ứng dụng",
+    ":label (:rate%)": ":label (:rate%)",
+    ":label (:rate%, included)": ":label (:rate%, đã gồm)"
 }

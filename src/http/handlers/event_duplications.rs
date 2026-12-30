@@ -87,6 +87,9 @@ pub async fn store(
             cover_image_path: duplicated_cover.clone(),
             payment_qr_path: duplicated_qr.clone(),
             max_capacity: event.max_capacity,
+            tax_label: event.tax_label.clone(),
+            tax_rate_bps: event.tax_rate_bps,
+            tax_inclusive: event.tax_inclusive,
             send_reminders: event.send_reminders,
             published,
         })

@@ -31,6 +31,7 @@ import AppLayout from '../../layouts/AppLayout';
 import { useI18n } from '../../lib/i18n';
 import {
     formatMoney,
+    formatTaxPct,
     type EventRecord,
     type OrderAddonRecord,
     type OrderRecord,
@@ -348,7 +349,7 @@ export default function Show({
                         <OrderStatusBadge status={order.status} />
                     </div>
 
-                    {(order.discount_sen > 0 || orderAddons.length > 0) && (
+                    {(order.discount_sen > 0 || orderAddons.length > 0 || (order.tax_sen ?? 0) > 0) && (
                         <Card variant="inset" padding="sm" className="mt-5 space-y-1.5 text-xs">
                             <div className="flex items-center justify-between text-ink-muted">
                                 <span>{t('Tickets (:name × :qty)', { name: tier.name, qty: order.quantity })}</span>
@@ -385,6 +386,24 @@ export default function Show({
                                     </span>
                                 </div>
                             ))}
+                            {(order.tax_sen ?? 0) > 0 && (
+                                <div className="flex items-center justify-between text-ink-muted">
+                                    <span>
+                                        {event.tax_inclusive
+                                            ? t(':label (:rate%, included)', {
+                                                  label: event.tax_label || 'Tax',
+                                                  rate: formatTaxPct(event.tax_rate_bps ?? 0),
+                                              })
+                                            : t(':label (:rate%)', {
+                                                  label: event.tax_label || 'Tax',
+                                                  rate: formatTaxPct(event.tax_rate_bps ?? 0),
+                                              })}
+                                    </span>
+                                    <span className="font-mono tabular-nums">
+                                        {formatMoney(order.tax_sen ?? 0, event.currency, locale, t('FREE'))}
+                                    </span>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between border-t border-line pt-2 text-sm font-semibold text-ink">
                                 <span>{t('Total')}</span>
                                 <span className="font-mono tabular-nums">
