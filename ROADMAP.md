@@ -2,7 +2,7 @@
 
 TicketRS is a single-binary, self-hostable open-source event ticketing and mobile QR check-in platform built with **Laravel Rust**, **Inertia.js v3 (React + TypeScript + Tailwind v4)**, and **SQLite WAL / PostgreSQL**.
 
-This roadmap tracks shipped milestones through `v1.7` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
+This roadmap tracks shipped milestones through `v1.8` and upcoming ideas for TicketRS. We intentionally avoid fixed calendar dates and focus on shipping complete, well-tested increments.
 
 ---
 
@@ -116,9 +116,23 @@ Custom organizer domains, HitPay regional checkout, pure-Rust PDF tax invoices, 
 
 ---
 
-## Exploring (Post-`v1.7`)
+## Shipped — `v1.8` (Team Access, 2FA, Tax Rates, Unicode PDFs & Embeds)
 
-All planned `v1.7` items have shipped. Share proposals for future milestones in GitHub Issues or Discussions while keeping our non-goals below in mind.
+Multi-user event teams, organizer account security, configurable tax invoicing, localized Unicode PDFs, modular scanner localization, and embeddable ticket widgets:
+
+- [x] **Unicode & Localized PDF Invoices + Bulk PDF Downloads** ([#85](https://github.com/l-howmun/ticketrs/pull/85)): Pure-Rust `skrifa`/`subsetter` font subsetting with `/ToUnicode` CMaps, `TICKET_PDF_FONT_PATH`, localization across all 5 non-English locales, and `GET /bulk-invoices/{code}/invoice.pdf`.
+- [x] **Cached Custom Domains & Faster CI** ([#82](https://github.com/l-howmun/ticketrs/pull/82), [#83](https://github.com/l-howmun/ticketrs/pull/83), [#86](https://github.com/l-howmun/ticketrs/pull/86), [#87](https://github.com/l-howmun/ticketrs/pull/87)): Memoized custom-domain resolution with TTL invalidation, shared `EventForm`, Vitest frontend unit tests, consolidated integration tests with `mold` + SQLite WAL matrix, and parallel `Rust Lint` CI.
+- [x] **Organizer Two-Factor Authentication & Email Verification** ([#88](https://github.com/l-howmun/ticketrs/pull/88)): TOTP 2FA with encrypted secrets, recovery codes, password-confirmation gating, OAuth 2FA challenges, and `MustVerifyEmail` verification links.
+- [x] **Event Co-Organizers & Role-Based Permissions** ([#89](https://github.com/l-howmun/ticketrs/pull/89)): Per-event `manager` and `checkin` team memberships enforced via async `EventPolicy` checks with masked finance views for door staff.
+- [x] **Localized & Modular Door Scanner** ([#90](https://github.com/l-howmun/ticketrs/pull/90)): Split `Events/Scanner.tsx` into 4 focused components under `resources/js/components/scanner/` with a cookie-backed locale switcher and full parity across all 5 non-English locales.
+- [x] **Configurable Event Tax Rates** ([#91](https://github.com/l-howmun/ticketrs/pull/91)): Per-event tax-exclusive and tax-inclusive SST/VAT/GST rates across checkout, promo previews, Stripe Checkout, bulk batches, PDF invoices, cloning, and `orders.csv`.
+- [x] **Embeddable Ticket Widget** ([#92](https://github.com/l-howmun/ticketrs/pull/92)): Chrome-free `/embed/events/{event}` widget with scoped iframe security headers, custom-domain isolation, `noindex` metadata, and a copyable snippet card in `/dashboard/events/{event}`.
+
+---
+
+## Exploring (Post-`v1.8`)
+
+All planned `v1.8` items have shipped. Share proposals for future milestones in GitHub Issues or Discussions while keeping our non-goals below in mind.
 
 ---
 

@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-30
+
+### Added
+- **Embeddable Ticket Widget ([#92](https://github.com/l-howmun/ticketrs/pull/92)):** Chrome-free `GET /embed/events/{event}` widget for published events with live tier pricing, organizer brand accents, custom-domain isolation, `noindex` metadata, and a copyable iframe snippet card inside the **Checkout & Perks** tab of `/dashboard/events/{event}`. Scoped iframe headers omit `X-Frame-Options` and `frame-ancestors` strictly on `/embed/*` while keeping `SAMEORIGIN` and `frame-ancestors 'self'` everywhere else.
+- **Configurable Event Tax Rates ([#91](https://github.com/l-howmun/ticketrs/pull/91)):** Per-event tax/SST/VAT/GST settings (`tax_label`, `tax_rate_bps`, `tax_inclusive`) supporting both tax-exclusive and tax-inclusive pricing across reservations, bulk batches, promo previews, Stripe Checkout exact totals, duplication/series cloning, order & bulk PDF invoices, and conditional `orders.csv` `tax_sen` exports.
+- **Event Co-Organizers & Role-Based Permissions ([#89](https://github.com/l-howmun/ticketrs/pull/89)):** Event team memberships (`event_members`) with `manager` and `checkin` roles enforced via async `EventPolicy` checks (`manage_team`, `delete`, `manage`, `manage_finance`, `scan`), team management UI on `/dashboard/events/{event}`, and finance/settings masking for check-in staff.
+- **Organizer Two-Factor Authentication & Email Verification ([#88](https://github.com/l-howmun/ticketrs/pull/88)):** TOTP 2FA with encrypted secrets, single-use recovery codes, password-confirmation gating, OAuth 2FA challenges, `MustVerifyEmail` verification links with resend throttling, and a **Security & Verification** card on `/dashboard/account`.
+- **Unicode & Localized PDF Invoices + Bulk PDF Downloads ([#85](https://github.com/l-howmun/ticketrs/pull/85)):** Pure-Rust Type0/CIDFontType2 (`/Identity-H`) subsetting and `/ToUnicode` CMap generation via `skrifa`, `subsetter`, and `miniz_oxide` (with `TICKET_PDF_FONT_PATH` and `fonts-dejavu-core` in Docker), full localization across all 5 non-English locales, and `GET /bulk-invoices/{bulk_batch:code}/invoice.pdf`.
+- **Frontend Unit Tests ([#87](https://github.com/l-howmun/ticketrs/pull/87)):** Added Vitest unit test suites via `vp test run` (`npm run test:frontend`) covering currency/tax helpers, i18n formatting, and offline scanner queuing.
+
+### Changed
+- **Modularized & Localized Door Scanner ([#90](https://github.com/l-howmun/ticketrs/pull/90)):** Split `Events/Scanner.tsx` into four cohesive components under `resources/js/components/scanner/`, added a compact cookie-backed locale switcher, and translated all scanner strings across `lang/{ms,id,zh,th,vi}.json` (459 keys each with full parity).
+- **Shared `EventForm` Component ([#87](https://github.com/l-howmun/ticketrs/pull/87)):** Extracted shared event creation/editing form logic into `resources/js/components/EventForm.tsx`.
+- **Faster CI & Release Workflow ([#82](https://github.com/l-howmun/ticketrs/pull/82), [#83](https://github.com/l-howmun/ticketrs/pull/83), [#87](https://github.com/l-howmun/ticketrs/pull/87)):** Consolidated integration tests into a single binary, added `mold` linking, `Swatinem/rust-cache@v2`, a parallel `Rust Lint` job (`shared-key`), a `Rust (SQLite WAL)` matrix job alongside PostgreSQL, and dropped the macOS prebuilt binary from `release.yml`.
+- Updated `SECURITY.md` supported versions to `1.8.x`, marked `v1.8` shipped in `ROADMAP.md` and `README.md`, and bumped pinned `deploy/` image tag examples and `deploy/setup.sh` default tag to `v1.8.0`.
+
+### Performance
+- **Custom-Domain Lookup Cache ([#86](https://github.com/l-howmun/ticketrs/pull/86)):** Memoized and cached custom-domain owner resolution with 5-minute positive / 1-minute negative TTLs and invalidation across account, approval, and console updates.
+
+### Security
+- Replaced `ttf-parser` (flagged `RUSTSEC-2026-0192`) with `skrifa`/`subsetter`/`miniz_oxide`, and upgraded `vite-plus` and `nodemon` to clear npm advisories ([#85](https://github.com/l-howmun/ticketrs/pull/85)).
+- Removed global `laravel::http::middleware::SecurityHeaders` so `web_security_headers` owns `X-Content-Type-Options: nosniff`, `X-Frame-Options`, and `CSP` consistently across all routes, allowing framing strictly on `/embed/*` ([#92](https://github.com/l-howmun/ticketrs/pull/92)).
+
 ## [1.7.1] - 2026-12-29
 
 ### Changed
@@ -19,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.7.0] - 2026-12-27
 
 ### Added
-- **Sponsor & Group Bulk Ticket Purchases ([#79](https://github.com/l-howmun/ticketrs/pull/79)):** New company/sponsor bulk ticket batches (`bulk_batches` table and `BulkBatchesPanel` on `/dashboard/events/{event}`) with invoice tracking, organizer payment/void actions, printable `/invoices/bulk/{code}` invoice pages (displaying organizer billing entity, tax ID, and address when configured), attendee CSV bulk import, and public `/claim/{token}` self-service claim links sending `BulkTicketClaimedMail` with signed QR passes and `.ics` invites.
+- **Sponsor & Group Bulk Ticket Purchases ([#79](https://github.com/l-howmun/ticketrs/pull/79)):** New company/sponsor bulk ticket batches (`bulk_batches` table and `BulkBatchesPanel` on `/dashboard/events/{event}`) with invoice tracking, organizer payment/void actions, printable `/bulk-invoices/{code}` invoice pages (displaying organizer billing entity, tax ID, and address when configured), attendee CSV bulk import, and public `/claim/{token}` self-service claim links sending `BulkTicketClaimedMail` with signed QR passes and `.ics` invites.
 - **HitPay Regional Checkout & Downloadable PDF Tax Invoices ([#78](https://github.com/l-howmun/ticketrs/pull/78)):** Native HitPay hosted checkout redirects and verified HMAC webhook callbacks (`POST /api/webhooks/hitpay`) with encrypted per-organizer credentials and global `.env` fallbacks, organizer billing issuer profile fields in `/dashboard/account` (`billing_entity_name`, `billing_tax_id`, `billing_address`, `invoice_prefix`), and a pure-Rust PDF 1.4 generator serving downloadable PDF receipts / tax invoices on paid orders (`order_invoices::show`) and linked from `OrderConfirmation` emails.
 - **Custom Organizer Domains ([#77](https://github.com/l-howmun/ticketrs/pull/77)):** Optional `organizer_custom_domain` host-header routing mapping verified custom hostnames directly to `/o/{handle}` organizer storefronts while keeping signed URLs intact, enforcing strict tenant isolation across event, order, checkout, pass, waitlist, calendar, invoice, and bulk-claim endpoints, and updating production trusted-host checks.
 - **Community Translation Packs ([#76](https://github.com/l-howmun/ticketrs/pull/76)):** Added Bahasa Indonesia (`lang/id.json`), Simplified Chinese (`lang/zh.json`), Thai (`lang/th.json`), and Vietnamese (`lang/vi.json`) translation packs alongside `en` and `ms` (348 localized keys each), backed by automated key and `:placeholder` parity tests in `tests/localization.rs`.
